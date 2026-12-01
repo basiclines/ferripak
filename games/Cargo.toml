@@ -10,8 +10,6 @@ members = [
     "slipstream-3d",
     "slipstream-raylib",
     "snake-fx",
-    "snake-raylib",
-    "snake-ferripak",
     "wasm-cube-ferripak",
 ]
 

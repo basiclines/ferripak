@@ -473,7 +473,7 @@ fn blit(source: Texture, width: i32, height: i32, tint: Color) {
     DrawTexturePro(source, from, to, Vector2::default(), 0.0, tint);
 }
 
-/// The header and footer of snake-raylib, with the preset Select changes.
+/// The header, controls, score and current effects preset.
 fn hud(snake: &Snake, fx: Fx) {
     let status = match snake.moving {
         true => format!("SCORE {:02}  BEST {:02}", snake.score, snake.best),

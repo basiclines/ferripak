@@ -720,15 +720,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "snake-ferripak"
-version = "0.1.0"
-dependencies = [
- "ferripak-sdk",
- "snake-ecs",
- "snake-play",
-]
-
-[[package]]
 name = "snake-fx"
 version = "0.1.0"
 dependencies = [
@@ -745,16 +736,6 @@ dependencies = [
  "bevy_ecs",
  "ferripak-sdk",
  "snake-ecs",
-]
-
-[[package]]
-name = "snake-raylib"
-version = "0.1.0"
-dependencies = [
- "ferripak-raylib",
- "ferripak-sdk",
- "snake-ecs",
- "snake-play",
 ]
 
 [[package]]

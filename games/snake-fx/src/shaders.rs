@@ -27,7 +27,7 @@ void main() {
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }";
 
-/// snake-ferripak's hemisphere light and sun, plus a sun highlight, light from the pill, neon grid
+/// Hemisphere light and sun, plus a sun highlight, light from the pill, neon grid
 /// lines on the floor's top and fog into the sky.
 pub const LIT_FRAGMENT: &CStr = c"
 precision mediump float;

@@ -24,6 +24,7 @@ Use **Ferripak SDK**, **Ferripak Core** and future **Ferripak Station** as defin
 | [`sdk/`](sdk/) | Game-facing Rust API |
 | [`raylib/`](raylib/) | raylib compiled into games, with Ferripak host bindings |
 | [`scripts/`](scripts/) | Core and game commands, shared target selection and RetroArch paths |
+| [`skills/`](skills/) | Repository agent skills, exposed through `.github/skills`; `/release` prepares and publishes core binaries |
 | [`games/`](games/) | Ferripak Core cartridges and shared game code in a separate workspace |
 | [`harness/`](harness/) | Headless frontend that plays any core without a display |
 | [`vendor/`](vendor/) | Third-party headers, including `libretro.h` |

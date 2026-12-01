@@ -41,6 +41,12 @@ The build produces `dist/macos-aarch64/ferripak_libretro.dylib` and its `.info` 
 
 Core installation copies the library and `.info` into RetroArch's configured folders, using `sudo` only for unwritable destinations. Configuration comes from `~/.config/retroarch/retroarch.cfg` on Linux or `~/Library/Application Support/RetroArch/config/retroarch.cfg` on Mac. Set `RETROARCH_CONFIG` to use another file.
 
+## Release core binaries
+
+Use `/release` to prepare or publish Ferripak Core binaries through GitHub Releases. The repository skill lives in [`skills/release/SKILL.md`](skills/release/SKILL.md), exposed to Copilot through `.github/skills`. It requires reviewed release notes, a clean and current `main` commit, native builds and headless checks on both target hosts, and verified archive checksums before publishing.
+
+Each release contains `ferripak-core-VERSION-linux-aarch64.tar.gz`, `ferripak-core-VERSION-macos-aarch64.tar.gz` and `SHA256SUMS`. Each archive contains the target's core library and generated `.info`, plus any required redistribution notices. Games, RetroArch and the SDK are not bundled. The Mac core remains experimental; publishing its binary does not establish parity or notarization. Authoring the skill does not build or publish a release.
+
 ## Make and install a game
 
 Use [WASM Cube](games/wasm-cube-ferripak/) as the minimal SDK example or [Snake 3D FX](games/snake-fx/) for raylib. A cartridge is a Rust `cdylib` that depends on `ferripak-sdk`, implements `ferripak::Game` and calls `ferripak::game!`. Add a new game to `games/Cargo.toml` so it uses the shared lockfile and release profile, including `panic = "abort"`.

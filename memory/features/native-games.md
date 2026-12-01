@@ -10,12 +10,15 @@ Players want local games to run smoothly inside RetroArch, with a controller, so
 
 Pick a cartridge from **Playlists > Ferripak**, or load a `.wasm` or matching `.aot` file with **Ferripak Core**. **Ferripak SDK** provides the game API and build/package workflow. RetroArch owns the window, controller, audio output and save files. The game runs inside WAMR and draws through the core's checked GPU API. **Ferripak Station** is a future kiosk/library interface, not an available launcher.
 
+Games can use digital and analog RetroPad input, controller rumble, friendly Controls labels, the player's RetroArch username and language, 48 kHz stereo audio and up to 4 KB of save RAM. The drawing API offers buffers, shaders, uniforms, textures, framebuffers, blending, depth, culling and indexed draws. Games can use it through the SDK or through raylib compiled into the cartridge, rather than relying on a browser.
+
 ## Touchpoints
 
-- [Build and install](../../README.md#build-and-install-raspberry-pi) and [package games](../../README.md#make-and-install-a-game).
+- [Build and install](../../DEVELOPMENT.md#build-and-install-the-core) and [package games](../../DEVELOPMENT.md#make-and-install-a-game).
+- [Built-in game catalogue and controls](built-in-games.md) and [performance snapshot](performance.md).
 - [Native runtime decision](../adr/0013-rustro-native-wasm-core.md), [raylib integration](../adr/0014-raylib-in-wasm-for-rustro-games.md) and [current layout](../adr/0015-flat-workspace-and-platform-targets.md).
 - [Ferripak naming and compatibility](../adr/0017-ferripak-product-naming.md).
-- Source: `runtime/src/lib.rs` (`retro_load_game`, `retro_run`, `retro_reset`, `retro_unload_game`), `runtime/src/game.rs`, `runtime/src/options.rs`, `sdk/src/lib.rs` and `scripts/games/install.sh`. Native behavior predates the layout change at `7578302`.
+- Sources at `f1da99d`: `runtime/src/lib.rs` (`retro_load_game`, `retro_run`, `retro_reset`, `retro_unload_game`), `runtime/src/game.rs`, `runtime/src/options.rs`, `sdk/src/lib.rs` and `scripts/games/install.sh`.
 
 ## Rules
 
@@ -55,10 +58,10 @@ macOS Apple Silicon has an experimental Vulkan backend over MoltenVK/Metal, runn
 ## FAQ
 
 - **Does a game need the internet?** No. Game code and assets are packaged locally, and the host API has no browser or network service.
-- **Can the native core load `.cgx` files?** No. The retired Chromium/WASM-4 comparison games and browser bundles are only in Git history; the current game workspace contains Ferripak Core cartridges.
+- **Can the native core load `.cgx` files?** No. Retired Chromium/WASM-4 examples are documented in the [archive](../chromium-poc.md), not shipped as current cartridges.
 - **Does every game support every RetroArch option?** No. Games read and apply the options and serialization hooks they implement. Snake FX has a dedicated Ultra scene; Slipstream 3D currently treats Ultra as High.
 - **Does Ultra enable 4K automatically?** No. Select Ultra and 3840x2160 separately in Quick Menu > Core Options > Video. Increasing only the window size does not increase rendering resolution.
-- **Will folder cleanup erase saves?** Source-only moves leave installed content untouched. The Ferripak rebrand changes the core's name; see [upgrading from Rustro](../../README.md#upgrading-from-rustro) for per-core save/option folders.
+- **Will folder cleanup erase saves?** Source-only moves leave installed content untouched. The Ferripak rebrand changes the core's name; see [upgrading from Rustro](../../DEVELOPMENT.md#upgrading-from-rustro) for per-core save/option folders.
 
 ## Acceptance criteria
 

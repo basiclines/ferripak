@@ -10,7 +10,7 @@ Records 0013-0016 retain Rustro-era names in their original rationale and eviden
 
 ## Inventory
 
-Numbered by the order the decision first appeared. History before the first commit (`65e3f10`, 2026-11-29) is month-level only.
+Numbered by the order the decision first appeared. In the original development history, the first commit was `65e3f10` on 2026-11-29; earlier dates are month-level only. Pre-publication revision IDs in these records may not resolve in this repository's fresh Git history.
 
 | ADR | Decision | Since |
 | --- | --- | --- |
@@ -31,6 +31,17 @@ Numbered by the order the decision first appeared. History before the first comm
 | [0015](memory/adr/0015-flat-workspace-and-platform-targets.md) | Retire Chromium, flatten the native workspace and separate platform setup | 2026-12 |
 | [0016](memory/adr/0016-macos-apple-silicon-target.md) | Add macOS Apple Silicon through Vulkan/Metal while sharing games and the runtime | 2026-12 |
 | [0017](memory/adr/0017-ferripak-product-naming.md) | Name the platform Ferripak, with SDK, Core and future Station components | 2026-12 |
+
+## Historical evidence
+
+| Record | Purpose |
+| --- | --- |
+| [Chromium POC archive](memory/chromium-poc.md) | Original browser architecture, experiments, Pi measurements and retired reproduction commands behind ADRs 0001-0012 |
+| [Native runtime milestones](memory/adr/0013-rustro-native-wasm-core.md) | Browser-to-native rationale and early runtime, graphics and SDK evidence |
+| [raylib measurements](memory/adr/0014-raylib-in-wasm-for-rustro-games.md#measurements) | Renderer trade-offs, including the retired reference Snake games |
+| [Mac proof and Ultra/4K follow-up](memory/adr/0016-macos-apple-silicon-target.md#initial-proof) | Vulkan/Metal evidence, hardware, measurements and remaining parity gates |
+
+The [performance feature](memory/features/performance.md) collects the latest retained snapshot; these records preserve the earlier evidence and decisions. Current operating instructions live in [DEVELOPMENT.md](DEVELOPMENT.md), not in archived commands.
 
 ## Documentation principles
 

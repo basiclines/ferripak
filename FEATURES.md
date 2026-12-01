@@ -19,14 +19,16 @@ Raspberry Pi 3 Linux ARM64 is implemented. macOS Apple Silicon has an experiment
 | Feature | Tag | Summary |
 | --- | --- | --- |
 | [Play native games](memory/features/native-games.md) | `#play` | Run local `.wasm` and `.aot` games with GPU graphics, controls, sound, saves and supported RetroArch options |
-| [Package and install games](README.md#make-and-install-a-game) | `#cartridges` | Build Pi bytecode/native packages or experimental Mac bytecode and add games to the Ferripak playlist |
-| [Build and install the core](README.md#build-and-install-raspberry-pi) | `#setup` | Build the Pi or experimental Apple Silicon target from the root workspace |
+| [Built-in games](memory/features/built-in-games.md) | `#play` | Find the four included games, their controls and platform limits |
+| [Performance snapshot](memory/features/performance.md) | `#setup` | Latest retained frame-rate, startup and memory observations, with workload and platform caveats |
+| [Package and install games](DEVELOPMENT.md#make-and-install-a-game) | `#cartridges` | Build Pi bytecode/native packages or experimental Mac bytecode and add games to the Ferripak playlist |
+| [Build and install the core](DEVELOPMENT.md#build-and-install-the-core) | `#setup` | Build the Pi or experimental Apple Silicon target from the root workspace |
 | [Headless checks](harness/README.md) | `#setup` | Exercise input, pixels, audio, reloads and timing without a display |
 
 ### Open questions
 
 - Mac AOT and broader game/frontend parity remain unverified. [0016](memory/adr/0016-macos-apple-silicon-target.md) records the implemented proof and remaining validation gates.
-- Browser `.cgx` and WASM-4 comparison games are not Ferripak Core cartridges. Their sources and bundles were removed from the current tree and remain in Git history.
+- Browser `.cgx` and WASM-4 comparison games are not Ferripak Core cartridges. Their sources and bundles were removed; the [Chromium archive](memory/chromium-poc.md) retains their measurements, not runnable packages.
 
 ## Retired Chromium inventory
 
@@ -49,6 +51,7 @@ The records below describe Cartidgex at `65e3f10` and its [historical measuremen
 
 - `main` at `65e3f10`, dated 2026-11-29.
 - Measured on a Raspberry Pi 3 (Debian 13.7, RetroArch 1.20.0). No x86-64 desktop results are recorded yet.
+- These pre-publication revision IDs do not identify commits in this repository's fresh history. Treat the records as archived evidence, not checkout instructions.
 
 ## Feature file format
 
@@ -91,6 +94,7 @@ Every `memory/features/<feature-name>.md` uses these sections, in order:
 - Add an observable scenario for each new rule. Disclose missing validation in the commit message, not as a checklist in the feature file.
 - Record new durable implementation decisions through [ADR.md](ADR.md).
 - Keep the inventory, open questions and related-feature links current.
+- Update the performance snapshot only from recorded measurements, retaining the hardware, workload, date or missing-date caveat, source and metric definitions. Historical results stay with their original evidence; they are not performance guarantees.
 
 ## Feature template
 
@@ -135,4 +139,4 @@ If differences exist, describe them for each platform. Label planned or unverifi
 
 ## Testing philosophy
 
-Acceptance criteria describe expected UX, not proof that it is currently tested. Checks should protect those outcomes without freezing implementation details. Keep test names and test results out of feature files; commands live in the [README](README.md#check-without-a-display). Historical Chromium results remain in the [POC archive](memory/chromium-poc.md#reproduce-the-checks).
+Acceptance criteria describe expected UX, not proof that it is currently tested. Checks should protect those outcomes without freezing implementation details. Keep test names and pass/fail reports out of feature files; commands live in [DEVELOPMENT](DEVELOPMENT.md#headless-harness). Performance observations belong in the [snapshot](memory/features/performance.md), separate from acceptance criteria. Historical Chromium results remain in the [POC archive](memory/chromium-poc.md#reproduce-the-checks).

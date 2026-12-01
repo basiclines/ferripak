@@ -1,6 +1,6 @@
 # Install games
 
-> Historical Chromium feature, retired by [0015](../adr/0015-flat-workspace-and-platform-targets.md). See [current installation](../../README.md#make-and-install-a-game).
+> Historical Chromium feature, retired by [0015](../adr/0015-flat-workspace-and-platform-targets.md). See [current installation](../../DEVELOPMENT.md#install).
 
 `#cartridges`
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the built core on this target's GPU without a display and check what it draws.
 # Plays the test cart as bytecode, and as native code when the target's test_cart.aot exists
-# Compile the native cartridge on a Mac with scripts/games/helpers/aot.sh; see README.md.
+# Compile the native cartridge on a Mac with scripts/games/helpers/aot.sh; see DEVELOPMENT.md.
 # Usage: scripts/core/check.sh [DIST] (default: dist/linux-aarch64/).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)

@@ -39,7 +39,7 @@ Rebrand source APIs, internal symbols, logs, metadata, native library filenames 
 - One name covers making games, running them and a potential future living-room interface.
 - Developers must update source dependencies and imports when adopting the renamed SDK; the emitted cartridge ABI stays compatible.
 - Some low-level identifiers intentionally retain the old name. They are compatibility contracts, not unfinished branding.
-- Existing core installations and per-core RetroArch configuration are not silently migrated. The [README](../../README.md#upgrading-from-rustro) explains the upgrade boundary.
+- Existing core installations and per-core RetroArch configuration are not silently migrated. [DEVELOPMENT](../../DEVELOPMENT.md#upgrading-from-rustro) explains the upgrade boundary.
 - Naming and package publication availability have not been formally cleared by this decision.
 
 ## Parity

@@ -1,6 +1,6 @@
-# Cartidgex
+# Chromium POC archive
 
-> Historical POC, retired by [0015](adr/0015-flat-workspace-and-platform-targets.md). The Chromium source and scripts were removed. Paths and commands below describe the old layout, recoverable with `git show 7578302:cartidgex/README.md`. Current instructions are in the root [README](../README.md).
+> Historical Cartidgex POC, retired by [0015](adr/0015-flat-workspace-and-platform-targets.md) and indexed under [historical evidence](../ADR.md#historical-evidence). The Chromium source, browser/WASM-4 games and old scripts were removed. Commands below preserve experimental context; they do not operate the current checkout. Pre-publication revision IDs may not resolve in this repository's fresh Git history. Current instructions are in [DEVELOPMENT](../DEVELOPMENT.md); current measurements are indexed in the [performance snapshot](features/performance.md).
 
 A Linux libretro core that plays web games packaged as `.cgx` cartridges inside RetroArch. Install the core once, then add or remove games by dropping `.cgx` files into a folder. Chromium (CEF) renders each game offscreen in a helper process, so no browser window ever opens.
 
@@ -9,11 +9,11 @@ Two sample cartridges ship in `../games/`: **Cube Circuit** (Three.js, WebGL) an
 ## Product guides
 
 - [FEATURES.md](../FEATURES.md): current native features and the retired browser inventory.
-- [ADR.md](../ADR.md): why Cartidgex is built this way. Records live in `memory/adr/`.
+- [ADR.md](../ADR.md): browser decisions 0001-0012 and the native successor's architecture.
 
 ## Where things live
 
-This section describes the removed Chromium-based core. Commands below used to run from `cartidgex/`. Game sources remain in `games/` at the repository root. The native successor is [Rustro](../README.md) ([0013](adr/0013-rustro-native-wasm-core.md)).
+This section describes the removed Chromium-based core. Commands below used to run from `cartidgex/`, with comparison games beside it in `games/`; those browser and WASM-4 sources are no longer in the checkout. The native successor is Ferripak ([0013](adr/0013-rustro-native-wasm-core.md)).
 
 - `src/core.cpp`: RetroArch lifecycle and video, input and audio callbacks.
 - `src/host.cpp`, `src/channel.hpp`: CEF browser process and shared core/helper buffers.

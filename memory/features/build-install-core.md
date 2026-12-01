@@ -1,6 +1,6 @@
 # Build and install the core
 
-> Historical Chromium feature, retired by [0015](../adr/0015-flat-workspace-and-platform-targets.md). See [the current Pi build](../../README.md#build-and-install-raspberry-pi).
+> Historical Chromium feature, retired by [0015](../adr/0015-flat-workspace-and-platform-targets.md). See [current core setup](../../DEVELOPMENT.md#build-and-install-the-core).
 
 `#setup`
 

@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-The layout decision remains in force. [0017](0017-ferripak-product-naming.md) replaces its naming constraints while retaining the cartridge ABI and data compatibility rules. Browser/WASM-4 comparison sources and bundles were subsequently removed from the current tree; they remain in Git history.
+The layout decision remains in force. [0017](0017-ferripak-product-naming.md) replaces its naming constraints while retaining the cartridge ABI and data compatibility rules. Browser/WASM-4 comparison sources and bundles were subsequently removed from the current tree; their measurements remain in [the archive](../chromium-poc.md). The pre-publication Git history is not included in this repository.
 
 ## Context
 

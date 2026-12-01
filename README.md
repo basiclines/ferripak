@@ -5,7 +5,7 @@ Local gaming experience built on top of RetroArch with developer tools to create
 * **Ferripak Core** a RetroArch core through that runs WASM compiled games directly without a browser runtime.
 * **Ferripak Station** is a future kiosk/library UI, not implemented yet.
 
-Targets on Raspberry Pi 3 using OpenGL ES 2.0 and ahead-of-time compiled ARM games and also experimental Apple Silicon running the same `.wasm` games through Vulkan over MoltenVK/Metal.
+Targets on Raspberry Pi 3 using OpenGL ES 2.0 and ahead-of-time compiled ARM games and Apple Silicon running the same `.wasm` games through Vulkan over MoltenVK/Metal.
 
 ## Documentation
 

@@ -1,11 +1,12 @@
 # Ferripak
 
-Local gaming experience built on top of RetroArch with developer tools to create your own games using the WASM toolchain.
+A local gaming experience built on top of RetroArch, with developer tools to create your own games using the WASM toolchain.
+
 * **Ferripak SDK** builds portable WebAssembly game cartridges.
-* **Ferripak Core** a RetroArch core through that runs WASM compiled games directly without a browser runtime.
+* **Ferripak Core** is a RetroArch core that runs WASM-compiled games directly without a browser runtime.
 * **Ferripak Station** is a future kiosk/library UI, not implemented yet.
 
-Targets on Raspberry Pi 3 using OpenGL ES 2.0 and ahead-of-time compiled ARM games and Apple Silicon running the same `.wasm` games through Vulkan over MoltenVK/Metal.
+Ferripak targets Raspberry Pi 3 with OpenGL ES 2.0 and ahead-of-time compiled ARM games. On Apple Silicon, it runs the same `.wasm` games through Vulkan over MoltenVK/Metal.
 
 ## Documentation
 

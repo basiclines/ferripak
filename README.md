@@ -1,3 +1,5 @@
+<img src="assets/ferripak.png" alt="Ferripak mascot" width="128" height="128">
+
 # Ferripak
 
 A local gaming experience built on top of RetroArch, with developer tools to create your own games using the WASM toolchain.

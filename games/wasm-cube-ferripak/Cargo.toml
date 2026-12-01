@@ -1,0 +1,15 @@
+# The WASM Cube demo for Ferripak Core: same cube as wasm-cube, drawn on the GPU with OpenGL ES 2.0.
+[package]
+name = "wasm-cube-ferripak"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.ferripak]
+title = "WASM Cube"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ferripak-sdk = { path = "../../sdk" }

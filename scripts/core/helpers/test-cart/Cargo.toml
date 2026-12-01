@@ -1,0 +1,20 @@
+# The game check.sh runs: the M0 colours, a quad, some arithmetic to time, and traps.
+[package]
+name = "test_cart"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+ferripak-sdk = { path = "../../../../sdk" }
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = 3
+
+[workspace]

@@ -1,0 +1,8 @@
+[workspace]
+members = ["runtime", "raylib", "sdk"]
+# The SDK and raylib build for games, not for the Pi; the SDK's math tests run with cargo test -p ferripak-sdk.
+default-members = ["runtime"]
+resolver = "3"
+
+[profile.release]
+panic = "abort"

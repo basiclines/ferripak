@@ -1,0 +1,19 @@
+# Slipstream 3D: Upgraded real-3D Wipeout-style anti-gravity racer sharing slipstream-ecs
+# and slipstream-play, using Blender-modeled 3D craft, elevated track, Fresnel lighting and bloom.
+[package]
+name = "slipstream-3d"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.ferripak]
+title = "Slipstream 3D"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ferripak-raylib = { path = "../../raylib" }
+ferripak-sdk = { path = "../../sdk" }
+slipstream-ecs.workspace = true
+slipstream-play.workspace = true

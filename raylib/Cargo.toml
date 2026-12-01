@@ -1,0 +1,10 @@
+# raylib 6.2 for Ferripak games: its C source compiled to wasm32, drawing through Ferripak's GPU imports.
+[package]
+name = "ferripak-raylib"
+version = "0.1.0"
+edition = "2024"
+publish = false
+build = "build.rs"
+
+[lib]
+name = "raylib"

@@ -1,0 +1,9 @@
+# Write Ferripak games in Rust. Build them for wasm32-unknown-unknown.
+[package]
+name = "ferripak-sdk"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "ferripak"

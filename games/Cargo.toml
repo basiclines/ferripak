@@ -1,0 +1,29 @@
+# Ferripak Core cartridges share one lockfile, one toolchain and one target folder.
+[workspace]
+resolver = "3"
+members = [
+    "raylib-probe",
+    "shared/slipstream-ecs",
+    "shared/slipstream-play",
+    "shared/snake-ecs",
+    "shared/snake-play",
+    "slipstream-3d",
+    "slipstream-raylib",
+    "snake-fx",
+    "snake-raylib",
+    "snake-ferripak",
+    "wasm-cube-ferripak",
+]
+
+[workspace.dependencies]
+bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
+slipstream-ecs = { path = "shared/slipstream-ecs" }
+slipstream-play = { path = "shared/slipstream-play" }
+snake-ecs = { path = "shared/snake-ecs" }
+snake-play = { path = "shared/snake-play" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,9 @@
+[package]
+name = "ferripak-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "ferripak_libretro"
+crate-type = ["cdylib"]

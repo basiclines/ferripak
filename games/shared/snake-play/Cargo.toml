@@ -1,0 +1,10 @@
+[package]
+name = "snake-play"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bevy_ecs.workspace = true
+ferripak-sdk = { path = "../../../sdk" }
+snake-ecs.workspace = true

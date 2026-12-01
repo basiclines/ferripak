@@ -1,0 +1,16 @@
+# A raylib smoke test for Ferripak: a lit cube, text and an input-driven colour.
+[package]
+name = "raylib-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.ferripak]
+title = "raylib Probe"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ferripak-raylib = { path = "../../raylib" }
+ferripak-sdk = { path = "../../sdk" }

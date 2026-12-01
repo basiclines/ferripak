@@ -1,0 +1,18 @@
+# Slipstream: Salt Relay migrated to Bevy ECS + raylib on Ferripak (as-is visual style).
+[package]
+name = "slipstream-raylib"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.ferripak]
+title = "Slipstream"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ferripak-raylib = { path = "../../raylib" }
+ferripak-sdk = { path = "../../sdk" }
+slipstream-ecs.workspace = true
+slipstream-play.workspace = true

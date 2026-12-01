@@ -1,0 +1,11 @@
+# Plays the shared Slipstream ECS race rules on Ferripak: Hangar/Race/Results screens,
+# RetroPad controls, sound effects and best-time saves.
+[package]
+name = "slipstream-play"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ferripak-sdk = { path = "../../../sdk" }
+slipstream-ecs.workspace = true

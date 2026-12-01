@@ -1,0 +1,9 @@
+# Pure deterministic Slipstream: Salt Relay race engine built on Bevy ECS.
+[package]
+name = "slipstream-ecs"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bevy_ecs.workspace = true

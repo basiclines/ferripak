@@ -1,0 +1,5 @@
+# 1.97.1 segfaults on the Raspberry Pi 3 whenever cargo passes --check-cfg (see ADR 0013).
+[toolchain]
+channel = "1.96.0"
+# Games and the test cart compile to WebAssembly.
+targets = ["wasm32-unknown-unknown"]

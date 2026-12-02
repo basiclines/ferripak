@@ -1,0 +1,17 @@
+[package]
+name = "prism-breaker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.ferripak]
+title = "Prism Breaker 3D"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ferripak-sdk = { path = "../../sdk" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+raylib = { package = "ferripak-raylib", path = "../../raylib" }

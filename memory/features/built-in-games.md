@@ -36,7 +36,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Native game behavior](native-games.md): shared loading, audio, saves, options and errors.
 - [Performance snapshot](performance.md): retained measurements, not frame-rate promises.
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
-- Source reviewed at `9531c1d30415`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
+- Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 
 ## Rules
 

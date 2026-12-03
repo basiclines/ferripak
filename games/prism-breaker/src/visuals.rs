@@ -158,6 +158,8 @@ mod platform {
     const UP: Vector3 = vec3(0.0, 1.0, 0.0);
     const PARTICLE_LIMIT: usize = 64;
     const INK: Color = Color::hex(0xf0f6ff);
+    const REFLECTION_OPACITY: f32 = 0.68;
+    const HIGH_FLOOR_ALPHA: u8 = 190;
 
     pub struct Scene {
         lit_cube: LitProgram,
@@ -272,6 +274,7 @@ mod platform {
         emission: i32,
         metallic: i32,
         grid: i32,
+        opacity: i32,
     }
 
     impl LitProgram {
@@ -287,6 +290,7 @@ mod platform {
             let emission = location(c"emission");
             let metallic = location(c"metallic");
             let grid = location(c"gridStrength");
+            let opacity = location(c"opacity");
             Self {
                 shader,
                 valid: [
@@ -299,6 +303,7 @@ mod platform {
                     emission,
                     metallic,
                     grid,
+                    opacity,
                 ]
                 .into_iter()
                 .all(|location| location >= 0),
@@ -311,6 +316,7 @@ mod platform {
                 emission,
                 metallic,
                 grid,
+                opacity,
             }
         }
 
@@ -337,11 +343,18 @@ mod platform {
             SetShaderValue(self.shader, self.fog_range, &fog_range);
             SetShaderValue(self.shader, self.metallic, &metallic);
             SetShaderValue(self.shader, self.grid, &0.78f32);
+            SetShaderValue(self.shader, self.opacity, &1.0f32);
         }
 
         fn set_emission(&self, value: f32) {
             if self.valid {
                 SetShaderValue(self.shader, self.emission, &value);
+            }
+        }
+
+        fn set_opacity(&self, value: f32) {
+            if self.valid {
+                SetShaderValue(self.shader, self.opacity, &value);
             }
         }
     }
@@ -635,14 +648,19 @@ mod platform {
             }
 
             self.draw_backdrop(frame, crystal, hot);
-            self.draw_floor(frame, crystal);
-            if quality == FxQuality::High || quality == FxQuality::Ultra {
+            let high_reflection = quality == FxQuality::High
+                && matches!(frame.state, GameState::Playing | GameState::StageClear);
+            if high_reflection {
+                self.draw_mirrored_reflection(frame, crystal, hot);
+            }
+            self.draw_floor(frame, crystal, high_reflection);
+            if quality == FxQuality::Ultra {
                 self.draw_reflection(frame);
             }
             self.draw_arena_frame(frame, crystal, hot);
             self.draw_bricks(frame, crystal, quality);
             self.draw_paddle(frame, hot, quality);
-            self.draw_orbs(frame, quality);
+            self.draw_orbs(frame, quality, false);
             self.draw_guide(frame, hot);
             self.draw_particles();
             EndMode3D();
@@ -684,14 +702,23 @@ mod platform {
             }
         }
 
-        fn draw_floor(&self, frame: &GameplaySnapshot, crystal: u32) {
-            let reflective = matches!(frame.state, GameState::Playing | GameState::StageClear);
+        fn draw_floor(&self, frame: &GameplaySnapshot, crystal: u32, reflective: bool) {
+            let tinted = matches!(frame.state, GameState::Playing | GameState::StageClear);
             self.lit_cube.set_emission(0.0);
+            if reflective {
+                BeginBlendMode(BLEND_ALPHA);
+            }
             self.block(
                 vec3(0.0, -0.14, 0.0),
                 vec3(16.65, 0.28, 20.65),
-                Color::hex(if reflective { 0x192442 } else { 0x111a32 }),
+                Color {
+                    a: if reflective { HIGH_FLOOR_ALPHA } else { 255 },
+                    ..Color::hex(if tinted { 0x192442 } else { 0x111a32 })
+                },
             );
+            if reflective {
+                EndBlendMode();
+            }
             self.lit_cube.set_emission(0.34);
             for x in -7..=7 {
                 let tint = if x % 2 == 0 { crystal } else { 0x32405f };
@@ -763,6 +790,30 @@ mod platform {
                 );
             }
             self.lit_cube.set_emission(0.0);
+        }
+
+        fn draw_mirrored_reflection(&self, frame: &GameplaySnapshot, crystal: u32, hot: u32) {
+            for program in self.lit_programs() {
+                program.set_opacity(REFLECTION_OPACITY);
+            }
+            BeginBlendMode(BLEND_ALPHA);
+            rlDisableDepthTest();
+            rlDisableDepthMask();
+            rlDisableBackfaceCulling();
+            rlPushMatrix();
+            rlScalef(1.0, -1.0, 1.0);
+            self.draw_arena_frame(frame, crystal, hot);
+            self.draw_bricks(frame, crystal, FxQuality::High);
+            self.draw_paddle(frame, hot, FxQuality::High);
+            self.draw_orbs(frame, FxQuality::High, true);
+            rlPopMatrix();
+            rlEnableBackfaceCulling();
+            rlEnableDepthMask();
+            rlEnableDepthTest();
+            EndBlendMode();
+            for program in self.lit_programs() {
+                program.set_opacity(1.0);
+            }
         }
 
         fn draw_reflection(&self, frame: &GameplaySnapshot) {
@@ -959,7 +1010,7 @@ mod platform {
             self.lit_cube.set_emission(0.0);
         }
 
-        fn draw_orbs(&self, frame: &GameplaySnapshot, quality: FxQuality) {
+        fn draw_orbs(&self, frame: &GameplaySnapshot, quality: FxQuality, reflected: bool) {
             let detailed = quality == FxQuality::Ultra;
             for orb in frame.orbs.iter().filter(|orb| orb.active) {
                 let position = [orb.x, 0.55, world_z(orb.y)];
@@ -981,23 +1032,25 @@ mod platform {
                         },
                     );
                 }
-                for (index, (_, at)) in self
-                    .trails
-                    .iter()
-                    .rev()
-                    .filter(|(id, _)| *id == orb.id)
-                    .take(trail_limit(quality))
-                    .enumerate()
-                {
-                    let fade = 1.0 - index as f32 / trail_limit(quality) as f32;
-                    self.block(
-                        vec3(at[0], at[1], at[2]),
-                        vec3(0.11 * fade, 0.11 * fade, 0.11 * fade),
-                        Color {
-                            a: (fade * 180.0) as u8,
-                            ..Color::hex(tint)
-                        },
-                    );
+                if !reflected {
+                    for (index, (_, at)) in self
+                        .trails
+                        .iter()
+                        .rev()
+                        .filter(|(id, _)| *id == orb.id)
+                        .take(trail_limit(quality))
+                        .enumerate()
+                    {
+                        let fade = 1.0 - index as f32 / trail_limit(quality) as f32;
+                        self.block(
+                            vec3(at[0], at[1], at[2]),
+                            vec3(0.11 * fade, 0.11 * fade, 0.11 * fade),
+                            Color {
+                                a: (fade * 180.0) as u8,
+                                ..Color::hex(tint)
+                            },
+                        );
+                    }
                 }
                 let emission = if flashed {
                     1.7
@@ -1028,7 +1081,7 @@ mod platform {
                 } else {
                     self.lit_sphere.set_emission(0.0);
                 }
-                if orb.attached || orb.caught {
+                if !reflected && (orb.attached || orb.caught) {
                     line3(
                         vec3(orb.x, 0.18, world_z(orb.y) - 0.55),
                         vec3(orb.x, 0.18, world_z(-8.2)),
@@ -1647,6 +1700,7 @@ uniform vec2 fogRange;
 uniform float emission;
 uniform float metallic;
 uniform float gridStrength;
+uniform float opacity;
 void main() {
     vec3 n = normalize(worldNormal);
     vec3 v = normalize(eye - worldPosition);
@@ -1667,7 +1721,7 @@ void main() {
     color += vec3(0.11, 0.2, 0.34) * gridLine * gridStrength;
     float fog = smoothstep(fogRange.x, fogRange.y, viewDepth);
     color = mix(color, fogColor, fog);
-    gl_FragColor = vec4(pow(max(color, vec3(0.0)), vec3(1.0 / 2.2)), colDiffuse.a);
+    gl_FragColor = vec4(pow(max(color, vec3(0.0)), vec3(1.0 / 2.2)), colDiffuse.a * opacity);
 }";
 
     const BRIGHT: &std::ffi::CStr = c"#version 100

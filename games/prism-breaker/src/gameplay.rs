@@ -194,6 +194,8 @@ impl Gameplay {
         let mut game = Self {
             snapshot: GameplaySnapshot {
                 state: GameState::Title,
+                orbs: Vec::with_capacity(ORB_SLOTS),
+                bricks: Vec::with_capacity(CELLS),
                 record: RunRecord {
                     lives: 3,
                     ..RunRecord::default()
@@ -267,7 +269,9 @@ impl Gameplay {
 
     /// Runs one deterministic 60 Hz simulation tick.
     pub fn step(&mut self, input: InputFrame) -> Vec<GameEvent> {
-        self.snapshot.tick = self.snapshot.tick.wrapping_add(1);
+        if self.snapshot.state != GameState::Paused {
+            self.snapshot.tick = self.snapshot.tick.wrapping_add(1);
+        }
         if input.camera_toggle {
             self.snapshot.dynamic_camera = !self.snapshot.dynamic_camera;
         }
@@ -624,8 +628,8 @@ impl Gameplay {
                     x: positive_zero(paddle_x),
                     velocity: positive_zero(paddle_v),
                 },
-                orbs: Vec::new(),
-                bricks: Vec::new(),
+                orbs: Vec::with_capacity(ORB_SLOTS),
+                bricks: Vec::with_capacity(CELLS),
                 guardian: Guardian {
                     segments: guardian_segments,
                     ticks_until_sweep: 180 - (tick % 180) as u16,
@@ -834,12 +838,12 @@ impl Gameplay {
                     continue;
                 }
                 let bounds = cell_bounds(cell);
-                if let Some((time, normal)) = swept_aabb(
+                if let Some((time, normal)) = swept_circle_aabb(
                     [orb.x, orb.y],
                     [orb.vx, orb.vy],
                     remaining,
-                    [bounds.0 - BALL_RADIUS, bounds.1 - BALL_RADIUS],
-                    [bounds.2 + BALL_RADIUS, bounds.3 + BALL_RADIUS],
+                    [bounds.0, bounds.1],
+                    [bounds.2, bounds.3],
                 ) {
                     let hit = Hit {
                         time,
@@ -1010,12 +1014,12 @@ impl Gameplay {
             return;
         }
         let bounds = [
-            self.snapshot.paddle.x - PADDLE_HALF_WIDTH - BALL_RADIUS,
-            PADDLE_Y - PADDLE_HALF_DEPTH - BALL_RADIUS,
-            self.snapshot.paddle.x + PADDLE_HALF_WIDTH + BALL_RADIUS,
-            PADDLE_Y + PADDLE_HALF_DEPTH + BALL_RADIUS,
+            self.snapshot.paddle.x - PADDLE_HALF_WIDTH,
+            PADDLE_Y - PADDLE_HALF_DEPTH,
+            self.snapshot.paddle.x + PADDLE_HALF_WIDTH,
+            PADDLE_Y + PADDLE_HALF_DEPTH,
         ];
-        if let Some((time, normal)) = swept_aabb(
+        if let Some((time, normal)) = swept_circle_aabb(
             [orb.x, orb.y],
             [orb.vx, orb.vy],
             remaining,
@@ -1045,7 +1049,13 @@ impl Gameplay {
     }
 
     fn ball_speed(&self) -> f32 {
-        (0.18 + 0.015 * self.snapshot.wave.wave.saturating_sub(1) as f32).min(0.32)
+        let wave_index = self
+            .snapshot
+            .wave
+            .stage
+            .saturating_mul(5)
+            .saturating_add(u16::from(self.snapshot.wave.wave.saturating_sub(1)));
+        (0.18 + 0.015 * f32::from(wave_index)).min(0.32)
     }
 
     fn score_target(&mut self, prism: bool, split_orb: bool) -> u16 {
@@ -1248,7 +1258,7 @@ impl Gameplay {
             }
         }
         let core_index = (next_random(&mut rng) as usize) % CELLS;
-        self.cells[core_index] = 0x81 | ((wave.saturating_sub(1) % 3) as u8);
+        self.cells[core_index] = 0x83;
         if wave == 5 {
             self.cells[core_index] = 0x81;
             let second = (core_index + 1 + (next_random(&mut rng) as usize % 11)) % CELLS;
@@ -1283,17 +1293,12 @@ impl Gameplay {
     }
 
     fn rebuild_orb_slots(&mut self) {
-        let active = self
-            .orb_slots
-            .iter()
-            .copied()
-            .filter(|orb| orb.active)
-            .collect::<Vec<_>>();
-        self.orb_slots = [Orb::default(); ORB_SLOTS];
-        for orb in active {
+        let mut compact = [Orb::default(); ORB_SLOTS];
+        for orb in self.orb_slots.iter().copied().filter(|orb| orb.active) {
             let index = (orb.id as usize).saturating_sub(1).min(ORB_SLOTS - 1);
-            self.orb_slots[index] = orb;
+            compact[index] = orb;
         }
+        self.orb_slots = compact;
     }
 
     fn bot_input(&mut self) -> InputFrame {
@@ -1375,24 +1380,20 @@ impl Gameplay {
     }
 
     fn sync_snapshot(&mut self) {
-        self.snapshot.orbs = self
-            .orb_slots
-            .iter()
-            .copied()
-            .filter(|orb| orb.active)
-            .collect();
-        self.snapshot.bricks = self
-            .cells
-            .iter()
-            .enumerate()
-            .filter_map(|(id, cell)| {
+        self.snapshot.orbs.clear();
+        self.snapshot
+            .orbs
+            .extend(self.orb_slots.iter().copied().filter(|orb| orb.active));
+        self.snapshot.bricks.clear();
+        self.snapshot
+            .bricks
+            .extend(self.cells.iter().enumerate().filter_map(|(id, cell)| {
                 (*cell != 0).then_some(Brick {
                     id: id as u16,
                     hit_points: *cell & 0x7f,
                     prism_core: *cell & 0x80 != 0,
                 })
-            })
-            .collect();
+            }));
         self.snapshot.guardian.ticks_until_sweep = 180 - (self.snapshot.tick % 180) as u16;
         self.snapshot.attract = self.attract;
         self.snapshot.stage_clear_ticks = self.clear_timer;
@@ -1440,44 +1441,139 @@ fn cell_bounds(index: usize) -> (f32, f32, f32, f32) {
     (x - 0.57, y - 0.32, x + 0.57, y + 0.32)
 }
 
-fn swept_aabb(
+fn swept_circle_aabb(
     origin: [f32; 2],
     velocity: [f32; 2],
     max_time: f32,
     min: [f32; 2],
     max: [f32; 2],
 ) -> Option<(f32, [f32; 2])> {
-    let mut entry = f32::NEG_INFINITY;
-    let mut exit = f32::INFINITY;
-    let mut normal = [0.0, 0.0];
-    for axis in 0..2 {
-        if velocity[axis].abs() < f32::EPSILON {
-            if origin[axis] < min[axis] || origin[axis] > max[axis] {
-                return None;
-            }
-            continue;
-        }
-        let near = (min[axis] - origin[axis]) / velocity[axis];
-        let far = (max[axis] - origin[axis]) / velocity[axis];
-        let (near, far, direction) = if near <= far {
-            (near, far, -1.0)
-        } else {
-            (far, near, 1.0)
-        };
-        if near > entry {
-            entry = near;
-            normal = if axis == 0 {
-                [direction, 0.0]
-            } else {
-                [0.0, direction]
-            };
-        }
-        exit = exit.min(far);
+    let end = [
+        origin[0] + velocity[0] * max_time,
+        origin[1] + velocity[1] * max_time,
+    ];
+    if origin[0].min(end[0]) > max[0] + BALL_RADIUS
+        || origin[0].max(end[0]) < min[0] - BALL_RADIUS
+        || origin[1].min(end[1]) > max[1] + BALL_RADIUS
+        || origin[1].max(end[1]) < min[1] - BALL_RADIUS
+    {
+        return None;
     }
-    if entry <= exit && entry >= 0.0 && entry <= max_time {
-        Some((entry, normal))
-    } else {
-        None
+
+    let closest = [
+        origin[0].clamp(min[0], max[0]),
+        origin[1].clamp(min[1], max[1]),
+    ];
+    let offset = [origin[0] - closest[0], origin[1] - closest[1]];
+    let distance_squared = offset[0] * offset[0] + offset[1] * offset[1];
+    if distance_squared <= BALL_RADIUS * BALL_RADIUS {
+        let normal = if distance_squared > f32::EPSILON {
+            let inverse_distance = distance_squared.sqrt().recip();
+            [offset[0] * inverse_distance, offset[1] * inverse_distance]
+        } else {
+            let distances = [
+                (origin[0] - min[0], [-1.0, 0.0]),
+                (max[0] - origin[0], [1.0, 0.0]),
+                (origin[1] - min[1], [0.0, -1.0]),
+                (max[1] - origin[1], [0.0, 1.0]),
+            ];
+            distances
+                .into_iter()
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map_or([0.0, 1.0], |entry| entry.1)
+        };
+        if velocity[0] * normal[0] + velocity[1] * normal[1] < 0.0 {
+            return Some((0.0, normal));
+        }
+    }
+
+    let mut best = None;
+    let corners = [
+        ([min[0], min[1]], -1.0, -1.0),
+        ([min[0], max[1]], -1.0, 1.0),
+        ([max[0], min[1]], 1.0, -1.0),
+        ([max[0], max[1]], 1.0, 1.0),
+    ];
+    let velocity_squared = velocity[0] * velocity[0] + velocity[1] * velocity[1];
+    if velocity_squared > f32::EPSILON {
+        for (corner, side_x, side_y) in corners {
+            let relative = [origin[0] - corner[0], origin[1] - corner[1]];
+            let projection = relative[0] * velocity[0] + relative[1] * velocity[1];
+            let constant =
+                relative[0] * relative[0] + relative[1] * relative[1] - BALL_RADIUS * BALL_RADIUS;
+            let discriminant = projection * projection - velocity_squared * constant;
+            if discriminant < 0.0 {
+                continue;
+            }
+            let time = (-projection - discriminant.sqrt()) / velocity_squared;
+            if time < 0.0 || time > max_time {
+                continue;
+            }
+            let point = [
+                origin[0] + velocity[0] * time,
+                origin[1] + velocity[1] * time,
+            ];
+            let in_corner_region =
+                (side_x < 0.0 && point[0] <= min[0]) || (side_x > 0.0 && point[0] >= max[0]);
+            let in_corner_region = in_corner_region
+                && ((side_y < 0.0 && point[1] <= min[1]) || (side_y > 0.0 && point[1] >= max[1]));
+            if !in_corner_region {
+                continue;
+            }
+            let delta = [point[0] - corner[0], point[1] - corner[1]];
+            let inverse_distance = (delta[0] * delta[0] + delta[1] * delta[1]).sqrt().recip();
+            let normal = [delta[0] * inverse_distance, delta[1] * inverse_distance];
+            if velocity[0] * normal[0] + velocity[1] * normal[1] < 0.0 {
+                consider_circle_hit(&mut best, time, normal, max_time);
+            }
+        }
+    }
+
+    if velocity[0] > 0.0 {
+        let time = (min[0] - BALL_RADIUS - origin[0]) / velocity[0];
+        if time >= 0.0 {
+            let y = origin[1] + velocity[1] * time;
+            if y >= min[1] && y <= max[1] {
+                consider_circle_hit(&mut best, time, [-1.0, 0.0], max_time);
+            }
+        }
+    } else if velocity[0] < 0.0 {
+        let time = (max[0] + BALL_RADIUS - origin[0]) / velocity[0];
+        if time >= 0.0 {
+            let y = origin[1] + velocity[1] * time;
+            if y >= min[1] && y <= max[1] {
+                consider_circle_hit(&mut best, time, [1.0, 0.0], max_time);
+            }
+        }
+    }
+    if velocity[1] > 0.0 {
+        let time = (min[1] - BALL_RADIUS - origin[1]) / velocity[1];
+        if time >= 0.0 {
+            let x = origin[0] + velocity[0] * time;
+            if x >= min[0] && x <= max[0] {
+                consider_circle_hit(&mut best, time, [0.0, -1.0], max_time);
+            }
+        }
+    } else if velocity[1] < 0.0 {
+        let time = (max[1] + BALL_RADIUS - origin[1]) / velocity[1];
+        if time >= 0.0 {
+            let x = origin[0] + velocity[0] * time;
+            if x >= min[0] && x <= max[0] {
+                consider_circle_hit(&mut best, time, [0.0, 1.0], max_time);
+            }
+        }
+    }
+    best
+}
+
+fn consider_circle_hit(
+    best: &mut Option<(f32, [f32; 2])>,
+    time: f32,
+    normal: [f32; 2],
+    max_time: f32,
+) {
+    if time <= max_time && best.is_none_or(|(best_time, _)| time < best_time - 0.000_001) {
+        *best = Some((time, normal));
     }
 }
 
@@ -1635,13 +1731,73 @@ mod tests {
     }
 
     #[test]
-    fn swept_collision_selects_first_stable_cell_and_reflects() {
-        let collision = swept_aabb([0.0, 0.0], [1.0, 0.0], 1.0, [0.5, -1.0], [0.8, 1.0]);
-        assert_eq!(collision, Some((0.5, [-1.0, 0.0])));
+    fn swept_circle_collision_reflects_from_aabb_face() {
+        let (time, normal) =
+            swept_circle_aabb([0.0, 0.0], [1.0, 0.0], 1.0, [0.5, -1.0], [0.8, 1.0]).unwrap();
+        assert!((time - 0.28).abs() < 0.0001);
+        assert_eq!(normal, [-1.0, 0.0]);
         let mut vx = 1.0;
         let mut vy = 0.0;
-        reflect(&mut vx, &mut vy, [-1.0, 0.0]);
+        reflect(&mut vx, &mut vy, normal);
         assert_eq!((vx, vy), (-1.0, 0.0));
+    }
+
+    #[test]
+    fn swept_circle_rejects_square_corner_false_positive_and_hits_round_corner() {
+        let bounds = [0.0, 0.0];
+        let max = [1.0, 1.0];
+        assert_eq!(
+            swept_circle_aabb([-1.0, -1.0], [1.0, 1.0], 0.8, bounds, max),
+            None
+        );
+        let (time, normal) = swept_circle_aabb([-1.0, -1.0], [1.0, 1.0], 1.0, bounds, max).unwrap();
+        assert!((time - (1.0 - BALL_RADIUS / 2.0_f32.sqrt())).abs() < 0.0001);
+        assert!((normal[0] + 2.0_f32.sqrt().recip()).abs() < 0.0001);
+        assert!((normal[1] + 2.0_f32.sqrt().recip()).abs() < 0.0001);
+    }
+
+    #[test]
+    fn paused_frames_freeze_tick_and_guardian_timing() {
+        let mut game = playing();
+        game.snapshot.wave.wave = 5;
+        game.snapshot.tick = 177;
+        game.sync_snapshot();
+        game.step(InputFrame {
+            held_buttons: 2,
+            ..InputFrame::default()
+        });
+        assert_eq!(game.snapshot.state, GameState::Paused);
+        let tick = game.snapshot.tick;
+        let ticks_until_sweep = game.snapshot.guardian.ticks_until_sweep;
+        for _ in 0..30 {
+            game.step(InputFrame::default());
+        }
+        assert_eq!(game.snapshot.tick, tick);
+        assert_eq!(game.snapshot.guardian.ticks_until_sweep, ticks_until_sweep);
+    }
+
+    #[test]
+    fn snapshot_buffers_keep_capacity_across_ticks() {
+        let mut game = playing();
+        game.step(InputFrame::default());
+        let orb_ptr = game.snapshot.orbs.as_ptr();
+        let brick_ptr = game.snapshot.bricks.as_ptr();
+        let capacities = (
+            game.snapshot.orbs.capacity(),
+            game.snapshot.bricks.capacity(),
+        );
+        for _ in 0..120 {
+            game.step(InputFrame::default());
+        }
+        assert_eq!(game.snapshot.orbs.as_ptr(), orb_ptr);
+        assert_eq!(game.snapshot.bricks.as_ptr(), brick_ptr);
+        assert_eq!(
+            (
+                game.snapshot.orbs.capacity(),
+                game.snapshot.bricks.capacity()
+            ),
+            capacities
+        );
     }
 
     #[test]
@@ -1740,6 +1896,23 @@ mod tests {
         assert_eq!(a.cells, b.cells);
         assert!(a.cells.iter().any(|cell| cell & 0x80 != 0));
         assert!(a.cells.iter().filter(|cell| **cell != 0).count() >= 6);
+    }
+
+    #[test]
+    fn prism_core_hit_points_are_fixed_and_base_speed_carries_across_stages() {
+        let mut game = playing();
+        for wave in 1..=4 {
+            game.snapshot.wave.wave = wave;
+            game.generate_wave();
+            let core = game.cells.iter().find(|cell| **cell & 0x80 != 0).unwrap();
+            assert_eq!(core & 0x7f, 3);
+        }
+        game.snapshot.wave.stage = 0;
+        game.snapshot.wave.wave = 5;
+        let last_wave_speed = game.ball_speed();
+        game.snapshot.wave.stage = 1;
+        game.snapshot.wave.wave = 1;
+        assert!(game.ball_speed() > last_wave_speed);
     }
 
     #[test]

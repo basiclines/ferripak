@@ -75,7 +75,7 @@ If A is tapped up to 8 ticks before an attached orb is ready, buffer the launch.
 
 ### Persistence and deterministic state
 
-Implement `Game::save_state` / `Game::load_state` for RetroArch Save States, Rewind, and Netplay. Serialize only authoritative gameplay state; derive meshes, camera interpolation, audio voices, particles, and other presentation caches after load. The canonical v1 byte array is exactly 240 bytes, little-endian, with no Rust struct layout or padding:
+Implement `Game::save_state` / `Game::load_state` for RetroArch Save States, Rewind, and Netplay. Serialize every authoritative gameplay value and timer; derive meshes, camera interpolation, particles, and other presentation caches after load. The canonical v1 byte array is exactly 240 bytes, little-endian, with no Rust struct layout or padding:
 
 | Absolute byte offsets | Size | Field |
 | --- | ---: | --- |
@@ -84,30 +84,40 @@ Implement `Game::save_state` / `Game::load_state` for RetroArch Save States, Rew
 | 6–7 | 2 | Payload size `224` |
 | 8–11 | 4 | CRC-32/ISO-HDLC of bytes 16–239 |
 | 12–15 | 4 | Reserved, all zero |
-| 16 | 1 | State enum: Title/Attract=0, Playing=1, StageClear=2, Paused=3, GameOver=4 |
-| 17 | 1 | Stage, zero-based |
-| 18 | 1 | Wave in stage, 1–5 |
-| 19 | 1 | Lives remaining |
-| 20–27 | 8 | Simulation tick, unsigned 64-bit |
-| 28–31 | 4 | Current score, unsigned 32-bit |
-| 32–35 | 4 | Best score, unsigned 32-bit |
-| 36–37 | 2 | Highest cleared stage, unsigned 16-bit |
-| 38–39 | 2 | Highest cleared wave, unsigned 16-bit |
-| 40–43 | 4 | Run seed, unsigned 32-bit |
-| 44–47 | 4 | Gameplay PRNG state, unsigned 32-bit; zero is invalid |
-| 48–51 | 4 | Paddle x, IEEE-754 binary32 |
-| 52–55 | 4 | Paddle horizontal velocity, binary32 |
-| 56–57 | 2 | Pending launch buffer ticks |
-| 58–59 | 2 | Combo count |
-| 60–61 | 2 | Prism-palette ticks remaining |
-| 62 | 1 | Guardian segments / hit points remaining |
-| 63 | 1 | Previous sampled A/START/SELECT edge bits |
-| 64–67 | 4 | Presentation PRNG state, unsigned 32-bit |
-| 68–71 | 4 | Reserved, all zero |
-| 72–167 | 96 | Row-major brick cells; 0 empty, 1–3 normal hit points, 0x81–0x83 Prism Core hit points |
-| 168–239 | 72 | Three 24-byte orb slots; each is active u8, flags u8, remaining lifetime u16, x/y/vx/vy binary32, spin binary32 |
+| 16 | 1 | State bits 0–2: Title=0, Attract=1, Playing=2, StageClear=3, Paused=4, GameOver=5; when Paused, bits 3–5 store the state to resume; bits 6–7 are zero |
+| 17–18 | 2 | Stage, zero-based |
+| 19 | 1 | Wave in stage, 1–5 |
+| 20 | 1 | Lives remaining, 0–3 |
+| 21 | 1 | Guardian segments / hit points remaining |
+| 22 | 1 | Flags: bit 0 pulse-catch charge available, bit 1 orb currently caught; all other bits zero |
+| 23 | 1 | Reserved, zero |
+| 24–31 | 8 | Simulation tick, unsigned 64-bit |
+| 32–35 | 4 | Current score, unsigned 32-bit |
+| 36–39 | 4 | Run seed, unsigned 32-bit |
+| 40–43 | 4 | Gameplay PRNG state, unsigned 32-bit; zero is invalid |
+| 44–47 | 4 | Paddle x, IEEE-754 binary32; paddle velocity is recomputed from the next sampled input |
+| 48–49 | 2 | Title/attract elapsed ticks |
+| 50–51 | 2 | StageClear ticks remaining |
+| 52–53 | 2 | Combo count |
+| 54–55 | 2 | Combo timeout ticks remaining |
+| 56–57 | 2 | Prism-palette ticks remaining |
+| 58–59 | 2 | Guardian ticks until next telegraph/sweep |
+| 60 | 1 | Pulse-catch arm-window ticks remaining |
+| 61 | 1 | Caught-orb release ticks remaining |
+| 62 | 1 | Launch input buffer ticks remaining |
+| 63 | 1 | Paddle-movement buffer ticks remaining |
+| 64 | 1 | Respawn attachment delay ticks remaining |
+| 65 | 1 | Post-launch drain-grace ticks remaining |
+| 66 | 1 | Hit-stop ticks remaining |
+| 67 | 1 | Reserved, zero |
+| 68–69 | 2 | Previous sampled RetroPad buttons, unsigned 16-bit, for rising-edge handling |
+| 70–71 | 2 | Reserved, all zero |
+| 72–167 | 96 | Row-major brick cells; 0 empty, 1–2 normal hit points, 0x81–0x83 Prism Core hit points |
+| 168–239 | 72 | Three fixed 24-byte orb slots; each is active u8, flags u8 (attached state), remaining split lifetime u16, x/y/vx/vy binary32 and spin binary32; slot index is the stable orb ID |
 
-Use finite floats only and normalize signed zero to positive zero when writing. Reject unknown versions, wrong lengths, CRC errors, nonzero reserved bytes, invalid enums, non-finite/out-of-bounds values, invalid cell codes, or an all-zero gameplay PRNG state without mutating the running game. `STATE_CAPACITY` is 240. A save/load round trip followed by the same input sequence must produce identical gameplay bytes and scores.
+Timer fields freeze while Paused and resume unchanged. Title and Attract have distinct states and use the elapsed-tick field for the idle threshold/demo phase. Orb attachment, including the 45-tick post-life-loss delay, is explicit in the orb slot and respawn timer; collision grace, pulse-catch windows, guardian cadence, combo expiry, palette duration, hit-stop, launch buffering, and button-edge history are all preserved. Wave layout is regenerated from the run seed, stage, and wave; active cell health is stored. Presentation randomness must not affect gameplay, so it is not serialized. `best_score` and highest-cleared progress are persistent records, not save-state authority, and are loaded from SRAM.
+
+Use finite floats only and normalize signed zero to positive zero when writing. Reject unknown versions, wrong lengths, CRC errors, nonzero reserved bytes, invalid enums/flags, non-finite or out-of-bounds values, invalid cell codes, impossible timer/state combinations, and an all-zero gameplay PRNG state without mutating the running game. Set `STATE_CAPACITY` to 240 and require the serializer to return exactly 240 bytes. A save/load round trip followed by the same input sequence must produce identical gameplay bytes, events, and scores.
 
 Persist best score and highest cleared stage/wave separately in `ferripak::save` RAM: a fixed 32-byte `PBRB` v1 record with magic at 0–3, version u16 at 4–5, record length u16 at 6–7, best score u32 at 8–11, highest cleared stage u16 at 12–13, highest cleared wave u8 at 14, zero at 15, reserved zeros at 16–23, CRC-32/ISO-HDLC of bytes 0–23 at 24–27, and reserved zeros at 28–31. Invalid/empty SRAM initializes to zero; only a new best or a cleared wave writes it. Do not use save RAM as a substitute for the full save-state payload.
 

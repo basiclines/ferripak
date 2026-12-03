@@ -217,7 +217,7 @@ mod platform {
         }
 
         fn available(&self) -> bool {
-            self.a.id != 0 && self.b.id != 0
+            self.a.id != 0 && self.a.texture.id != 0 && self.b.id != 0 && self.b.texture.id != 0
         }
     }
 
@@ -279,18 +279,38 @@ mod platform {
             let shader = LoadShaderFromMemory(Some(LIT_VERTEX), LIT_FRAGMENT);
             let location = |name| GetShaderLocation(shader, name);
             let eye = location(c"eye");
+            let sun = location(c"sunDirection");
+            let orb_position = location(c"orbPosition");
+            let orb_color = location(c"orbColor");
+            let fog_color = location(c"fogColor");
+            let fog_range = location(c"fogRange");
+            let emission = location(c"emission");
+            let metallic = location(c"metallic");
+            let grid = location(c"gridStrength");
             Self {
                 shader,
-                valid: eye >= 0,
+                valid: [
+                    eye,
+                    sun,
+                    orb_position,
+                    orb_color,
+                    fog_color,
+                    fog_range,
+                    emission,
+                    metallic,
+                    grid,
+                ]
+                .into_iter()
+                .all(|location| location >= 0),
                 eye,
-                sun: location(c"sunDirection"),
-                orb_position: location(c"orbPosition"),
-                orb_color: location(c"orbColor"),
-                fog_color: location(c"fogColor"),
-                fog_range: location(c"fogRange"),
-                emission: location(c"emission"),
-                metallic: location(c"metallic"),
-                grid: location(c"gridStrength"),
+                sun,
+                orb_position,
+                orb_color,
+                fog_color,
+                fog_range,
+                emission,
+                metallic,
+                grid,
             }
         }
 
@@ -474,7 +494,7 @@ mod platform {
         }
 
         fn active_quality(&self, requested: FxQuality) -> FxQuality {
-            let scene_ready = self.picture.id != 0;
+            let scene_ready = self.picture.id != 0 && self.picture.texture.id != 0;
             let post_ready = self.bright_texel >= 0 && self.blur_direction >= 0 && self.grade_valid;
             let lit_ready = self.lit_ready();
             let medium_ready = scene_ready && post_ready && self.quarter.available() && lit_ready;
@@ -1387,7 +1407,9 @@ mod platform {
 
     fn target(width: i32, height: i32) -> RenderTexture {
         let result = LoadRenderTexture(width.max(1), height.max(1));
-        SetTextureFilter(result.texture, TEXTURE_FILTER_BILINEAR);
+        if result.id != 0 && result.texture.id != 0 {
+            SetTextureFilter(result.texture, TEXTURE_FILTER_BILINEAR);
+        }
         result
     }
 
@@ -1573,6 +1595,7 @@ mod platform {
     }
 
     const LIT_VERTEX: &std::ffi::CStr = c"#version 100
+precision mediump float;
 attribute vec3 vertexPosition;
 attribute vec3 vertexNormal;
 uniform mat4 mvp;
@@ -1671,6 +1694,7 @@ void main() {
 }";
 
     const SHADOW_VERTEX: &std::ffi::CStr = c"#version 100
+precision mediump float;
 attribute vec3 vertexPosition;
 attribute vec2 vertexTexCoord;
 uniform mat4 mvp;

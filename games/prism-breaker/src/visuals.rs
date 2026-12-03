@@ -87,7 +87,11 @@ impl Visuals {
 
 #[cfg(target_arch = "wasm32")]
 mod platform {
-    use std::{collections::VecDeque, ffi::CString};
+    use std::{
+        collections::VecDeque,
+        ffi::CStr,
+        fmt::{self, Write as _},
+    };
 
     use raylib::*;
 
@@ -95,22 +99,21 @@ mod platform {
 
     use super::FxQuality;
 
+    unsafe extern "C" {
+        #[link_name = "UnloadShader"]
+        fn unload_shader(shader: Shader);
+    }
+
     const UP: Vector3 = vec3(0.0, 1.0, 0.0);
     const PARTICLE_LIMIT: usize = 64;
     const INK: Color = Color::hex(0xf0f6ff);
 
     pub struct Scene {
-        shader: Shader,
-        lit_valid: bool,
-        eye: i32,
-        sun: i32,
-        orb_position: i32,
-        orb_color: i32,
-        fog_color: i32,
-        fog_range: i32,
-        emission: i32,
-        metallic: i32,
-        grid: i32,
+        lit_cube: LitProgram,
+        lit_sphere: LitProgram,
+        lit_crystal: LitProgram,
+        lit_detail_sphere: LitProgram,
+        lit_detail_crystal: LitProgram,
         cube: Model,
         sphere: Model,
         crystal: Model,
@@ -147,7 +150,7 @@ mod platform {
             }
         }
 
-        fn unload(self) {
+        fn unload(&self) {
             UnloadRenderTexture(self.a);
             UnloadRenderTexture(self.b);
         }
@@ -164,16 +167,108 @@ mod platform {
         color: u32,
     }
 
-    impl Scene {
-        pub fn new() -> Self {
+    struct TextBuffer<const N: usize> {
+        bytes: [u8; N],
+        length: usize,
+    }
+
+    impl<const N: usize> TextBuffer<N> {
+        fn new() -> Self {
+            Self {
+                bytes: [0; N],
+                length: 0,
+            }
+        }
+
+        fn as_c_str(&self) -> &CStr {
+            CStr::from_bytes_with_nul(&self.bytes[..=self.length])
+                .expect("formatted HUD text is a valid C string")
+        }
+    }
+
+    impl<const N: usize> fmt::Write for TextBuffer<N> {
+        fn write_str(&mut self, value: &str) -> fmt::Result {
+            let end = self.length + value.len();
+            if end >= N {
+                return Err(fmt::Error);
+            }
+            self.bytes[self.length..end].copy_from_slice(value.as_bytes());
+            self.length = end;
+            Ok(())
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    struct LitProgram {
+        shader: Shader,
+        valid: bool,
+        eye: i32,
+        sun: i32,
+        orb_position: i32,
+        orb_color: i32,
+        fog_color: i32,
+        fog_range: i32,
+        emission: i32,
+        metallic: i32,
+        grid: i32,
+    }
+
+    impl LitProgram {
+        fn new() -> Self {
             let shader = LoadShaderFromMemory(Some(LIT_VERTEX), LIT_FRAGMENT);
             let location = |name| GetShaderLocation(shader, name);
             let eye = location(c"eye");
-            let lit_valid = eye >= 0;
-            let model = |mesh| {
+            Self {
+                shader,
+                valid: eye >= 0,
+                eye,
+                sun: location(c"sunDirection"),
+                orb_position: location(c"orbPosition"),
+                orb_color: location(c"orbColor"),
+                fog_color: location(c"fogColor"),
+                fog_range: location(c"fogRange"),
+                emission: location(c"emission"),
+                metallic: location(c"metallic"),
+                grid: location(c"gridStrength"),
+            }
+        }
+
+        fn set_frame(&self, camera: Camera3D, orb: [f32; 3], sky: [f32; 3], metallic: f32) {
+            if !self.valid {
+                return;
+            }
+            set_vec3(
+                self.shader,
+                self.eye,
+                [camera.position.x, camera.position.y, camera.position.z],
+            );
+            set_vec3(self.shader, self.sun, [-0.45, 0.82, 0.35]);
+            set_vec3(self.shader, self.orb_position, orb);
+            set_vec3(self.shader, self.orb_color, [1.0, 0.63, 0.22]);
+            set_vec3(self.shader, self.fog_color, sky);
+            SetShaderValue(self.shader, self.fog_range, &[17.0f32, 34.0]);
+            SetShaderValue(self.shader, self.metallic, &metallic);
+            SetShaderValue(self.shader, self.grid, &0.78f32);
+        }
+
+        fn set_emission(&self, value: f32) {
+            if self.valid {
+                SetShaderValue(self.shader, self.emission, &value);
+            }
+        }
+    }
+
+    impl Scene {
+        pub fn new() -> Self {
+            let lit_cube = LitProgram::new();
+            let lit_sphere = LitProgram::new();
+            let lit_crystal = LitProgram::new();
+            let lit_detail_sphere = LitProgram::new();
+            let lit_detail_crystal = LitProgram::new();
+            let model = |mesh, program: &LitProgram| {
                 let mut model = LoadModelFromMesh(mesh);
-                if lit_valid {
-                    model.set_shader(shader);
+                if program.valid {
+                    model.set_shader(program.shader);
                 }
                 model
             };
@@ -186,22 +281,16 @@ mod platform {
             let grade_valid = GetShaderLocation(grade, c"texture0") >= 0;
 
             Self {
-                eye,
-                sun: location(c"sunDirection"),
-                orb_position: location(c"orbPosition"),
-                orb_color: location(c"orbColor"),
-                fog_color: location(c"fogColor"),
-                fog_range: location(c"fogRange"),
-                emission: location(c"emission"),
-                metallic: location(c"metallic"),
-                grid: location(c"gridStrength"),
-                shader,
-                lit_valid,
-                cube: model(GenMeshCube(1.0, 1.0, 1.0)),
-                sphere: model(GenMeshSphere(0.45, 8, 12)),
-                crystal: model(GenMeshCylinder(0.5, 0.55, 6)),
-                detail_sphere: model(GenMeshSphere(0.45, 24, 36)),
-                detail_crystal: model(GenMeshCylinder(0.5, 0.55, 10)),
+                lit_cube,
+                lit_sphere,
+                lit_crystal,
+                lit_detail_sphere,
+                lit_detail_crystal,
+                cube: model(GenMeshCube(1.0, 1.0, 1.0), &lit_cube),
+                sphere: model(GenMeshSphere(0.45, 8, 12), &lit_sphere),
+                crystal: model(GenMeshCylinder(0.5, 0.55, 6), &lit_crystal),
+                detail_sphere: model(GenMeshSphere(0.45, 24, 36), &lit_detail_sphere),
+                detail_crystal: model(GenMeshCylinder(0.5, 0.55, 10), &lit_detail_crystal),
                 shadow: LoadModelFromMesh(GenMeshPlane(1.0, 1.0, 1, 1)),
                 bright_texel,
                 bright,
@@ -214,7 +303,7 @@ mod platform {
                 half: Bloom::new(width / 2, height / 2),
                 target_size: (width, height),
                 particles: Vec::with_capacity(PARTICLE_LIMIT),
-                trails: VecDeque::with_capacity(36),
+                trails: VecDeque::with_capacity(64),
                 camera_shake: 0.0,
                 seed: 0x6d2b_79f5,
                 fallback_reported: false,
@@ -242,7 +331,8 @@ mod platform {
 
             self.resize_targets();
             let active = self.active_quality(requested);
-            if active != requested && !self.fallback_reported {
+            let fallback = active != requested || !self.lit_ready();
+            if fallback && !self.fallback_reported {
                 ferripak::trace(&format!(
                     "Prism Breaker FX fallback: requested {}, active {}",
                     requested.label(),
@@ -285,16 +375,16 @@ mod platform {
                 );
                 EndBlendMode();
             }
-            self.draw_hud(frame, requested, active);
+            self.draw_hud(frame, requested, active, fallback);
             EndDrawing();
         }
 
         fn active_quality(&self, requested: FxQuality) -> FxQuality {
             let scene_ready = self.picture.id != 0;
             let post_ready = self.bright_texel >= 0 && self.blur_direction >= 0 && self.grade_valid;
-            let medium_ready =
-                scene_ready && post_ready && self.quarter.available() && self.lit_valid;
-            let high_ready = scene_ready && post_ready && self.half.available() && self.lit_valid;
+            let lit_ready = self.lit_ready();
+            let medium_ready = scene_ready && post_ready && self.quarter.available() && lit_ready;
+            let high_ready = scene_ready && post_ready && self.half.available() && lit_ready;
             match requested {
                 FxQuality::Ultra if high_ready => FxQuality::Ultra,
                 FxQuality::Ultra if medium_ready => FxQuality::Medium,
@@ -303,6 +393,14 @@ mod platform {
                 FxQuality::Medium if medium_ready => FxQuality::Medium,
                 _ => FxQuality::Low,
             }
+        }
+
+        fn lit_ready(&self) -> bool {
+            self.lit_cube.valid
+                && self.lit_sphere.valid
+                && self.lit_crystal.valid
+                && self.lit_detail_sphere.valid
+                && self.lit_detail_crystal.valid
         }
 
         fn resize_targets(&mut self) {
@@ -360,32 +458,17 @@ mod platform {
             let (sky, crystal, hot) = stage_palette(frame);
             ClearBackground(Color::hex(sky));
             BeginMode3D(camera);
-            if self.lit_valid {
-                set_vec3(
-                    self.shader,
-                    self.eye,
-                    [camera.position.x, camera.position.y, camera.position.z],
-                );
-                set_vec3(self.shader, self.sun, [-0.45, 0.82, 0.35]);
-                let orb = frame.orbs.iter().find(|orb| orb.active);
-                let orb_at = orb.map_or([0.0, 0.4, 0.0], |orb| [orb.x, 0.46, world_z(orb.y)]);
-                set_vec3(self.shader, self.orb_position, orb_at);
-                set_vec3(self.shader, self.orb_color, [1.0, 0.63, 0.22]);
-                set_vec3(self.shader, self.fog_color, color_linear(sky));
-                SetShaderValue(self.shader, self.fog_range, &[17.0f32, 34.0]);
-                SetShaderValue(
-                    self.shader,
-                    self.metallic,
-                    &if quality == FxQuality::Ultra {
-                        0.78f32
-                    } else {
-                        0.08
-                    },
-                );
-                SetShaderValue(self.shader, self.grid, &0.78f32);
+            let orb = frame.orbs.iter().find(|orb| orb.active);
+            let orb_at = orb.map_or([0.0, 0.4, 0.0], |orb| [orb.x, 0.46, world_z(orb.y)]);
+            let metallic = if quality == FxQuality::Ultra {
+                0.78
+            } else {
+                0.08
+            };
+            for program in self.lit_programs() {
+                program.set_frame(camera, orb_at, color_linear(sky), metallic);
             }
 
-            self.set_emission(0.05);
             self.draw_backdrop(frame, crystal, hot);
             if quality == FxQuality::High || quality == FxQuality::Ultra {
                 self.draw_reflection(frame, quality);
@@ -401,7 +484,7 @@ mod platform {
         }
 
         fn draw_backdrop(&self, frame: &GameplaySnapshot, crystal: u32, hot: u32) {
-            self.set_emission(0.0);
+            self.lit_cube.set_emission(0.0);
             self.block(
                 vec3(0.0, -0.78, 0.0),
                 vec3(23.0, 0.5, 28.0),
@@ -416,13 +499,13 @@ mod platform {
                         vec3(0.42, 1.2 + (index % 3) as f32 * 0.4, 0.52),
                         Color::hex(0x19223c),
                     );
-                    self.set_emission(0.35 + stage_glow);
+                    self.lit_cube.set_emission(0.35 + stage_glow);
                     self.block(
                         vec3(side * 8.97, 0.8, z),
                         vec3(0.035, 1.1, 0.065),
                         Color::hex(if index % 2 == 0 { crystal } else { hot }),
                     );
-                    self.set_emission(0.0);
+                    self.lit_cube.set_emission(0.0);
                 }
             }
             for index in 0..7 {
@@ -438,13 +521,13 @@ mod platform {
 
         fn draw_floor(&self, frame: &GameplaySnapshot, crystal: u32) {
             let reflective = matches!(frame.state, GameState::Playing | GameState::StageClear);
-            self.set_emission(0.0);
+            self.lit_cube.set_emission(0.0);
             self.block(
                 vec3(0.0, -0.14, 0.0),
                 vec3(16.65, 0.28, 20.65),
                 Color::hex(if reflective { 0x192442 } else { 0x111a32 }),
             );
-            self.set_emission(0.34);
+            self.lit_cube.set_emission(0.34);
             for x in -7..=7 {
                 let tint = if x % 2 == 0 { crystal } else { 0x32405f };
                 self.block(
@@ -467,11 +550,11 @@ mod platform {
                     Color::hex(crystal),
                 );
             }
-            self.set_emission(0.0);
+            self.lit_cube.set_emission(0.0);
         }
 
         fn draw_arena_frame(&self, frame: &GameplaySnapshot, crystal: u32, hot: u32) {
-            self.set_emission(0.12);
+            self.lit_cube.set_emission(0.12);
             for side in [-1.0, 1.0] {
                 self.block(
                     vec3(side * 8.15, 0.42, 0.0),
@@ -497,7 +580,7 @@ mod platform {
                 Color::hex(0x343b5b),
             );
             self.block(
-                vec3(0.0, 0.73, 10.15),
+                vec3(0.0, 0.73, world_z(10.15)),
                 vec3(15.9, 0.04, 0.04),
                 Color::hex(hot),
             );
@@ -514,15 +597,12 @@ mod platform {
                     Color::hex(0xffbf5c),
                 );
             }
-            self.set_emission(0.0);
+            self.lit_cube.set_emission(0.0);
         }
 
         fn draw_reflection(&self, frame: &GameplaySnapshot, quality: FxQuality) {
             let orb = frame.orbs.iter().find(|orb| orb.active);
-            self.set_emission(0.08);
-            if self.lit_valid {
-                SetShaderValue(self.shader, self.metallic, &0.12f32);
-            }
+            self.set_metallic(0.12);
             rlDisableBackfaceCulling();
             rlPushMatrix();
             rlScalef(1.0, -1.0, 1.0);
@@ -531,8 +611,12 @@ mod platform {
             self.draw_orbs(frame, quality);
             rlPopMatrix();
             rlEnableBackfaceCulling();
+            self.set_metallic(if quality == FxQuality::Ultra {
+                0.78
+            } else {
+                0.08
+            });
             if let Some(orb) = orb {
-                self.set_emission(0.0);
                 self.shadow(
                     vec3(orb.x, 0.006, world_z(orb.y)),
                     vec3(0.72, 1.0, 0.82),
@@ -571,7 +655,7 @@ mod platform {
                             ..Color::BLACK
                         },
                     );
-                    self.set_emission(0.28);
+                    self.lit_detail_crystal.set_emission(0.28);
                     DrawModelEx(
                         self.detail_crystal,
                         vec3(x, y, z),
@@ -580,14 +664,14 @@ mod platform {
                         vec3(0.78, 0.88, 0.7),
                         Color::hex(color),
                     );
-                    self.set_emission(0.0);
+                    self.lit_detail_crystal.set_emission(0.0);
                     self.block(
                         vec3(x, y + 0.38, z),
                         vec3(0.18, 0.34, 0.18),
                         Color::hex(0xc9ffff),
                     );
                 } else if core {
-                    self.set_emission(0.28);
+                    self.lit_crystal.set_emission(0.28);
                     DrawModelEx(
                         self.crystal,
                         vec3(x, y, z),
@@ -596,7 +680,7 @@ mod platform {
                         vec3(0.8, 0.82, 0.72),
                         Color::hex(color),
                     );
-                    self.set_emission(0.0);
+                    self.lit_crystal.set_emission(0.0);
                 } else {
                     self.block(vec3(x, y, z), vec3(1.13, 0.56, 0.68), Color::hex(color));
                     self.block(
@@ -610,7 +694,6 @@ mod platform {
                     );
                 }
                 if core {
-                    self.set_emission(0.45);
                     for side in [-1.0, 1.0] {
                         line3(
                             vec3(x, y + 0.38, z),
@@ -623,7 +706,6 @@ mod platform {
                             Color::hex(0xb7fffd),
                         );
                     }
-                    self.set_emission(0.0);
                 }
                 for hp in 0..brick.hit_points.min(3) {
                     self.block(
@@ -648,7 +730,7 @@ mod platform {
                     },
                 );
             }
-            self.set_emission(0.22);
+            self.lit_cube.set_emission(0.22);
             self.block(
                 vec3(x, 0.34, world_z(-8.2)),
                 vec3(2.5, 0.48, 0.46),
@@ -671,6 +753,7 @@ mod platform {
                     Color::hex(0xd7e9f4),
                 );
                 for side in [-1.0, 1.0] {
+                    self.lit_detail_crystal.set_emission(0.22);
                     DrawModelEx(
                         self.detail_crystal,
                         vec3(x + side * 0.82, 0.7, world_z(-8.2)),
@@ -680,6 +763,7 @@ mod platform {
                         Color::hex(color),
                     );
                 }
+                self.lit_detail_crystal.set_emission(0.0);
             } else {
                 self.block(
                     vec3(x, 0.61, world_z(-8.2)),
@@ -687,7 +771,7 @@ mod platform {
                     Color::hex(color),
                 );
             }
-            self.set_emission(0.0);
+            self.lit_cube.set_emission(0.0);
         }
 
         fn draw_orbs(&self, frame: &GameplaySnapshot, quality: FxQuality) {
@@ -723,7 +807,12 @@ mod platform {
                         },
                     );
                 }
-                self.set_emission(if orb.caught { 1.2 } else { 0.72 });
+                let emission = if orb.caught { 1.2 } else { 0.72 };
+                if detailed {
+                    self.lit_detail_sphere.set_emission(emission);
+                } else {
+                    self.lit_sphere.set_emission(emission);
+                }
                 DrawModelEx(
                     if detailed {
                         self.detail_sphere
@@ -736,15 +825,17 @@ mod platform {
                     vec3(0.46, 0.46, 0.46),
                     Color::hex(tint),
                 );
-                self.set_emission(0.0);
+                if detailed {
+                    self.lit_detail_sphere.set_emission(0.0);
+                } else {
+                    self.lit_sphere.set_emission(0.0);
+                }
                 if orb.attached || orb.caught {
-                    self.set_emission(0.24);
                     line3(
                         vec3(orb.x, 0.18, world_z(orb.y) - 0.55),
                         vec3(orb.x, 0.18, world_z(-8.2)),
                         Color::hex(0xffdc91),
                     );
-                    self.set_emission(0.0);
                 }
             }
         }
@@ -797,7 +888,7 @@ mod platform {
         fn draw_particles(&self) {
             for particle in &self.particles {
                 let alpha = (particle.life.clamp(0.0, 1.0) * 220.0) as u8;
-                self.set_emission(0.5 * particle.life);
+                self.lit_cube.set_emission(0.5 * particle.life);
                 self.block(
                     vec3(particle.at[0], particle.at[1], particle.at[2]),
                     vec3(
@@ -811,26 +902,42 @@ mod platform {
                     },
                 );
             }
-            self.set_emission(0.0);
+            self.lit_cube.set_emission(0.0);
         }
 
-        fn draw_hud(&self, frame: &GameplaySnapshot, requested: FxQuality, active: FxQuality) {
+        fn draw_hud(
+            &self,
+            frame: &GameplaySnapshot,
+            requested: FxQuality,
+            active: FxQuality,
+            fallback: bool,
+        ) {
             let width = screen_width();
             let height = screen_height();
-            let score = format!(
+            let mut score = TextBuffer::<48>::new();
+            write!(
+                &mut score,
                 "SCORE {:06}   BEST {:06}",
                 frame.record.score, frame.record.best_score
-            );
-            let wave = format!(
+            )
+            .expect("score text fits its fixed buffer");
+            let mut wave = TextBuffer::<32>::new();
+            write!(
+                &mut wave,
                 "STAGE {:02}   WAVE {}/5",
                 frame.wave.stage + 1,
                 frame.wave.wave
-            );
-            let combo = if frame.combo > 0 {
-                format!("COMBO x{}", frame.combo_multiplier)
+            )
+            .expect("wave text fits its fixed buffer");
+            let mut combo = TextBuffer::<16>::new();
+            if frame.combo > 0 {
+                write!(&mut combo, "COMBO x{}", frame.combo_multiplier)
+                    .expect("combo text fits its fixed buffer");
             } else {
-                "COMBO --".to_string()
-            };
+                combo
+                    .write_str("COMBO --")
+                    .expect("empty combo text fits its fixed buffer");
+            }
             DrawRectangle(
                 0,
                 0,
@@ -852,9 +959,9 @@ mod platform {
                 },
             );
             DrawRectangleLines(16, 11, 144, 31, Color::hex(0x526d9c));
-            text("PRISM BREAKER", 26, 18, 15, INK);
-            text(&wave, 178, 20, 13, Color::hex(0xa9c4ec));
-            right_text(&score, width - 210, 14, 14, Color::hex(0xe8efff));
+            text(c"PRISM BREAKER", 26, 18, 15, INK);
+            text(wave.as_c_str(), 178, 20, 13, Color::hex(0xa9c4ec));
+            text_right(score.as_c_str(), width - 210, 14, 14, Color::hex(0xe8efff));
             DrawRectangle(
                 width - 158,
                 11,
@@ -872,29 +979,25 @@ mod platform {
                 31,
                 Color::hex(quality_color(requested)),
             );
-            let quality = CString::new(requested.label()).unwrap();
-            let quality_width = MeasureText(&quality, 12);
+            let quality = quality_c_str(requested);
+            let quality_width = MeasureText(quality, 12);
             DrawText(
-                &quality,
+                quality,
                 width - 158 + (142 - quality_width) / 2,
                 21,
                 12,
                 Color::hex(quality_color(requested)),
             );
-            if requested != active {
-                text_right(
-                    &format!("FX FALLBACK: {}", active.label().trim_start_matches("FX ")),
-                    50,
-                    10,
-                    10,
-                    Color::hex(0xffb76b),
-                );
+            if fallback {
+                text_right(fallback_text(active), 50, 10, 10, Color::hex(0xffb76b));
             }
-            let lives = format!("LIVES {}", frame.record.lives);
-            text(&lives, 20, 68, 13, Color::hex(0xffb0a5));
-            right_text(&combo, width - 24, 68, 13, Color::hex(0x8af5e7));
+            let mut lives = TextBuffer::<16>::new();
+            write!(&mut lives, "LIVES {}", frame.record.lives)
+                .expect("lives text fits its fixed buffer");
+            text(lives.as_c_str(), 20, 68, 13, Color::hex(0xffb0a5));
+            text_right(combo.as_c_str(), width - 24, 68, 13, Color::hex(0x8af5e7));
             text(
-                "ARROWS / STICK: MOVE     A: LAUNCH / CATCH     B: PRECISION     X: CAMERA     Y: GUIDE",
+                c"ARROWS / STICK: MOVE     A: LAUNCH / CATCH     B: PRECISION     X: CAMERA     Y: GUIDE",
                 20,
                 height - 23,
                 10,
@@ -902,28 +1005,35 @@ mod platform {
             );
             if frame.attract || frame.state == GameState::Title {
                 centered(
-                    "PRISM COURT ONLINE",
+                    c"PRISM COURT ONLINE",
                     height / 2 - 20,
                     22,
                     Color::hex(0xaaf7ff),
                 );
                 centered(
-                    "PRESS A OR START TO DEFEND THE LATTICE",
+                    c"PRESS A OR START TO DEFEND THE LATTICE",
                     height / 2 + 12,
                     12,
                     INK,
                 );
             } else if frame.state == GameState::Paused {
-                centered("PAUSED", height / 2 - 12, 24, Color::hex(0xffd58a));
+                centered(c"PAUSED", height / 2 - 12, 24, Color::hex(0xffd58a));
             } else if frame.state == GameState::GameOver {
-                centered("LATTICE LOST", height / 2 - 20, 24, Color::hex(0xff8195));
-                centered("PRESS A TO RESTART", height / 2 + 14, 12, INK);
+                centered(c"LATTICE LOST", height / 2 - 20, 24, Color::hex(0xff8195));
+                centered(c"PRESS A TO RESTART", height / 2 + 14, 12, INK);
             } else if frame.state == GameState::StageClear {
-                centered("WAVE STABILIZED", height / 2 - 12, 22, Color::hex(0x9df6dc));
+                centered(
+                    c"WAVE STABILIZED",
+                    height / 2 - 12,
+                    22,
+                    Color::hex(0x9df6dc),
+                );
             }
             if frame.guardian.segments > 0 && frame.wave.wave == 5 {
-                let label = format!("GUARDIAN  {}", frame.guardian.segments);
-                centered(&label, 74, 12, Color::hex(0xffbd73));
+                let mut label = TextBuffer::<20>::new();
+                write!(&mut label, "GUARDIAN  {}", frame.guardian.segments)
+                    .expect("guardian text fits its fixed buffer");
+                centered(label.as_c_str(), 74, 12, Color::hex(0xffbd73));
             }
         }
 
@@ -1018,9 +1128,19 @@ mod platform {
             DrawModelEx(self.shadow, position, UP, 0.0, size, color);
         }
 
-        fn set_emission(&self, value: f32) {
-            if self.lit_valid {
-                SetShaderValue(self.shader, self.emission, &value);
+        fn lit_programs(&self) -> [&LitProgram; 5] {
+            [
+                &self.lit_cube,
+                &self.lit_sphere,
+                &self.lit_crystal,
+                &self.lit_detail_sphere,
+                &self.lit_detail_crystal,
+            ]
+        }
+
+        fn set_metallic(&self, value: f32) {
+            for program in self.lit_programs() {
+                SetShaderValue(program.shader, program.metallic, &value);
             }
         }
 
@@ -1029,6 +1149,32 @@ mod platform {
             self.seed ^= self.seed >> 17;
             self.seed ^= self.seed << 5;
             (self.seed >> 8) as f32 / (1 << 24) as f32
+        }
+    }
+
+    impl Drop for Scene {
+        fn drop(&mut self) {
+            // The game is dropped before the runtime closes the current graphics context.
+            // Each model owns a distinct lit shader, released by its material during unload.
+            UnloadModel(self.cube);
+            UnloadModel(self.sphere);
+            UnloadModel(self.crystal);
+            UnloadModel(self.detail_sphere);
+            UnloadModel(self.detail_crystal);
+            UnloadModel(self.shadow);
+            UnloadRenderTexture(self.picture);
+            self.quarter.unload();
+            self.half.unload();
+            unsafe {
+                unload_shader(self.bright);
+                unload_shader(self.blur);
+                unload_shader(self.grade);
+                for program in self.lit_programs() {
+                    if !program.valid {
+                        unload_shader(program.shader);
+                    }
+                }
+            }
         }
     }
 
@@ -1128,22 +1274,37 @@ mod platform {
         }
     }
 
-    fn text(value: &str, x: i32, y: i32, size: i32, color: Color) {
-        let value = CString::new(value).unwrap();
-        DrawText(&value, x + 1, y + 1, size, Color::BLACK);
-        DrawText(&value, x, y, size, color);
+    fn quality_c_str(quality: FxQuality) -> &'static CStr {
+        match quality {
+            FxQuality::Low => c"FX LOW",
+            FxQuality::Medium => c"FX MEDIUM",
+            FxQuality::High => c"FX HIGH",
+            FxQuality::Ultra => c"FX ULTRA",
+        }
     }
 
-    fn text_right(value: &str, right: i32, y: i32, size: i32, color: Color) {
-        let value = CString::new(value).unwrap();
-        let width = MeasureText(&value, size);
-        DrawText(&value, right - width + 1, y + 1, size, Color::BLACK);
-        DrawText(&value, right - width, y, size, color);
+    fn fallback_text(quality: FxQuality) -> &'static CStr {
+        match quality {
+            FxQuality::Low => c"FX FALLBACK: LOW",
+            FxQuality::Medium => c"FX FALLBACK: MEDIUM",
+            FxQuality::High => c"FX FALLBACK: HIGH",
+            FxQuality::Ultra => c"FX FALLBACK: ULTRA",
+        }
     }
 
-    fn centered(value: &str, y: i32, size: i32, color: Color) {
-        let value = CString::new(value).unwrap();
-        let width = MeasureText(&value, size);
+    fn text(value: &CStr, x: i32, y: i32, size: i32, color: Color) {
+        DrawText(value, x + 1, y + 1, size, Color::BLACK);
+        DrawText(value, x, y, size, color);
+    }
+
+    fn text_right(value: &CStr, right: i32, y: i32, size: i32, color: Color) {
+        let width = MeasureText(value, size);
+        DrawText(value, right - width + 1, y + 1, size, Color::BLACK);
+        DrawText(value, right - width, y, size, color);
+    }
+
+    fn centered(value: &CStr, y: i32, size: i32, color: Color) {
+        let width = MeasureText(value, size);
         DrawRectangle(
             (screen_width() - width - 34) / 2,
             y - 8,
@@ -1155,17 +1316,13 @@ mod platform {
             },
         );
         DrawText(
-            &value,
+            value,
             (screen_width() - width) / 2 + 1,
             y + 1,
             size,
             Color::BLACK,
         );
-        DrawText(&value, (screen_width() - width) / 2, y, size, color);
-    }
-
-    fn right_text(value: &str, right: i32, y: i32, size: i32, color: Color) {
-        text_right(value, right, y, size, color);
+        DrawText(value, (screen_width() - width) / 2, y, size, color);
     }
 
     const LIT_VERTEX: &std::ffi::CStr = c"#version 100

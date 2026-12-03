@@ -7,6 +7,9 @@ use fx_audio::FxAudio;
 use gameplay::{Gameplay, InputFrame, decode_persistent};
 use visuals::Visuals;
 
+#[cfg(target_arch = "wasm32")]
+use raylib::InitWindow;
+
 struct PrismBreaker {
     gameplay: Gameplay,
     visuals: Visuals,
@@ -18,6 +21,8 @@ impl ferripak::Game for PrismBreaker {
     const STATE_CAPACITY: usize = 240;
 
     fn start() -> Self {
+        #[cfg(target_arch = "wasm32")]
+        InitWindow();
         ferripak::set_button_label(0, SELECT, "Cycle FX Quality");
         let mut saved = [0u8; 32];
         let length = ferripak::save::read(&mut saved);
@@ -69,11 +74,12 @@ impl ferripak::Game for PrismBreaker {
         }
         self.audio.dispatch(&events);
         self.visuals.sync_quality(select_pressed);
-        self.visuals.draw(self.gameplay.snapshot());
+        self.visuals.draw(self.gameplay.snapshot(), &events);
     }
 
     fn reset(&mut self) -> bool {
         self.gameplay.reset();
+        self.visuals.reset();
         self.previous_visual_buttons = 0;
         true
     }
@@ -86,6 +92,7 @@ impl ferripak::Game for PrismBreaker {
         match Gameplay::decode_state(data) {
             Ok(gameplay) => {
                 self.gameplay = gameplay;
+                self.visuals.reset();
                 self.previous_visual_buttons = ferripak::buttons(0);
                 true
             }

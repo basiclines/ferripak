@@ -13,6 +13,15 @@ members = [
     "snake-fx",
     "wasm-cube-ferripak",
 ]
+# Bare host tests exclude raylib cartridges, which only build for wasm32.
+default-members = [
+    "shared/slipstream-ecs",
+    "shared/slipstream-play",
+    "shared/snake-ecs",
+    "shared/snake-play",
+    "prism-breaker",
+    "wasm-cube-ferripak",
+]
 
 [workspace.dependencies]
 bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }

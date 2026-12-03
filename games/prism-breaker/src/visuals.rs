@@ -120,6 +120,8 @@ mod platform {
         detail_sphere: Model,
         detail_crystal: Model,
         shadow: Model,
+        shadow_valid: bool,
+        shadow_program: Shader,
         bright: Shader,
         bright_texel: i32,
         blur: Shader,
@@ -276,6 +278,8 @@ mod platform {
             let bright = LoadShaderFromMemory(None, BRIGHT);
             let blur = LoadShaderFromMemory(None, BLUR);
             let grade = LoadShaderFromMemory(None, GRADE);
+            let shadow_program = LoadShaderFromMemory(Some(SHADOW_VERTEX), SHADOW_FRAGMENT);
+            let shadow_valid = GetShaderLocation(shadow_program, c"mvp") >= 0;
             let bright_texel = GetShaderLocation(bright, c"texel");
             let blur_direction = GetShaderLocation(blur, c"direction");
             let grade_valid = GetShaderLocation(grade, c"texture0") >= 0;
@@ -291,7 +295,15 @@ mod platform {
                 crystal: model(GenMeshCylinder(0.5, 0.55, 6), &lit_crystal),
                 detail_sphere: model(GenMeshSphere(0.45, 24, 36), &lit_detail_sphere),
                 detail_crystal: model(GenMeshCylinder(0.5, 0.55, 10), &lit_detail_crystal),
-                shadow: LoadModelFromMesh(GenMeshPlane(1.0, 1.0, 1, 1)),
+                shadow: {
+                    let mut shadow = LoadModelFromMesh(GenMeshPlane(1.0, 1.0, 1, 1));
+                    if shadow_valid {
+                        shadow.set_shader(shadow_program);
+                    }
+                    shadow
+                },
+                shadow_valid,
+                shadow_program,
                 bright_texel,
                 bright,
                 blur_direction,
@@ -323,7 +335,7 @@ mod platform {
             requested: FxQuality,
         ) {
             for event in events {
-                self.event_effect(event);
+                self.event_effect(event, requested);
             }
             self.move_particles();
             self.update_trails(frame);
@@ -331,6 +343,7 @@ mod platform {
 
             self.resize_targets();
             let active = self.active_quality(requested);
+            self.limit_particles(particle_limit(requested));
             let fallback = active != requested || !self.lit_ready();
             if fallback && !self.fallback_reported {
                 ferripak::trace(&format!(
@@ -386,7 +399,8 @@ mod platform {
             let medium_ready = scene_ready && post_ready && self.quarter.available() && lit_ready;
             let high_ready = scene_ready && post_ready && self.half.available() && lit_ready;
             match requested {
-                FxQuality::Ultra if high_ready => FxQuality::Ultra,
+                FxQuality::Ultra if high_ready && self.shadow_valid => FxQuality::Ultra,
+                FxQuality::Ultra if high_ready => FxQuality::High,
                 FxQuality::Ultra if medium_ready => FxQuality::Medium,
                 FxQuality::High if high_ready => FxQuality::High,
                 FxQuality::High if medium_ready => FxQuality::Medium,
@@ -470,10 +484,10 @@ mod platform {
             }
 
             self.draw_backdrop(frame, crystal, hot);
-            if quality == FxQuality::High || quality == FxQuality::Ultra {
-                self.draw_reflection(frame, quality);
-            }
             self.draw_floor(frame, crystal);
+            if quality == FxQuality::High || quality == FxQuality::Ultra {
+                self.draw_reflection(frame);
+            }
             self.draw_arena_frame(frame, crystal, hot);
             self.draw_bricks(frame, crystal, quality);
             self.draw_paddle(frame, hot, quality);
@@ -600,32 +614,52 @@ mod platform {
             self.lit_cube.set_emission(0.0);
         }
 
-        fn draw_reflection(&self, frame: &GameplaySnapshot, quality: FxQuality) {
-            let orb = frame.orbs.iter().find(|orb| orb.active);
-            self.set_metallic(0.12);
-            rlDisableBackfaceCulling();
-            rlPushMatrix();
-            rlScalef(1.0, -1.0, 1.0);
-            self.draw_bricks(frame, 0x438bb2, quality);
-            self.draw_paddle(frame, 0x73c8e8, quality);
-            self.draw_orbs(frame, quality);
-            rlPopMatrix();
-            rlEnableBackfaceCulling();
-            self.set_metallic(if quality == FxQuality::Ultra {
-                0.78
-            } else {
-                0.08
-            });
-            if let Some(orb) = orb {
-                self.shadow(
-                    vec3(orb.x, 0.006, world_z(orb.y)),
-                    vec3(0.72, 1.0, 0.82),
+        fn draw_reflection(&self, frame: &GameplaySnapshot) {
+            rlDisableDepthMask();
+            for brick in &frame.bricks {
+                let column = brick.id as usize % 12;
+                let row = brick.id as usize / 12;
+                let x = -7.15 + column as f32 * 1.3;
+                let z = world_z(1.0 + row as f32 * 0.9);
+                let tint = if brick.prism_core {
+                    0x31e6dc
+                } else if brick.hit_points >= 2 {
+                    0xff8a66
+                } else {
+                    0x6085df
+                };
+                self.block(
+                    vec3(x, 0.018, z),
+                    vec3(0.88, 0.012, 0.52),
                     Color {
-                        a: 92,
-                        ..Color::hex(0x4abde9)
+                        a: 72,
+                        ..Color::hex(tint)
                     },
                 );
             }
+            self.block(
+                vec3(frame.paddle.x, 0.022, world_z(-8.2)),
+                vec3(2.15, 0.014, 0.25),
+                Color {
+                    a: 92,
+                    ..Color::hex(0x73c8e8)
+                },
+            );
+            for orb in frame.orbs.iter().filter(|orb| orb.active) {
+                self.block(
+                    vec3(orb.x, 0.026, world_z(orb.y)),
+                    vec3(0.58, 0.016, 0.4),
+                    Color {
+                        a: 115,
+                        ..Color::hex(if orb.split {
+                            split_color(orb.id)
+                        } else {
+                            0xffcf68
+                        })
+                    },
+                );
+            }
+            rlEnableDepthMask();
         }
 
         fn draw_bricks(&self, frame: &GameplaySnapshot, crystal: u32, quality: FxQuality) {
@@ -1037,7 +1071,7 @@ mod platform {
             }
         }
 
-        fn event_effect(&mut self, event: &GameEvent) {
+        fn event_effect(&mut self, event: &GameEvent, quality: FxQuality) {
             match event.kind {
                 GameEventKind::BrickHit
                 | GameEventKind::PrismHit
@@ -1055,13 +1089,14 @@ mod platform {
                     } else {
                         9
                     };
+                    let limit = particle_limit(quality);
                     for index in 0..amount {
                         let angle = self.random() * std::f32::consts::TAU;
                         let speed = 0.018 + self.random() * 0.05;
                         let y = 0.38 + self.random() * 0.52;
                         let upward = 0.018 + self.random() * 0.03;
                         let life = 0.6 + self.random() * 0.4;
-                        if self.particles.len() == PARTICLE_LIMIT {
+                        if self.particles.len() >= limit {
                             self.particles.remove(0);
                         }
                         self.particles.push(Particle {
@@ -1125,7 +1160,9 @@ mod platform {
         }
 
         fn shadow(&self, position: Vector3, size: Vector3, color: Color) {
+            rlDisableDepthMask();
             DrawModelEx(self.shadow, position, UP, 0.0, size, color);
+            rlEnableDepthMask();
         }
 
         fn lit_programs(&self) -> [&LitProgram; 5] {
@@ -1138,9 +1175,9 @@ mod platform {
             ]
         }
 
-        fn set_metallic(&self, value: f32) {
-            for program in self.lit_programs() {
-                SetShaderValue(program.shader, program.metallic, &value);
+        fn limit_particles(&mut self, limit: usize) {
+            if self.particles.len() > limit {
+                self.particles.drain(0..self.particles.len() - limit);
             }
         }
 
@@ -1169,6 +1206,9 @@ mod platform {
                 unload_shader(self.bright);
                 unload_shader(self.blur);
                 unload_shader(self.grade);
+                if !self.shadow_valid {
+                    unload_shader(self.shadow_program);
+                }
                 for program in self.lit_programs() {
                     if !program.valid {
                         unload_shader(program.shader);
@@ -1271,6 +1311,14 @@ mod platform {
             FxQuality::Medium => 0x9de8d1,
             FxQuality::High => 0xe0b4ff,
             FxQuality::Ultra => 0xffd47c,
+        }
+    }
+
+    fn particle_limit(quality: FxQuality) -> usize {
+        if quality == FxQuality::Low {
+            32
+        } else {
+            PARTICLE_LIMIT
         }
     }
 
@@ -1421,6 +1469,27 @@ void main() {
     vec2 centered = fragTexCoord - 0.5;
     float vignette = 1.0 - dot(centered, centered) * 0.86;
     gl_FragColor = vec4(color * vignette, 1.0);
+}";
+
+    const SHADOW_VERTEX: &std::ffi::CStr = c"#version 100
+attribute vec3 vertexPosition;
+attribute vec2 vertexTexCoord;
+uniform mat4 mvp;
+varying vec2 uv;
+void main() {
+    uv = vertexTexCoord;
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}";
+
+    const SHADOW_FRAGMENT: &std::ffi::CStr = c"#version 100
+precision mediump float;
+varying vec2 uv;
+uniform vec4 colDiffuse;
+void main() {
+    vec2 p = abs(uv - 0.5) * 2.0;
+    float radius = length(p);
+    float soft = exp(-radius * radius * 3.6) * (1.0 - smoothstep(0.72, 1.0, radius));
+    gl_FragColor = vec4(0.008, 0.012, 0.025, soft * colDiffuse.a);
 }";
 }
 

@@ -36,13 +36,13 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Native game behavior](native-games.md): shared loading, audio, saves, options and errors.
 - [Performance snapshot](performance.md): retained measurements, not frame-rate promises.
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
-- Source reviewed at `f1da99d`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
+- Source reviewed at `fa4ee25`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs}`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 
 ## Rules
 
 ```text
 Choose
-  Included game -> one of the four catalogue entries
+  Included game -> one of the five catalogue entries
   raylib Probe -> diagnostic cartridge, separate from the playable catalogue
 Play
   Both Slipstream renderers -> share race rules and driving controls
@@ -67,5 +67,5 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 
 - A reader can find each included game's source, purpose and RetroPad controls from one catalogue.
 - Installing a listed cartridge makes it available through the Ferripak playlist without installing the other examples.
-- The catalogue distinguishes the raylib diagnostic from the four games and does not present retired examples as available cartridges.
+- The catalogue distinguishes the raylib diagnostic from the five games and does not present retired examples as available cartridges.
 - Platform notes distinguish demonstrated Pi behavior from the narrower experimental Mac proof.

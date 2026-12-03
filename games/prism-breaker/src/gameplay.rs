@@ -34,6 +34,8 @@ pub struct InputFrame {
     pub camera_toggle: bool,
     pub guide_toggle: bool,
     pub quality_cycle: bool,
+    /// Holds authoritative motion while input and presentation options remain responsive.
+    pub hit_stop: bool,
     pub qa_bot: bool,
     /// A, START and SELECT held bits, in bits 0, 1 and 2.
     pub held_buttons: u8,
@@ -269,7 +271,7 @@ impl Gameplay {
 
     /// Runs one deterministic 60 Hz simulation tick.
     pub fn step(&mut self, input: InputFrame) -> Vec<GameEvent> {
-        if self.snapshot.state != GameState::Paused {
+        if self.snapshot.state != GameState::Paused && !input.hit_stop {
             self.snapshot.tick = self.snapshot.tick.wrapping_add(1);
         }
         if input.camera_toggle {
@@ -285,6 +287,14 @@ impl Gameplay {
         let quality = input.quality_cycle || pressed & 0x04 != 0;
         self.previous_buttons = held;
         let mut events = Vec::new();
+
+        if input.hit_stop && !pause {
+            if launch {
+                self.launch_buffer = 1;
+            }
+            self.sync_snapshot();
+            return events;
+        }
 
         if pause && self.snapshot.state == GameState::Playing {
             self.paused_from = GameState::Playing;
@@ -891,7 +901,12 @@ impl Gameplay {
                     GameEventKind::PaddleHit,
                     orb.id,
                     [orb.x, orb.y],
-                    (offset.abs() * 1000.0) as u32,
+                    (offset.abs() * 1000.0) as u32
+                        + if self.snapshot.paddle.velocity.abs() > 0.02 {
+                            1001
+                        } else {
+                            0
+                        },
                 ));
             } else if let Some(cell) = hit.cell {
                 let is_core = self.cells[cell] & 0x80 != 0;
@@ -1841,6 +1856,27 @@ mod tests {
         });
         assert!(game.snapshot.dynamic_camera);
         assert!(game.snapshot.path_guide);
+    }
+
+    #[test]
+    fn hit_stop_freezes_simulation_but_keeps_camera_input_responsive() {
+        let mut game = playing();
+        game.sync_snapshot();
+        let tick = game.snapshot.tick;
+        let orbs = game.snapshot.orbs.clone();
+        game.step(InputFrame {
+            hit_stop: true,
+            held_buttons: 1,
+            camera_toggle: true,
+            guide_toggle: true,
+            ..InputFrame::default()
+        });
+        assert_eq!(game.snapshot.tick, tick);
+        assert_eq!(game.snapshot.orbs, orbs);
+        assert!(game.snapshot.dynamic_camera);
+        assert!(game.snapshot.path_guide);
+        assert_eq!(game.previous_buttons(), 1);
+        assert_eq!(game.launch_buffer, 1);
     }
 
     #[test]

@@ -2,7 +2,7 @@ mod fx_audio;
 pub mod gameplay;
 mod visuals;
 
-use ferripak::button::{self, SELECT};
+use ferripak::button::{self, R3, SELECT, X, Y};
 use fx_audio::FxAudio;
 use gameplay::{Gameplay, InputFrame, decode_persistent};
 use visuals::Visuals;
@@ -15,6 +15,7 @@ struct PrismBreaker {
     visuals: Visuals,
     audio: FxAudio,
     previous_visual_buttons: u16,
+    hit_stop_ticks: u8,
 }
 
 impl ferripak::Game for PrismBreaker {
@@ -24,6 +25,9 @@ impl ferripak::Game for PrismBreaker {
         #[cfg(target_arch = "wasm32")]
         InitWindow();
         ferripak::set_button_label(0, SELECT, "Cycle FX Quality");
+        ferripak::set_button_label(0, X, "Toggle Camera");
+        ferripak::set_button_label(0, Y, "Toggle Path Guide");
+        ferripak::set_button_label(0, R3, "Reduced Motion");
         let mut saved = [0u8; 32];
         let length = ferripak::save::read(&mut saved);
         let record = decode_persistent(&saved[..length.min(saved.len())]);
@@ -32,6 +36,7 @@ impl ferripak::Game for PrismBreaker {
             visuals: Visuals::new(),
             audio: FxAudio::new(),
             previous_visual_buttons: 0,
+            hit_stop_ticks: 0,
         }
     }
 
@@ -57,6 +62,7 @@ impl ferripak::Game for PrismBreaker {
             precision = false;
         }
 
+        let camera_frozen = self.hit_stop_ticks > 0;
         let input = InputFrame {
             move_x,
             precision,
@@ -64,23 +70,41 @@ impl ferripak::Game for PrismBreaker {
             camera_toggle: visual_pressed & button::X != 0,
             guide_toggle: visual_pressed & button::Y != 0,
             quality_cycle: select_pressed,
+            hit_stop: camera_frozen,
             held_buttons: held,
             ..InputFrame::default()
         };
         let events = self.gameplay.step(input);
+        if camera_frozen {
+            self.hit_stop_ticks = self.hit_stop_ticks.saturating_sub(1);
+        } else if let Some(break_event) = events
+            .iter()
+            .find(|event| event.kind == gameplay::GameEventKind::GuardianBreak)
+        {
+            self.hit_stop_ticks = if break_event.value == 0 { 4 } else { 2 };
+        }
+        let quality_changed = self.visuals.sync_quality(select_pressed);
+        let reduced_motion_toggled = visual_pressed & R3 != 0;
+        if reduced_motion_toggled {
+            self.visuals.toggle_reduced_motion();
+        }
         if self.gameplay.persistence_dirty() {
             ferripak::save::write(&self.gameplay.persistent_bytes());
             self.gameplay.mark_persisted();
         }
-        self.audio.dispatch(&events);
-        self.visuals.sync_quality(select_pressed);
-        self.visuals.draw(self.gameplay.snapshot(), &events);
+        self.audio.dispatch(
+            &events,
+            quality_changed || reduced_motion_toggled || visual_pressed & (X | Y) != 0,
+        );
+        self.visuals
+            .draw(self.gameplay.snapshot(), &events, camera_frozen);
     }
 
     fn reset(&mut self) -> bool {
         self.gameplay.reset();
         self.visuals.reset();
         self.previous_visual_buttons = 0;
+        self.hit_stop_ticks = 0;
         true
     }
 
@@ -94,6 +118,7 @@ impl ferripak::Game for PrismBreaker {
                 self.gameplay = gameplay;
                 self.visuals.reset();
                 self.previous_visual_buttons = ferripak::buttons(0);
+                self.hit_stop_ticks = 0;
                 true
             }
             Err(error) => {

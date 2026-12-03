@@ -123,6 +123,8 @@ Use a 12 x 8 logical brick grid mapped into the 16 x 20 court; make the outer la
 
 Keep the common lit shader equations simple: world-space diffuse directional light, one bounded orb point light, emissive intensity, fog blend, and palette uniforms. Supply GLES2 `#version 100` shader sources and GL 3.3 `#version 330` equivalents with the same uniform names and math; do not pass an ES-only shader header to the desktop GL compiler. Avoid dynamic loops and unsupported derivatives in the shared baseline. Use a bounded uniform count and compile-time shader variants per tier.
 
+Give shared GLES2 uniforms and varyings matching explicit precision qualifiers in both shader stages; in particular, keep `eye` consistent in the lit pair and `uv` in the shadow pair.
+
 | Tier | Scene and effects | Cost / target |
 | --- | --- | --- |
 | **Low** | Draw directly to screen. Lit 3D court and crisp flat silhouettes; one directional light plus one orb point-light uniform; distance fog starting at 18 units; thin court grid; at most 32 lightweight shatter cubes with deterministic lifetimes. No render texture, reflection, or post-processing. | Pi 3 GLES2 60fps target; keep geometry static and avoid per-brick allocations. |

@@ -42,6 +42,7 @@ impl FxQuality {
 pub struct Visuals {
     quality: FxQuality,
     last_core_quality: Option<Quality>,
+    reduced_motion: bool,
     #[cfg(target_arch = "wasm32")]
     scene: Scene,
 }
@@ -53,18 +54,29 @@ impl Visuals {
         Self {
             quality,
             last_core_quality,
+            reduced_motion: false,
             #[cfg(target_arch = "wasm32")]
             scene: Scene::new(),
         }
     }
 
-    pub fn sync_quality(&mut self, cycle: bool) {
+    pub fn sync_quality(&mut self, cycle: bool) -> bool {
+        let previous = self.quality;
         let core_quality = ferripak::quality();
         if core_quality != self.last_core_quality {
             self.quality = core_quality.map_or(FxQuality::High, FxQuality::from_quality);
             self.last_core_quality = core_quality;
         } else if cycle {
             self.quality = self.quality.next();
+        }
+        self.quality != previous
+    }
+
+    pub fn toggle_reduced_motion(&mut self) {
+        self.reduced_motion = !self.reduced_motion;
+        #[cfg(target_arch = "wasm32")]
+        if self.reduced_motion {
+            self.scene.clear_camera_motion();
         }
     }
 
@@ -73,15 +85,54 @@ impl Visuals {
         self.scene.reset_effects();
     }
 
-    pub fn draw(&mut self, gameplay: &GameplaySnapshot, events: &[GameEvent]) {
+    pub fn draw(&mut self, gameplay: &GameplaySnapshot, events: &[GameEvent], camera_frozen: bool) {
         #[cfg(target_arch = "wasm32")]
-        self.scene.draw(gameplay, events, self.quality);
+        self.scene.draw(
+            gameplay,
+            events,
+            self.quality,
+            self.reduced_motion,
+            camera_frozen,
+        );
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let _ = (gameplay, events, self.quality.label());
+            let _ = (
+                gameplay,
+                events,
+                self.quality.label(),
+                self.reduced_motion,
+                camera_frozen,
+            );
             ferripak::gpu::clear([8.0 / 255.0, 12.0 / 255.0, 28.0 / 255.0, 1.0]);
         }
+    }
+}
+
+fn effective_chase_camera(core_mode: Option<ferripak::CameraMode>, game_chase: bool) -> bool {
+    match core_mode {
+        Some(ferripak::CameraMode::Chase) => true,
+        Some(ferripak::CameraMode::Wide) => false,
+        None => game_chase,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_camera_option_overrides_the_game_toggle() {
+        assert!(effective_chase_camera(
+            Some(ferripak::CameraMode::Chase),
+            false
+        ));
+        assert!(!effective_chase_camera(
+            Some(ferripak::CameraMode::Wide),
+            true
+        ));
+        assert!(effective_chase_camera(None, true));
+        assert!(!effective_chase_camera(None, false));
     }
 }
 
@@ -97,7 +148,7 @@ mod platform {
 
     use crate::gameplay::{GameEvent, GameEventKind, GameState, GameplaySnapshot};
 
-    use super::FxQuality;
+    use super::{FxQuality, effective_chase_camera};
 
     unsafe extern "C" {
         #[link_name = "UnloadShader"]
@@ -134,7 +185,15 @@ mod platform {
         target_size: (i32, i32),
         particles: Vec<Particle>,
         trails: VecDeque<(u32, [f32; 3])>,
-        camera_shake: f32,
+        camera_x: f32,
+        camera_z: f32,
+        camera_velocity_x: f32,
+        camera_velocity_z: f32,
+        shake_strength: f32,
+        shake_duration: u8,
+        shake_remaining: u8,
+        flash_orb: u32,
+        flash_frames: u8,
         seed: u32,
         fallback_reported: bool,
     }
@@ -316,7 +375,15 @@ mod platform {
                 target_size: (width, height),
                 particles: Vec::with_capacity(PARTICLE_LIMIT),
                 trails: VecDeque::with_capacity(64),
-                camera_shake: 0.0,
+                camera_x: 0.0,
+                camera_z: 0.0,
+                camera_velocity_x: 0.0,
+                camera_velocity_z: 0.0,
+                shake_strength: 0.0,
+                shake_duration: 0,
+                shake_remaining: 0,
+                flash_orb: 0,
+                flash_frames: 0,
                 seed: 0x6d2b_79f5,
                 fallback_reported: false,
             }
@@ -325,7 +392,16 @@ mod platform {
         pub fn reset_effects(&mut self) {
             self.particles.clear();
             self.trails.clear();
-            self.camera_shake = 0.0;
+            self.clear_camera_motion();
+            self.flash_frames = 0;
+        }
+
+        pub fn clear_camera_motion(&mut self) {
+            self.camera_velocity_x = 0.0;
+            self.camera_velocity_z = 0.0;
+            self.shake_strength = 0.0;
+            self.shake_duration = 0;
+            self.shake_remaining = 0;
         }
 
         pub fn draw(
@@ -333,13 +409,14 @@ mod platform {
             frame: &GameplaySnapshot,
             events: &[GameEvent],
             requested: FxQuality,
+            reduced_motion: bool,
+            camera_frozen: bool,
         ) {
             for event in events {
-                self.event_effect(event, requested);
+                self.event_effect(event, requested, frame, reduced_motion);
             }
             self.move_particles();
-            self.update_trails(frame);
-            self.camera_shake *= 0.86;
+            self.update_trails(frame, requested);
 
             self.resize_targets();
             let active = self.active_quality(requested);
@@ -353,7 +430,7 @@ mod platform {
                 ));
                 self.fallback_reported = true;
             }
-            let camera = self.camera(frame, active);
+            let camera = self.camera(frame, active, reduced_motion, camera_frozen);
             BeginDrawing();
             if active == FxQuality::Low {
                 self.draw_world(frame, camera, active);
@@ -388,8 +465,12 @@ mod platform {
                 );
                 EndBlendMode();
             }
-            self.draw_hud(frame, requested, active, fallback);
+            self.draw_hud(frame, requested, active, fallback, reduced_motion);
             EndDrawing();
+            if !camera_frozen {
+                self.shake_remaining = self.shake_remaining.saturating_sub(1);
+            }
+            self.flash_frames = self.flash_frames.saturating_sub(1);
         }
 
         fn active_quality(&self, requested: FxQuality) -> FxQuality {
@@ -432,18 +513,35 @@ mod platform {
             self.target_size = size;
         }
 
-        fn camera(&self, frame: &GameplaySnapshot, quality: FxQuality) -> Camera3D {
+        fn camera(
+            &mut self,
+            frame: &GameplaySnapshot,
+            quality: FxQuality,
+            reduced_motion: bool,
+            camera_frozen: bool,
+        ) -> Camera3D {
             let primary = frame.orbs.iter().find(|orb| orb.active);
             let arcade_target_x = primary.map_or(0.0, |orb| orb.x * 0.08).clamp(-1.6, 1.6);
             let arcade_target_z = primary
                 .map_or(0.0, |orb| world_z(orb.y) * 0.06)
                 .clamp(-0.9, 0.9);
-            let chase = frame.dynamic_camera;
+            let chase = effective_chase_camera(ferripak::camera_mode(), frame.dynamic_camera);
+            let banking = if reduced_motion {
+                0.0
+            } else {
+                frame.paddle.velocity * 0.35 + primary.map_or(0.0, |orb| orb.vx * 0.15)
+            };
+            let sweep = if frame.state == GameState::StageClear && !reduced_motion {
+                (frame.tick as f32 * 0.045).sin() * 0.85
+            } else {
+                0.0
+            };
             let target_x = if chase {
                 primary.map_or(0.0, |orb| orb.x * 0.22).clamp(-2.2, 2.2)
             } else {
                 arcade_target_x
-            };
+            } + banking
+                + sweep;
             let target_z = if chase {
                 primary
                     .map_or(0.0, |orb| world_z(orb.y) * 0.14)
@@ -451,17 +549,37 @@ mod platform {
             } else {
                 arcade_target_z
             };
-            let shake = self.camera_shake * 0.15;
+            if !camera_frozen {
+                self.camera_velocity_x += (target_x - self.camera_x) * 0.14;
+                self.camera_velocity_z += (target_z - self.camera_z) * 0.14;
+                self.camera_velocity_x *= 0.68;
+                self.camera_velocity_z *= 0.68;
+                self.camera_x += self.camera_velocity_x;
+                self.camera_z += self.camera_velocity_z;
+            }
+            let shake = if reduced_motion || self.shake_duration == 0 {
+                0.0
+            } else {
+                let progress = self.shake_remaining as f32 / self.shake_duration as f32;
+                let phase = frame.tick as f32 * 2.7;
+                (phase.sin() * self.shake_strength * progress).clamp(-0.179, 0.179)
+            };
             let tick = frame.tick as f32 / 60.0;
             let showcase = quality == FxQuality::Ultra;
             let distance = if showcase { 30.0 } else { 25.0 };
             Camera3D {
                 position: vec3(
-                    target_x + (tick * 0.23).sin() * if showcase { 0.22 } else { 0.08 } + shake,
+                    self.camera_x
+                        + if showcase && !reduced_motion {
+                            (tick * 0.23).sin() * 0.22
+                        } else {
+                            0.0
+                        }
+                        + shake,
                     if showcase { 22.0 } else { 15.0 },
-                    distance + target_z + shake * 0.5,
+                    distance + self.camera_z + shake * 0.5,
                 ),
-                target: vec3(target_x, 0.0, target_z),
+                target: vec3(self.camera_x, 0.0, self.camera_z),
                 up: UP,
                 fovy: if showcase { 39.0 } else { 46.0 },
                 projection: CAMERA_PERSPECTIVE,
@@ -812,7 +930,10 @@ mod platform {
             let detailed = quality == FxQuality::Ultra;
             for orb in frame.orbs.iter().filter(|orb| orb.active) {
                 let position = [orb.x, 0.55, world_z(orb.y)];
-                let tint = if orb.split {
+                let flashed = self.flash_frames > 0 && self.flash_orb == orb.id;
+                let tint = if flashed {
+                    0xffffff
+                } else if orb.split {
                     split_color(orb.id)
                 } else {
                     0xffcf68
@@ -827,11 +948,15 @@ mod platform {
                         },
                     );
                 }
-                for (index, (id, at)) in self.trails.iter().rev().enumerate() {
-                    if *id != orb.id {
-                        continue;
-                    }
-                    let fade = 1.0 - index as f32 / 12.0;
+                for (index, (_, at)) in self
+                    .trails
+                    .iter()
+                    .rev()
+                    .filter(|(id, _)| *id == orb.id)
+                    .take(trail_limit(quality))
+                    .enumerate()
+                {
+                    let fade = 1.0 - index as f32 / trail_limit(quality) as f32;
                     self.block(
                         vec3(at[0], at[1], at[2]),
                         vec3(0.11 * fade, 0.11 * fade, 0.11 * fade),
@@ -841,7 +966,13 @@ mod platform {
                         },
                     );
                 }
-                let emission = if orb.caught { 1.2 } else { 0.72 };
+                let emission = if flashed {
+                    1.7
+                } else if orb.caught {
+                    1.2
+                } else {
+                    0.72
+                };
                 if detailed {
                     self.lit_detail_sphere.set_emission(emission);
                 } else {
@@ -945,6 +1076,7 @@ mod platform {
             requested: FxQuality,
             active: FxQuality,
             fallback: bool,
+            reduced_motion: bool,
         ) {
             let width = screen_width();
             let height = screen_height();
@@ -1031,12 +1163,21 @@ mod platform {
             text(lives.as_c_str(), 20, 68, 13, Color::hex(0xffb0a5));
             text_right(combo.as_c_str(), width - 24, 68, 13, Color::hex(0x8af5e7));
             text(
-                c"ARROWS / STICK: MOVE     A: LAUNCH / CATCH     B: PRECISION     X: CAMERA     Y: GUIDE",
+                c"ARROWS / STICK: MOVE  A: LAUNCH/CATCH  B: PRECISION  X: CAMERA  Y: GUIDE  R3: LESS MOTION",
                 20,
-                height - 23,
-                10,
+                height - 22,
+                9,
                 Color::hex(0x9caecc),
             );
+            if reduced_motion {
+                text_right(
+                    c"REDUCED MOTION",
+                    width - 24,
+                    height - 42,
+                    9,
+                    Color::hex(0x9de8d1),
+                );
+            }
             if frame.attract || frame.state == GameState::Title {
                 centered(
                     c"PRISM COURT ONLINE",
@@ -1071,7 +1212,13 @@ mod platform {
             }
         }
 
-        fn event_effect(&mut self, event: &GameEvent, quality: FxQuality) {
+        fn event_effect(
+            &mut self,
+            event: &GameEvent,
+            quality: FxQuality,
+            frame: &GameplaySnapshot,
+            reduced_motion: bool,
+        ) {
             match event.kind {
                 GameEventKind::BrickHit
                 | GameEventKind::PrismHit
@@ -1084,11 +1231,7 @@ mod platform {
                         GameEventKind::LifeLost => 0xff6587,
                         _ => 0x82b9ff,
                     };
-                    let amount = if event.kind == GameEventKind::PrismHit {
-                        20
-                    } else {
-                        9
-                    };
+                    let amount = particle_burst(quality, event.kind == GameEventKind::PrismHit);
                     let limit = particle_limit(quality);
                     for index in 0..amount {
                         let angle = self.random() * std::f32::consts::TAU;
@@ -1106,14 +1249,38 @@ mod platform {
                             color: if index % 3 == 0 { 0xffd977 } else { color },
                         });
                     }
+                    if !reduced_motion
+                        && event.kind != GameEventKind::OrbSplit
+                        && event.kind != GameEventKind::LifeLost
+                        && !frame
+                            .bricks
+                            .iter()
+                            .any(|brick| brick.id as u32 == event.entity_id)
+                    {
+                        let duration = if event.kind == GameEventKind::BrickHit {
+                            8
+                        } else {
+                            14
+                        };
+                        self.start_shake(0.16, duration);
+                    }
+                    if event.kind == GameEventKind::LifeLost && !reduced_motion {
+                        self.start_shake(0.17, 20);
+                    }
                 }
-                GameEventKind::WallHit | GameEventKind::PaddleHit => {
-                    self.camera_shake = self.camera_shake.max(0.22);
-                }
-                GameEventKind::WaveCleared | GameEventKind::StageCleared => {
-                    self.camera_shake = 0.42;
+                GameEventKind::PaddleHit => {
+                    self.flash_orb = event.entity_id;
+                    self.flash_frames = 1;
                 }
                 _ => {}
+            }
+        }
+
+        fn start_shake(&mut self, strength: f32, duration: u8) {
+            if duration >= self.shake_remaining {
+                self.shake_strength = strength.min(0.179);
+                self.shake_duration = duration;
+                self.shake_remaining = duration;
             }
         }
 
@@ -1128,12 +1295,12 @@ mod platform {
             self.particles.retain(|particle| particle.life > 0.0);
         }
 
-        fn update_trails(&mut self, frame: &GameplaySnapshot) {
+        fn update_trails(&mut self, frame: &GameplaySnapshot, quality: FxQuality) {
             for orb in frame.orbs.iter().filter(|orb| orb.active && !orb.attached) {
                 self.trails
                     .push_back((orb.id, [orb.x, 0.54, world_z(orb.y)]));
             }
-            while self.trails.len() > 36 {
+            while self.trails.len() > trail_capacity(quality) {
                 self.trails.pop_front();
             }
         }
@@ -1315,10 +1482,42 @@ mod platform {
     }
 
     fn particle_limit(quality: FxQuality) -> usize {
-        if quality == FxQuality::Low {
-            32
-        } else {
-            PARTICLE_LIMIT
+        match quality {
+            FxQuality::Low => 16,
+            FxQuality::Medium => 32,
+            FxQuality::High => 48,
+            FxQuality::Ultra => PARTICLE_LIMIT,
+        }
+    }
+
+    fn particle_burst(quality: FxQuality, prism: bool) -> usize {
+        match (quality, prism) {
+            (FxQuality::Low, false) => 4,
+            (FxQuality::Low, true) => 8,
+            (FxQuality::Medium, false) => 6,
+            (FxQuality::Medium, true) => 12,
+            (FxQuality::High, false) => 9,
+            (FxQuality::High, true) => 16,
+            (FxQuality::Ultra, false) => 12,
+            (FxQuality::Ultra, true) => 20,
+        }
+    }
+
+    fn trail_capacity(quality: FxQuality) -> usize {
+        match quality {
+            FxQuality::Low => 12,
+            FxQuality::Medium => 20,
+            FxQuality::High => 28,
+            FxQuality::Ultra => 36,
+        }
+    }
+
+    fn trail_limit(quality: FxQuality) -> usize {
+        match quality {
+            FxQuality::Low => 6,
+            FxQuality::Medium => 8,
+            FxQuality::High => 10,
+            FxQuality::Ultra => 12,
         }
     }
 

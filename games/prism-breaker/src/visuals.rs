@@ -314,7 +314,14 @@ mod platform {
             }
         }
 
-        fn set_frame(&self, camera: Camera3D, orb: [f32; 3], sky: [f32; 3], metallic: f32) {
+        fn set_frame(
+            &self,
+            camera: Camera3D,
+            orb: [f32; 3],
+            sky: [f32; 3],
+            metallic: f32,
+            fog_range: [f32; 2],
+        ) {
             if !self.valid {
                 return;
             }
@@ -327,7 +334,7 @@ mod platform {
             set_vec3(self.shader, self.orb_position, orb);
             set_vec3(self.shader, self.orb_color, [1.0, 0.63, 0.22]);
             set_vec3(self.shader, self.fog_color, sky);
-            SetShaderValue(self.shader, self.fog_range, &[17.0f32, 34.0]);
+            SetShaderValue(self.shader, self.fog_range, &fog_range);
             SetShaderValue(self.shader, self.metallic, &metallic);
             SetShaderValue(self.shader, self.grid, &0.78f32);
         }
@@ -617,8 +624,14 @@ mod platform {
             } else {
                 0.08
             };
+            // The showcase camera is farther from the court than the other presets.
+            let fog_range = if quality == FxQuality::Ultra {
+                [30.0, 55.0]
+            } else {
+                [17.0, 34.0]
+            };
             for program in self.lit_programs() {
-                program.set_frame(camera, orb_at, color_linear(sky), metallic);
+                program.set_frame(camera, orb_at, color_linear(sky), metallic, fog_range);
             }
 
             self.draw_backdrop(frame, crystal, hot);
@@ -1146,8 +1159,8 @@ mod platform {
             );
             DrawRectangleLines(16, 11, 144, 31, Color::hex(0x526d9c));
             text(c"PRISM BREAKER", 26, 18, 15, INK);
-            text(wave.as_c_str(), 178, 20, 13, Color::hex(0xa9c4ec));
-            text_right(score.as_c_str(), width - 210, 14, 14, Color::hex(0xe8efff));
+            text(wave.as_c_str(), 178, 12, 12, Color::hex(0xa9c4ec));
+            text(score.as_c_str(), 178, 30, 12, Color::hex(0xe8efff));
             DrawRectangle(
                 width - 158,
                 11,
@@ -1175,7 +1188,13 @@ mod platform {
                 Color::hex(quality_color(requested)),
             );
             if fallback {
-                text_right(fallback_text(active), 50, 10, 10, Color::hex(0xffb76b));
+                text_right(
+                    fallback_text(active),
+                    width - 20,
+                    56,
+                    10,
+                    Color::hex(0xffb76b),
+                );
             }
             let mut lives = TextBuffer::<16>::new();
             write!(&mut lives, "LIVES {}", frame.record.lives)

@@ -115,7 +115,7 @@ Persist best score and highest cleared stage/wave separately in `ferripak::save`
 
 The visual system reads `ferripak::quality()` once at startup and when it changes. Map `Quality::Low`, `Medium`, `High`, and `Ultra` directly to the four presets. If the Core Option is Game Default (`None`), start at High. Track the previous core value so a changed Core Option takes precedence; a SELECT press cycles the local preset until the Core Option changes again. Display `FX LOW`, `FX MEDIUM`, `FX HIGH`, or `FX ULTRA` in the HUD. Implement the SELECT label exactly as shown in the controls section.
 
-Use the Snake 3D FX tier model: each higher tier keeps the lower tier's readability and adds effects, rather than trading contrast for decoration. Keep silhouettes, orb trails, score, lives, and next-target hierarchy legible in every tier.
+Use the Snake 3D FX tier model: each higher tier keeps the lower tier's readability and adds effects, rather than trading contrast for decoration. Keep silhouettes, orb trails, score, lives, and next-target hierarchy legible in every tier. Keep stage/wave and score on separate HUD rows at 640x360 and larger resolutions; tune Ultra fog for its farther showcase camera so the court and gameplay entities remain visible.
 
 ### Shared geometry, palette, and shader contract
 

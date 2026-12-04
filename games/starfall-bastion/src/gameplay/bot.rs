@@ -1,13 +1,21 @@
+use crate::gameplay::combat::{BEAM_HALF_WIDTH_Q8, BEAM_WIDTH_Q8};
 use crate::gameplay::entities::Projectile;
-use crate::gameplay::physics::{formation_speed_q16, interceptor_x_q8};
+use crate::gameplay::physics::{
+    FRIENDLY_BOLT_SPEED_Q8, PLAYER_ACCELERATION_Q16, PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q8,
+    formation_speed_q16, interceptor_x_q8,
+};
 use crate::gameplay::rules::{INTERCEPTOR_Z_Q8, InputFrame};
 use crate::gameplay::stages::QA_BOT_SEED;
-use crate::gameplay::state::{GameSnapshot, GameState, Polarity};
+use crate::gameplay::state::{GameSnapshot, GameState, MAX_BEAM_CHARGE, Polarity};
 
 const THREAT_WINDOW_TICKS: i32 = 42;
-const BEAM_ALIGN_Q8: i32 = 154;
-const PLAYER_ACCELERATION_Q16: i32 = 2_949;
-const PLAYER_SPEED_LIMIT_Q16: i32 = 20_972;
+const BOT_BEAM_LANE_CHARGE_THRESHOLD: u8 = 72;
+const BOT_BEAM_MIN_TARGETS: usize = 3;
+const BOT_PHASE_CYCLE_TICKS: u32 = 180;
+const BOT_PHASE_CYCLE_FIRST_TICK: u32 = 1;
+const BOT_MOVEMENT_VELOCITY_GAIN: i32 = 32;
+const BOT_DEPTH_PRIORITY_DIVISOR: i32 = 8;
+const THREAT_LOOKAHEAD_TICKS: i32 = 2 * THREAT_WINDOW_TICKS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QaBot {
@@ -59,7 +67,7 @@ impl QaBot {
         let target_x = critical_threat
             .map(|(bolt, eta)| projected_bolt_x(bolt, eta))
             .or_else(|| {
-                (snapshot.player.beam_charge >= 72)
+                (snapshot.player.beam_charge >= BOT_BEAM_LANE_CHARGE_THRESHOLD)
                     .then(|| best_beam_lane(snapshot, current_x))
                     .flatten()
             })
@@ -68,7 +76,8 @@ impl QaBot {
             .filter(|(_, eta)| *eta <= THREAT_WINDOW_TICKS)
             .and_then(|(bolt, _)| phase_command(snapshot.player.polarity, bolt.polarity))
             .or_else(|| {
-                (self.tick % 180 == 1 && snapshot.player.phase_cooldown == 0)
+                (self.tick % BOT_PHASE_CYCLE_TICKS == BOT_PHASE_CYCLE_FIRST_TICK
+                    && snapshot.player.phase_cooldown == 0)
                     .then_some((snapshot.player.polarity.opposite(), true))
             });
         let move_x = target_x.map_or(0, |target| movement_command(snapshot, target, current_x));
@@ -80,7 +89,8 @@ impl QaBot {
                 .is_some_and(|(polarity, toggle)| !toggle && polarity == Polarity::Void),
             select_solar: phase_input
                 .is_some_and(|(polarity, toggle)| !toggle && polarity == Polarity::Solar),
-            beam: snapshot.player.beam_charge >= 100 && aligned_targets(snapshot, current_x) >= 3,
+            beam: snapshot.player.beam_charge >= MAX_BEAM_CHARGE
+                && aligned_targets(snapshot, current_x) >= BOT_BEAM_MIN_TARGETS,
             ..InputFrame::default()
         }
     }
@@ -103,7 +113,7 @@ fn nearest_threat(bolts: &[Projectile], current_x: i32) -> Option<(Projectile, i
             let distance = i32::from(bolt.z_q8 - INTERCEPTOR_Z_Q8);
             let speed = i32::from(-bolt.vz_q8);
             let eta = distance / speed.max(1);
-            (distance > 0 && eta <= THREAT_WINDOW_TICKS * 2).then_some((
+            (distance > 0 && eta <= THREAT_LOOKAHEAD_TICKS).then_some((
                 bolt,
                 eta,
                 (projected_bolt_x(bolt, eta) - current_x).abs(),
@@ -114,7 +124,7 @@ fn nearest_threat(bolts: &[Projectile], current_x: i32) -> Option<(Projectile, i
 }
 
 fn projected_bolt_x(bolt: Projectile, eta: i32) -> i32 {
-    (i32::from(bolt.x_q8) + i32::from(bolt.vx_q8) * eta).clamp(-7 * 256, 7 * 256)
+    (i32::from(bolt.x_q8) + i32::from(bolt.vx_q8) * eta).clamp(-RAIL_LIMIT_Q8, RAIL_LIMIT_Q8)
 }
 
 fn nearest_enemy_x(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
@@ -130,10 +140,11 @@ fn nearest_enemy_x(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
         .iter()
         .filter(|enemy| enemy.active)
         .map(|enemy| {
+            let friendly_bolt_speed = i32::from(FRIENDLY_BOLT_SPEED_Q8);
             let flight_ticks = (i32::from(enemy.z_q8) - i32::from(INTERCEPTOR_Z_Q8))
                 .max(0)
-                .saturating_add(107)
-                / 108;
+                .saturating_add(friendly_bolt_speed - 1)
+                / friendly_bolt_speed;
             let predicted_x = if enemy.diving {
                 i32::from(enemy.x_q8)
             } else {
@@ -147,14 +158,16 @@ fn nearest_enemy_x(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
             (enemy, predicted_x)
         })
         .min_by_key(|(enemy, predicted_x)| {
-            (*predicted_x - current_x).abs() + i32::from(enemy.z_q8).abs() / 8
+            (*predicted_x - current_x).abs()
+                + i32::from(enemy.z_q8).abs() / BOT_DEPTH_PRIORITY_DIVISOR
         })
         .map(|(_, predicted_x)| predicted_x)
 }
 
 fn movement_command(snapshot: &GameSnapshot, target_x: i32, current_x: i32) -> i8 {
     let error = target_x - current_x;
-    let desired_velocity = (error * 32).clamp(-PLAYER_SPEED_LIMIT_Q16, PLAYER_SPEED_LIMIT_Q16);
+    let desired_velocity =
+        (error * BOT_MOVEMENT_VELOCITY_GAIN).clamp(-PLAYER_MAX_SPEED_Q16, PLAYER_MAX_SPEED_Q16);
     let velocity_error = desired_velocity - snapshot.player.interceptor_velocity_q16;
     (velocity_error * 127 / PLAYER_ACCELERATION_Q16).clamp(-127, 127) as i8
 }
@@ -168,7 +181,9 @@ fn aligned_targets(snapshot: &GameSnapshot, current_x: i32) -> usize {
         .entities
         .enemies
         .iter()
-        .filter(|enemy| enemy.active && (i32::from(enemy.x_q8) - current_x).abs() <= BEAM_ALIGN_Q8)
+        .filter(|enemy| {
+            enemy.active && (i32::from(enemy.x_q8) - current_x).abs() <= BEAM_HALF_WIDTH_Q8
+        })
         .count()
 }
 
@@ -185,7 +200,7 @@ fn best_beam_lane(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
     let mut end = 0usize;
     for start in 0..positions.len() {
         end = end.max(start);
-        while end < positions.len() && positions[end] - positions[start] <= 308 {
+        while end < positions.len() && positions[end] - positions[start] <= BEAM_WIDTH_Q8 {
             end += 1;
         }
         let count = end - start;

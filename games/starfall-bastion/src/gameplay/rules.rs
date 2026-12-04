@@ -7,10 +7,10 @@ use crate::gameplay::physics::{
     ENEMY_BOLT_SPEED_Q8, FRIENDLY_BOLT_SPEED_Q8, Q8_ONE, advance_enemies, advance_interceptor,
     interceptor_x_q8,
 };
-use crate::gameplay::stages::{attack_interval, next_random, spawn_wave};
+use crate::gameplay::stages::{FIRST_WAVE, LEADER_WAVE, attack_interval, next_random, spawn_wave};
 use crate::gameplay::state::{
-    COMBO_WINDOW_TICKS, ENEMY_BOLT_CAPACITY, GameSnapshot, GameState, PLAYER_BOLT_CAPACITY,
-    Polarity,
+    BASE_COMBO_MULTIPLIER, COMBO_WINDOW_TICKS, ENEMY_BOLT_CAPACITY, GameSnapshot, GameState,
+    MAX_BEAM_CHARGE, MAX_SHIELD_INTEGRITY, PLAYER_BOLT_CAPACITY, Polarity,
 };
 
 pub const FIRE_INTERVAL_TICKS: u8 = 7;
@@ -20,12 +20,20 @@ pub const PHASE_COOLDOWN_TICKS: u8 = 8;
 pub(crate) const INVULNERABILITY_TICKS: u8 = 90;
 pub const SPAWN_GRACE_TICKS: u8 = 45;
 pub const INPUT_BUFFER_TICKS: u8 = 8;
-pub(crate) const MATCH_RADIUS_Q8: i32 = 282;
+pub(crate) const INTERCEPTOR_CONTACT_RADIUS_Q8: i32 = 282;
 pub const SHIELD_Z_Q8: i16 = -7 * Q8_ONE as i16;
 pub const SHIELD_ROW_SPACING_Q8: i16 = 48;
 pub(crate) const INTERCEPTOR_Z_Q8: i16 = -8 * Q8_ONE as i16;
 pub(crate) const PLAYER_BOLT_LIFETIME: u16 = 90;
 const ENEMY_BOLT_LIFETIME: u16 = 180;
+const ENEMY_BOLT_AIM_LEAD_TICKS: i32 = 40;
+const ENEMY_BOLT_MAX_HORIZONTAL_SPEED_Q8: i32 = 18;
+pub(crate) const CHARGE_DECAY_INTERVAL_TICKS: u32 = 120;
+pub(crate) const STANDARD_WAVE_CLEAR_TICKS: u16 = 60;
+pub(crate) const LEADER_STAGE_CLEAR_TICKS: u16 = 150;
+const SHIELD_CLEAR_BONUS_PER_INTEGRITY: u32 = 10;
+const LIFE_CLEAR_BONUS_POINTS: u32 = 100;
+const LEADER_CLEAR_SHIELD_REPAIR_POINTS: u8 = 3;
 const FLAG_FORMATION_LEFT_TO_RIGHT: u8 = 1;
 const FLAG_LEADER_CLEAR: u8 = 2;
 const FLAG_RECORDING: u8 = 4;
@@ -107,7 +115,7 @@ pub fn advance(snapshot: &mut GameSnapshot, input: InputFrame) -> Vec<GameEvent>
                 GameEventKind::WaveStarted,
                 snapshot.progression.wave as u32,
             ));
-            if snapshot.progression.wave == crate::gameplay::stages::LEADER_WAVE {
+            if snapshot.progression.wave == LEADER_WAVE {
                 events.push(event(
                     snapshot,
                     GameEventKind::LeaderEntered,
@@ -159,7 +167,7 @@ fn advance_play(
             events.push(event(snapshot, GameEventKind::ShotFired, 0));
         }
     }
-    if snapshot.player.beam_buffer > 0 && snapshot.player.beam_charge >= 100 {
+    if snapshot.player.beam_buffer > 0 && snapshot.player.beam_charge >= MAX_BEAM_CHARGE {
         fire_beam(snapshot, events);
     }
 
@@ -174,7 +182,10 @@ fn advance_play(
     if snapshot.player.invulnerability > 0 && !spawn_grace_started {
         snapshot.player.invulnerability -= 1;
     }
-    if snapshot.player.beam_charge > 0 && snapshot.tick % 120 == 0 && !charge_gained {
+    if snapshot.player.beam_charge > 0
+        && snapshot.tick % CHARGE_DECAY_INTERVAL_TICKS == 0
+        && !charge_gained
+    {
         snapshot.player.beam_charge -= 1;
     }
     finish_wave_if_cleared(snapshot, events);
@@ -247,7 +258,10 @@ fn fire_enemy_bolt(snapshot: &mut GameSnapshot) {
         polarity,
         x_q8: enemy.x_q8,
         z_q8: enemy.z_q8,
-        vx_q8: (dx / 40).clamp(-18, 18) as i16,
+        vx_q8: (dx / ENEMY_BOLT_AIM_LEAD_TICKS).clamp(
+            -ENEMY_BOLT_MAX_HORIZONTAL_SPEED_Q8,
+            ENEMY_BOLT_MAX_HORIZONTAL_SPEED_Q8,
+        ) as i16,
         vz_q8: -ENEMY_BOLT_SPEED_Q8,
         lifetime: ENEMY_BOLT_LIFETIME,
     };
@@ -255,12 +269,12 @@ fn fire_enemy_bolt(snapshot: &mut GameSnapshot) {
 
 fn update_combo(snapshot: &mut GameSnapshot, missed_shot: bool, enemy_killed: bool) {
     if missed_shot {
-        snapshot.combat.combo_multiplier = 1;
+        snapshot.combat.combo_multiplier = BASE_COMBO_MULTIPLIER;
         snapshot.combat.combo_age = 0;
     } else if enemy_killed {
         snapshot.combat.combo_age = 1;
     } else if snapshot.combat.combo_age >= COMBO_WINDOW_TICKS {
-        snapshot.combat.combo_multiplier = 1;
+        snapshot.combat.combo_multiplier = BASE_COMBO_MULTIPLIER;
         snapshot.combat.combo_age = 0;
     } else if snapshot.combat.combo_age > 0 {
         snapshot.combat.combo_age += 1;
@@ -271,11 +285,16 @@ fn finish_wave_if_cleared(snapshot: &mut GameSnapshot, events: &mut Vec<GameEven
     if snapshot.state != GameState::Playing || snapshot.active_enemy_count() > 0 {
         return;
     }
-    let is_leader = snapshot.progression.wave == crate::gameplay::stages::LEADER_WAVE;
+    let is_leader = snapshot.progression.wave == LEADER_WAVE;
     snapshot.progression.leader_clear = is_leader;
     snapshot.state = GameState::StageClear;
-    snapshot.progression.state_timer = if is_leader { 150 } else { 60 };
-    let bonus = snapshot.shield_integrity() * 10 + u32::from(snapshot.progression.lives) * 100;
+    snapshot.progression.state_timer = if is_leader {
+        LEADER_STAGE_CLEAR_TICKS
+    } else {
+        STANDARD_WAVE_CLEAR_TICKS
+    };
+    let bonus = snapshot.shield_integrity() * SHIELD_CLEAR_BONUS_PER_INTEGRITY
+        + u32::from(snapshot.progression.lives) * LIFE_CLEAR_BONUS_POINTS;
     snapshot.progression.score = snapshot.progression.score.saturating_add(bonus);
     snapshot.progression.best_score = snapshot
         .progression
@@ -283,7 +302,7 @@ fn finish_wave_if_cleared(snapshot: &mut GameSnapshot, events: &mut Vec<GameEven
         .max(snapshot.progression.score);
     events.push(event(snapshot, GameEventKind::WaveCleared, bonus));
     if is_leader {
-        repair_shield(snapshot, 3);
+        repair_shield(snapshot, LEADER_CLEAR_SHIELD_REPAIR_POINTS);
         events.push(event(
             snapshot,
             GameEventKind::StageCleared,
@@ -295,7 +314,7 @@ fn finish_wave_if_cleared(snapshot: &mut GameSnapshot, events: &mut Vec<GameEven
 fn repair_shield(snapshot: &mut GameSnapshot, points: u8) {
     let mut remaining = points;
     for cell in &mut snapshot.entities.shield {
-        let repair = (2 - *cell).min(remaining);
+        let repair = (MAX_SHIELD_INTEGRITY - *cell).min(remaining);
         *cell += repair;
         remaining -= repair;
         if remaining == 0 {
@@ -307,9 +326,9 @@ fn repair_shield(snapshot: &mut GameSnapshot, points: u8) {
 fn begin_next_wave(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>) {
     if snapshot.progression.leader_clear {
         snapshot.progression.stage = snapshot.progression.stage.saturating_add(1);
-        snapshot.progression.wave = 1;
+        snapshot.progression.wave = FIRST_WAVE;
     } else {
-        snapshot.progression.wave = snapshot.progression.wave.saturating_add(1).min(4);
+        snapshot.progression.wave = snapshot.progression.wave.saturating_add(1).min(LEADER_WAVE);
     }
     snapshot.progression.leader_clear = false;
     snapshot.state = GameState::Playing;

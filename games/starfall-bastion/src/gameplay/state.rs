@@ -1,12 +1,18 @@
 use crate::gameplay::entities::{Enemy, Projectile};
+use crate::gameplay::stages::{FIRST_STAGE, FIRST_WAVE};
 
 pub const SHIELD_COLUMNS: usize = 7;
 pub const SHIELD_ROWS: usize = 5;
 pub const SHIELD_CELLS: usize = SHIELD_COLUMNS * SHIELD_ROWS;
+pub const MAX_SHIELD_INTEGRITY: u8 = 2;
 pub const ENEMY_CAPACITY: usize = 56;
 pub const ENEMY_BOLT_CAPACITY: usize = 12;
 pub const PLAYER_BOLT_CAPACITY: usize = 3;
+pub const MAX_LIVES: u8 = 3;
+pub const BASE_COMBO_MULTIPLIER: u8 = 1;
+pub const MAX_COMBO_MULTIPLIER: u8 = 5;
 pub const COMBO_WINDOW_TICKS: u8 = 90;
+pub const MAX_BEAM_CHARGE: u8 = 100;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -113,7 +119,7 @@ pub struct EntityState {
 impl Default for EntityState {
     fn default() -> Self {
         Self {
-            shield: [2; SHIELD_CELLS],
+            shield: [MAX_SHIELD_INTEGRITY; SHIELD_CELLS],
             enemies: [Enemy::default(); ENEMY_CAPACITY],
             enemy_bolts: [Projectile::default(); ENEMY_BOLT_CAPACITY],
             player_bolts: [Projectile::default(); PLAYER_BOLT_CAPACITY],
@@ -141,9 +147,9 @@ impl Default for GameSnapshot {
             paused_from: GameState::Playing,
             tick: 0,
             progression: ProgressionState {
-                stage: 1,
-                wave: 1,
-                lives: 3,
+                stage: FIRST_STAGE,
+                wave: FIRST_WAVE,
+                lives: MAX_LIVES,
                 score: 0,
                 best_score: 0,
                 state_timer: 0,
@@ -162,7 +168,7 @@ impl Default for GameSnapshot {
                 phase_buffer: 0,
             },
             combat: CombatState {
-                combo_multiplier: 1,
+                combo_multiplier: BASE_COMBO_MULTIPLIER,
                 combo_age: 0,
             },
             formation: FormationState {

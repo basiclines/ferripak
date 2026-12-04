@@ -6,6 +6,7 @@ use crate::gameplay::state::{GameSnapshot, Polarity};
 const PHASE_BUFFER_TOGGLE: u8 = 1;
 const PHASE_BUFFER_SOLAR: u8 = 2;
 const PHASE_BUFFER_VOID: u8 = 3;
+pub(super) const MAX_PHASE_BUFFER_TICKS: u8 = PHASE_BUFFER_VOID * INPUT_BUFFER_TICKS;
 
 pub(super) fn buffer_transition_inputs(snapshot: &mut GameSnapshot, input: InputFrame) {
     if input.fire || input.confirm {

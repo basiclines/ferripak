@@ -1,9 +1,23 @@
-use crate::gameplay::entities::{Enemy, EnemyKind, Projectile};
+use crate::gameplay::entities::{
+    Enemy, EnemyKind, MAX_ENEMY_HIT_POINTS, MAX_ENEMY_LANE_INDEX, MAX_ENEMY_LATERAL_VELOCITY_Q8,
+    MAX_ENEMY_ROW_INDEX, MAX_PROJECTILE_DEPTH_VELOCITY_Q8, MAX_PROJECTILE_LATERAL_VELOCITY_Q8,
+    Projectile,
+};
+use crate::gameplay::input::MAX_PHASE_BUFFER_TICKS;
+use crate::gameplay::physics::{
+    ARENA_Z_MAX_Q8, ARENA_Z_MIN_Q8, PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q8_I16, RAIL_LIMIT_Q16,
+};
+use crate::gameplay::rules::{
+    FIRE_INTERVAL_TICKS, INPUT_BUFFER_TICKS, INVULNERABILITY_TICKS, LEADER_STAGE_CLEAR_TICKS,
+    PHASE_COOLDOWN_TICKS,
+};
 use crate::gameplay::rules::{decoded_flags, encoded_flags};
+use crate::gameplay::stages::{FIRST_STAGE, FIRST_WAVE, LEADER_WAVE, MAX_DIVE_TIMER_TICKS};
 use crate::gameplay::state::{
-    COMBO_WINDOW_TICKS, CombatState, ENEMY_BOLT_CAPACITY, ENEMY_CAPACITY, EntityState,
-    FormationState, GameSnapshot, GameState, PLAYER_BOLT_CAPACITY, PlayerState, Polarity,
-    ProgressionState, SHIELD_CELLS,
+    BASE_COMBO_MULTIPLIER, COMBO_WINDOW_TICKS, CombatState, ENEMY_BOLT_CAPACITY, ENEMY_CAPACITY,
+    EntityState, FormationState, GameSnapshot, GameState, MAX_BEAM_CHARGE, MAX_COMBO_MULTIPLIER,
+    MAX_LIVES, MAX_SHIELD_INTEGRITY, PLAYER_BOLT_CAPACITY, PlayerState, Polarity, ProgressionState,
+    SHIELD_CELLS,
 };
 
 pub const SAVE_STATE_SIZE: usize = 936;
@@ -11,12 +25,6 @@ pub const HIGH_SCORE_SIZE: usize = 16;
 const FORMAT_VERSION: u16 = 1;
 const MAGIC: &[u8; 4] = b"SFB3";
 const HIGH_SCORE_MAGIC: &[u8; 4] = b"SFBH";
-const PLAYER_X_LIMIT_Q16: i32 = 7 << 16;
-const PLAYER_VELOCITY_LIMIT_Q16: i32 = 20_972;
-const ENTITY_X_LIMIT_Q8: i16 = 7 << 8;
-const ENTITY_Z_MIN_Q8: i16 = -12 << 8;
-const ENTITY_Z_MAX_Q8: i16 = 18 << 8;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveError {
     InvalidLength,
@@ -163,32 +171,33 @@ fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8]) -> Result<(), SaveEr
             snapshot.paused_from,
             GameState::Playing | GameState::StageClear
         );
-    let phase_flags_valid = snapshot.player.phase_buffer <= 24;
+    let phase_flags_valid = snapshot.player.phase_buffer <= MAX_PHASE_BUFFER_TICKS;
     if !paused_state_valid
         || !phase_flags_valid
         || bytes[62..64].iter().any(|byte| *byte != 0)
         || bytes[916..].iter().any(|byte| *byte != 0)
-        || snapshot.progression.stage == 0
-        || !(1..=4).contains(&snapshot.progression.wave)
-        || snapshot.progression.lives > 3
-        || !(1..=5).contains(&snapshot.combat.combo_multiplier)
+        || snapshot.progression.stage < FIRST_STAGE
+        || !(FIRST_WAVE..=LEADER_WAVE).contains(&snapshot.progression.wave)
+        || snapshot.progression.lives > MAX_LIVES
+        || !(BASE_COMBO_MULTIPLIER..=MAX_COMBO_MULTIPLIER)
+            .contains(&snapshot.combat.combo_multiplier)
         || snapshot.combat.combo_age > COMBO_WINDOW_TICKS
-        || snapshot.player.invulnerability > 90
-        || snapshot.player.phase_cooldown > 8
-        || snapshot.player.beam_charge > 100
-        || snapshot.player.fire_cooldown > 7
-        || snapshot.player.launch_buffer > 8
-        || snapshot.player.beam_buffer > 8
-        || snapshot.progression.state_timer > 150
+        || snapshot.player.invulnerability > INVULNERABILITY_TICKS
+        || snapshot.player.phase_cooldown > PHASE_COOLDOWN_TICKS
+        || snapshot.player.beam_charge > MAX_BEAM_CHARGE
+        || snapshot.player.fire_cooldown > FIRE_INTERVAL_TICKS
+        || snapshot.player.launch_buffer > INPUT_BUFFER_TICKS
+        || snapshot.player.beam_buffer > INPUT_BUFFER_TICKS
+        || snapshot.progression.state_timer > LEADER_STAGE_CLEAR_TICKS
         || snapshot.formation.rng == 0
-        || !(-PLAYER_X_LIMIT_Q16..=PLAYER_X_LIMIT_Q16).contains(&snapshot.player.interceptor_x_q16)
-        || !(-PLAYER_VELOCITY_LIMIT_Q16..=PLAYER_VELOCITY_LIMIT_Q16)
+        || !(-RAIL_LIMIT_Q16..=RAIL_LIMIT_Q16).contains(&snapshot.player.interceptor_x_q16)
+        || !(-PLAYER_MAX_SPEED_Q16..=PLAYER_MAX_SPEED_Q16)
             .contains(&snapshot.player.interceptor_velocity_q16)
         || snapshot
             .entities
             .shield
             .iter()
-            .any(|integrity| *integrity > 2)
+            .any(|integrity| *integrity > MAX_SHIELD_INTEGRITY)
     {
         return Err(SaveError::InvalidPayload);
     }
@@ -235,16 +244,15 @@ fn validate_enemy(enemy: &Enemy) -> Result<(), SaveError> {
             Err(SaveError::InvalidPayload)
         };
     }
-    if enemy.lane > 13
-        || enemy.row > 7
+    if enemy.lane > MAX_ENEMY_LANE_INDEX
+        || enemy.row > MAX_ENEMY_ROW_INDEX
         || enemy.hit_points == 0
-        || enemy.hit_points > 2
-        || !(-ENTITY_X_LIMIT_Q8..=ENTITY_X_LIMIT_Q8).contains(&enemy.x_q8)
-        || !(ENTITY_Z_MIN_Q8..=ENTITY_Z_MAX_Q8).contains(&enemy.z_q8)
-        || !(-614..=614).contains(&enemy.vx_q8)
-        || enemy.action_timer > 120
+        || enemy.hit_points > MAX_ENEMY_HIT_POINTS
+        || !(-RAIL_LIMIT_Q8_I16..=RAIL_LIMIT_Q8_I16).contains(&enemy.x_q8)
+        || !(ARENA_Z_MIN_Q8..=ARENA_Z_MAX_Q8).contains(&enemy.z_q8)
+        || !(-MAX_ENEMY_LATERAL_VELOCITY_Q8..=MAX_ENEMY_LATERAL_VELOCITY_Q8).contains(&enemy.vx_q8)
+        || enemy.action_timer > MAX_DIVE_TIMER_TICKS
         || (enemy.diving && enemy.action_timer == 0)
-        || (enemy.kind == EnemyKind::Leader && enemy.hit_points > 2)
     {
         return Err(SaveError::InvalidPayload);
     }
@@ -260,10 +268,12 @@ fn validate_projectile(bolt: &Projectile) -> Result<(), SaveError> {
         };
     }
     if bolt.lifetime == 0
-        || !(-ENTITY_X_LIMIT_Q8..=ENTITY_X_LIMIT_Q8).contains(&bolt.x_q8)
-        || !(ENTITY_Z_MIN_Q8..=ENTITY_Z_MAX_Q8).contains(&bolt.z_q8)
-        || !(-64..=64).contains(&bolt.vx_q8)
-        || !(-128..=128).contains(&bolt.vz_q8)
+        || !(-RAIL_LIMIT_Q8_I16..=RAIL_LIMIT_Q8_I16).contains(&bolt.x_q8)
+        || !(ARENA_Z_MIN_Q8..=ARENA_Z_MAX_Q8).contains(&bolt.z_q8)
+        || !(-MAX_PROJECTILE_LATERAL_VELOCITY_Q8..=MAX_PROJECTILE_LATERAL_VELOCITY_Q8)
+            .contains(&bolt.vx_q8)
+        || !(-MAX_PROJECTILE_DEPTH_VELOCITY_Q8..=MAX_PROJECTILE_DEPTH_VELOCITY_Q8)
+            .contains(&bolt.vz_q8)
         || bolt.vz_q8 == 0
     {
         return Err(SaveError::InvalidPayload);

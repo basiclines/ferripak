@@ -1,13 +1,17 @@
 use crate::gameplay::entities::EnemyKind;
 use crate::gameplay::stages::{
-    DIVE_TRAVEL_TICKS, DIVE_WARNING_TICKS, FORMATION_INITIAL_SPEED_Q16, FORMATION_KILL_SPEED_Q16,
-    FORMATION_MAX_SPEED_Q16, FORMATION_WAVE_SPEED_Q16, next_random,
+    DIVE_INTERVAL_TICKS, DIVE_TRAVEL_TICKS, DIVE_WARNING_TICKS, FORMATION_INITIAL_SPEED_Q16,
+    FORMATION_KILL_SPEED_Q16, FORMATION_MAX_SPEED_Q16, FORMATION_WAVE_SPEED_Q16, next_random,
 };
 use crate::gameplay::state::GameSnapshot;
 
 pub const Q8_ONE: i32 = 1 << 8;
 pub const Q16_ONE: i32 = 1 << 16;
 pub const RAIL_LIMIT_Q16: i32 = 7 * Q16_ONE;
+pub const RAIL_LIMIT_Q8: i32 = 7 * Q8_ONE;
+pub(crate) const RAIL_LIMIT_Q8_I16: i16 = RAIL_LIMIT_Q8 as i16;
+pub const ARENA_Z_MIN_Q8: i16 = -12 * Q8_ONE as i16;
+pub const ARENA_Z_MAX_Q8: i16 = 18 * Q8_ONE as i16;
 pub const PLAYER_ACCELERATION_Q16: i32 = 2_949;
 pub const PLAYER_MAX_SPEED_Q16: i32 = 20_972;
 pub const PLAYER_NEUTRAL_DRAG_Q8: i32 = 210;
@@ -15,6 +19,7 @@ pub const FRIENDLY_BOLT_SPEED_Q8: i16 = 108;
 pub const ENEMY_BOLT_SPEED_Q8: i16 = 33;
 const DIVE_X_AMPLITUDE_Q8: i32 = 614;
 const DIVE_Z_AMPLITUDE_Q8: i32 = 6_144;
+const FORMATION_EDGE_DROP_Q8: i16 = 90;
 
 pub fn clamp_interceptor_x(x_q16: i32) -> i32 {
     x_q16.clamp(-RAIL_LIMIT_Q16, RAIL_LIMIT_Q16)
@@ -83,7 +88,7 @@ pub fn advance_enemies(snapshot: &mut GameSnapshot) {
             .iter_mut()
             .filter(|enemy| enemy.active)
         {
-            enemy.z_q8 = enemy.z_q8.saturating_add(90);
+            enemy.z_q8 = enemy.z_q8.saturating_add(FORMATION_EDGE_DROP_Q8);
         }
     }
 
@@ -93,7 +98,7 @@ pub fn advance_enemies(snapshot: &mut GameSnapshot) {
 
 fn schedule_diver(snapshot: &mut GameSnapshot) {
     if snapshot.active_enemy_count() == 0
-        || snapshot.tick % 210 != 0
+        || snapshot.tick % DIVE_INTERVAL_TICKS != 0
         || snapshot
             .entities
             .enemies
@@ -151,9 +156,9 @@ fn dive_sine(degrees: u16) -> i32 {
 }
 
 pub fn clamp_q8_x(value: i32) -> i16 {
-    value.clamp(-7 * Q8_ONE, 7 * Q8_ONE) as i16
+    value.clamp(-RAIL_LIMIT_Q8, RAIL_LIMIT_Q8) as i16
 }
 
 pub fn interceptor_x_q8(snapshot: &GameSnapshot) -> i16 {
-    (snapshot.player.interceptor_x_q16 / 256).clamp(-7 * Q8_ONE, 7 * Q8_ONE) as i16
+    (snapshot.player.interceptor_x_q16 / 256).clamp(-RAIL_LIMIT_Q8, RAIL_LIMIT_Q8) as i16
 }

@@ -1,16 +1,27 @@
 use crate::gameplay::entities::{Enemy, EnemyKind, Projectile};
-use crate::gameplay::physics::{Q8_ONE, clamp_q8_x, interceptor_x_q8};
+use crate::gameplay::physics::{
+    ARENA_Z_MAX_Q8, Q8_ONE, RAIL_LIMIT_Q8, clamp_q8_x, interceptor_x_q8,
+};
 use crate::gameplay::rules::{
-    GameEvent, GameEventKind, INTERCEPTOR_Z_Q8, INVULNERABILITY_TICKS, MATCH_RADIUS_Q8,
-    SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, event,
+    GameEvent, GameEventKind, INTERCEPTOR_CONTACT_RADIUS_Q8, INTERCEPTOR_Z_Q8,
+    INVULNERABILITY_TICKS, SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, event,
 };
 use crate::gameplay::state::{
-    COMBO_WINDOW_TICKS, GameSnapshot, GameState, SHIELD_COLUMNS, SHIELD_ROWS,
+    BASE_COMBO_MULTIPLIER, COMBO_WINDOW_TICKS, GameSnapshot, GameState, MAX_BEAM_CHARGE,
+    MAX_COMBO_MULTIPLIER, SHIELD_COLUMNS, SHIELD_ROWS,
 };
 
-const PLAYER_HIT_RADIUS_Q8: i32 = 282;
 const ENEMY_HIT_RADIUS_Q8: i32 = 180;
-const BEAM_HALF_WIDTH_Q8: i32 = 154;
+const ENEMY_HIT_DEPTH_RADIUS_Q8: i32 = 150;
+const INTERCEPTOR_HIT_DEPTH_RADIUS_Q8: i32 = 70;
+pub(crate) const BEAM_HALF_WIDTH_Q8: i32 = 154;
+pub(crate) const BEAM_WIDTH_Q8: i32 = 2 * BEAM_HALF_WIDTH_Q8;
+const FORMATION_KILL_POINTS: u32 = 10;
+const DIVING_KILL_POINTS: u32 = 20;
+const BULWARK_KILL_POINTS: u32 = 20;
+const LEADER_SEGMENT_POINTS: u32 = 100;
+const MATCHING_ABSORPTION_CHARGE: u8 = 12;
+const BEAM_KILL_REWARD_POINTS: u32 = 12;
 
 pub(crate) fn advance_player_bolts(
     snapshot: &mut GameSnapshot,
@@ -25,7 +36,7 @@ pub(crate) fn advance_player_bolts(
         bolt.x_q8 = clamp_q8_x(i32::from(bolt.x_q8) + i32::from(bolt.vx_q8));
         bolt.z_q8 = bolt.z_q8.saturating_add(bolt.vz_q8);
         bolt.lifetime = bolt.lifetime.saturating_sub(1);
-        if bolt.lifetime == 0 || bolt.z_q8 > 18 * Q8_ONE as i16 {
+        if bolt.lifetime == 0 || bolt.z_q8 > ARENA_Z_MAX_Q8 {
             snapshot.entities.player_bolts[bolt_index] = Projectile::default();
             snapshot.combat.combo_multiplier = 1;
             snapshot.combat.combo_age = 0;
@@ -35,7 +46,7 @@ pub(crate) fn advance_player_bolts(
         if let Some(enemy_index) = snapshot.entities.enemies.iter().position(|enemy| {
             enemy.active
                 && (i32::from(enemy.x_q8) - i32::from(bolt.x_q8)).abs() <= ENEMY_HIT_RADIUS_Q8
-                && (i32::from(enemy.z_q8) - i32::from(bolt.z_q8)).abs() <= 150
+                && (i32::from(enemy.z_q8) - i32::from(bolt.z_q8)).abs() <= ENEMY_HIT_DEPTH_RADIUS_Q8
         }) {
             hit_enemy(snapshot, enemy_index, events);
             snapshot.entities.player_bolts[bolt_index] = Projectile::default();
@@ -55,10 +66,10 @@ fn hit_enemy(snapshot: &mut GameSnapshot, index: usize, events: &mut Vec<GameEve
         return;
     }
     let points = match (kind, diving) {
-        (EnemyKind::Leader, _) => 100,
-        (_, true) => 20,
-        (EnemyKind::Prism | EnemyKind::Needle, false) => 10,
-        (EnemyKind::Bulwark, false) => 20,
+        (EnemyKind::Leader, _) => LEADER_SEGMENT_POINTS,
+        (_, true) => DIVING_KILL_POINTS,
+        (EnemyKind::Prism | EnemyKind::Needle, false) => FORMATION_KILL_POINTS,
+        (EnemyKind::Bulwark, false) => BULWARK_KILL_POINTS,
     };
     snapshot.entities.enemies[index] = Enemy::default();
     award_kill(snapshot, points, events, GameEventKind::EnemyKilled);
@@ -93,9 +104,10 @@ pub(crate) fn advance_enemy_bolts(
             continue;
         }
         let bolt = snapshot.entities.enemy_bolts[bolt_index];
-        if (i32::from(bolt.z_q8) - i32::from(INTERCEPTOR_Z_Q8)).abs() <= 70
+        if (i32::from(bolt.z_q8) - i32::from(INTERCEPTOR_Z_Q8)).abs()
+            <= INTERCEPTOR_HIT_DEPTH_RADIUS_Q8
             && (i32::from(bolt.x_q8) - i32::from(interceptor_x_q8(snapshot))).abs()
-                <= PLAYER_HIT_RADIUS_Q8
+                <= INTERCEPTOR_CONTACT_RADIUS_Q8
         {
             let previous_charge = snapshot.player.beam_charge;
             handle_interceptor_contact(snapshot, bolt_index, events);
@@ -119,12 +131,20 @@ fn handle_interceptor_contact(
     let bolt = snapshot.entities.enemy_bolts[bolt_index];
     let dx = i32::from(bolt.x_q8) - i32::from(interceptor_x_q8(snapshot));
     let dz = i32::from(bolt.z_q8) - i32::from(INTERCEPTOR_Z_Q8);
-    if dx * dx + dz * dz > MATCH_RADIUS_Q8 * MATCH_RADIUS_Q8 {
+    if dx * dx + dz * dz > INTERCEPTOR_CONTACT_RADIUS_Q8 * INTERCEPTOR_CONTACT_RADIUS_Q8 {
         return false;
     }
     if bolt.polarity == snapshot.player.polarity {
-        snapshot.player.beam_charge = snapshot.player.beam_charge.saturating_add(12).min(100);
-        events.push(event(snapshot, GameEventKind::MatchingAbsorption, 12));
+        snapshot.player.beam_charge = snapshot
+            .player
+            .beam_charge
+            .saturating_add(MATCHING_ABSORPTION_CHARGE)
+            .min(MAX_BEAM_CHARGE);
+        events.push(event(
+            snapshot,
+            GameEventKind::MatchingAbsorption,
+            u32::from(MATCHING_ABSORPTION_CHARGE),
+        ));
     } else {
         damage_interceptor(snapshot, events);
     }
@@ -140,7 +160,8 @@ fn hit_shield(
     events: &mut Vec<GameEvent>,
 ) -> bool {
     let bolt = snapshot.entities.enemy_bolts[bolt_index];
-    let column = ((i32::from(bolt.x_q8) + 7 * Q8_ONE) * SHIELD_COLUMNS as i32 / (14 * Q8_ONE))
+    let column = ((i32::from(bolt.x_q8) + RAIL_LIMIT_Q8) * SHIELD_COLUMNS as i32
+        / (2 * RAIL_LIMIT_Q8))
         .clamp(0, SHIELD_COLUMNS as i32 - 1) as usize;
     for row in 0..SHIELD_ROWS {
         let row_z = SHIELD_Z_Q8 - row as i16 * SHIELD_ROW_SPACING_Q8;
@@ -179,13 +200,13 @@ pub(crate) fn fire_beam(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>
             }
         }
     }
-    let column = ((x + 7 * Q8_ONE) * SHIELD_COLUMNS as i32 / (14 * Q8_ONE))
+    let column = ((x + RAIL_LIMIT_Q8) * SHIELD_COLUMNS as i32 / (2 * RAIL_LIMIT_Q8))
         .clamp(0, SHIELD_COLUMNS as i32 - 1) as usize;
     for row in 0..SHIELD_ROWS {
         snapshot.entities.shield[row * SHIELD_COLUMNS + column] = 0;
     }
     if kills > 0 {
-        let points = 12;
+        let points = BEAM_KILL_REWARD_POINTS;
         snapshot.progression.score = snapshot.progression.score.saturating_add(points);
         snapshot.progression.best_score = snapshot
             .progression
@@ -202,10 +223,13 @@ fn award_kill(
     kind: GameEventKind,
 ) {
     if snapshot.combat.combo_age > 0 && snapshot.combat.combo_age < COMBO_WINDOW_TICKS {
-        snapshot.combat.combo_multiplier =
-            snapshot.combat.combo_multiplier.saturating_add(1).min(5);
+        snapshot.combat.combo_multiplier = snapshot
+            .combat
+            .combo_multiplier
+            .saturating_add(1)
+            .min(MAX_COMBO_MULTIPLIER);
     } else {
-        snapshot.combat.combo_multiplier = 1;
+        snapshot.combat.combo_multiplier = BASE_COMBO_MULTIPLIER;
     }
     snapshot.combat.combo_age = 0;
     let points = base_points.saturating_mul(u32::from(snapshot.combat.combo_multiplier));

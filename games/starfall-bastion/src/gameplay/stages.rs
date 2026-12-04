@@ -1,7 +1,9 @@
-use crate::gameplay::entities::{Enemy, EnemyKind};
+use crate::gameplay::entities::{BASE_ENEMY_HIT_POINTS, Enemy, EnemyKind, MAX_ENEMY_HIT_POINTS};
 use crate::gameplay::state::{ENEMY_CAPACITY, GameSnapshot};
 
 pub const QA_BOT_SEED: u32 = 0x5346_4233;
+pub(crate) const FIRST_STAGE: u8 = 1;
+pub(crate) const FIRST_WAVE: u8 = 1;
 pub const STANDARD_WAVES_PER_STAGE: u8 = 3;
 pub const LEADER_WAVE: u8 = 4;
 pub const FORMATION_INITIAL_SPEED_Q16: i32 = 786;
@@ -12,6 +14,8 @@ pub const ATTACK_INITIAL_INTERVAL: u32 = 105;
 pub const ATTACK_MIN_INTERVAL: u32 = 42;
 pub const DIVE_WARNING_TICKS: u16 = 30;
 pub const DIVE_TRAVEL_TICKS: u16 = 90;
+pub(crate) const MAX_DIVE_TIMER_TICKS: u16 = DIVE_WARNING_TICKS + DIVE_TRAVEL_TICKS;
+pub(crate) const DIVE_INTERVAL_TICKS: u32 = 210;
 
 const BASE_BANDS: [u8; 5] = [6, 8, 10, 8, 8];
 const EXTRA_BAND_SIZE: u8 = 8;
@@ -80,7 +84,9 @@ pub fn spawn_wave(snapshot: &mut GameSnapshot) {
             if slot >= usize::from(stage.enemy_count) {
                 return;
             }
-            let offset = if snapshot.progression.wave == 1 && snapshot.progression.stage == 1 {
+            let offset = if snapshot.progression.wave == FIRST_WAVE
+                && snapshot.progression.stage == FIRST_STAGE
+            {
                 0
             } else {
                 (next_random(snapshot) % 3) as i16 - 1
@@ -96,7 +102,11 @@ pub fn spawn_wave(snapshot: &mut GameSnapshot) {
                 kind,
                 lane,
                 row: row as u8,
-                hit_points: if kind == EnemyKind::Bulwark { 2 } else { 1 },
+                hit_points: if kind == EnemyKind::Bulwark {
+                    MAX_ENEMY_HIT_POINTS
+                } else {
+                    BASE_ENEMY_HIT_POINTS
+                },
                 x_q8: centered_lane * 141 + offset * 18,
                 z_q8: (2 + row as i16 * 2) * 256,
                 ..Enemy::default()
@@ -114,11 +124,11 @@ fn spawn_leader(snapshot: &mut GameSnapshot) {
             kind: EnemyKind::Leader,
             lane,
             row: 0,
-            hit_points: 2,
+            hit_points: MAX_ENEMY_HIT_POINTS,
             diving: true,
             x_q8: (i16::from(lane) - 7) * 256,
             z_q8: 8 * 256,
-            action_timer: DIVE_WARNING_TICKS + DIVE_TRAVEL_TICKS,
+            action_timer: MAX_DIVE_TIMER_TICKS,
             ..Enemy::default()
         };
     }

@@ -200,6 +200,15 @@ impl GameSnapshot {
         snapshot
     }
 
+    pub(crate) fn award_score(&mut self, points: u32) -> u32 {
+        if !self.recording {
+            return 0;
+        }
+        self.progression.score = self.progression.score.saturating_add(points);
+        self.progression.best_score = self.progression.best_score.max(self.progression.score);
+        points
+    }
+
     pub fn active_enemy_count(&self) -> usize {
         self.entities
             .enemies

@@ -8,8 +8,8 @@ use crate::gameplay::physics::{
     ARENA_Z_MAX_Q8, ARENA_Z_MIN_Q8, PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q8_I16, RAIL_LIMIT_Q16,
 };
 use crate::gameplay::rules::{
-    FIRE_INTERVAL_TICKS, INPUT_BUFFER_TICKS, INVULNERABILITY_TICKS, LEADER_STAGE_CLEAR_TICKS,
-    PHASE_COOLDOWN_TICKS,
+    BEAM_TRAVEL_TICKS, FIRE_INTERVAL_TICKS, INPUT_BUFFER_TICKS, INVULNERABILITY_TICKS,
+    LEADER_STAGE_CLEAR_TICKS, PHASE_COOLDOWN_TICKS,
 };
 use crate::gameplay::rules::{decoded_flags, encoded_flags};
 use crate::gameplay::stages::{FIRST_STAGE, FIRST_WAVE, LEADER_WAVE, MAX_DIVE_TIMER_TICKS};
@@ -22,7 +22,9 @@ use crate::gameplay::state::{
 
 pub const SAVE_STATE_SIZE: usize = 936;
 pub const HIGH_SCORE_SIZE: usize = 16;
-const FORMAT_VERSION: u16 = 1;
+const LEGACY_SAVE_FORMAT_VERSION: u16 = 1;
+const SAVE_FORMAT_VERSION: u16 = 2;
+const HIGH_SCORE_FORMAT_VERSION: u16 = 1;
 const MAGIC: &[u8; 4] = b"SFB3";
 const HIGH_SCORE_MAGIC: &[u8; 4] = b"SFBH";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +38,7 @@ pub enum SaveError {
 pub fn encode(snapshot: &GameSnapshot) -> [u8; SAVE_STATE_SIZE] {
     let mut bytes = [0; SAVE_STATE_SIZE];
     bytes[..4].copy_from_slice(MAGIC);
-    bytes[4..6].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+    bytes[4..6].copy_from_slice(&SAVE_FORMAT_VERSION.to_le_bytes());
     bytes[6..8].copy_from_slice(&(SAVE_STATE_SIZE as u16).to_le_bytes());
     bytes[12..16].copy_from_slice(&snapshot.tick.to_le_bytes());
 
@@ -65,13 +67,15 @@ pub fn encode(snapshot: &GameSnapshot) -> [u8; SAVE_STATE_SIZE] {
     encode_enemies(&snapshot.entities.enemies, &mut bytes[64..736]);
     encode_projectiles(&snapshot.entities.enemy_bolts, &mut bytes[736..880]);
     encode_projectiles(&snapshot.entities.player_bolts, &mut bytes[880..916]);
+    bytes[916] = snapshot.player.beam_ticks_remaining;
+    bytes[917..919].copy_from_slice(&snapshot.player.beam_x_q8.to_le_bytes());
     let checksum = crc32(&bytes[16..]);
     bytes[8..12].copy_from_slice(&checksum.to_le_bytes());
     bytes
 }
 
 pub fn decode(bytes: &[u8]) -> Result<GameSnapshot, SaveError> {
-    validate_header(bytes)?;
+    let version = validate_header(bytes)?;
     let expected = read_u32(bytes, 8);
     if crc32(&bytes[16..]) != expected {
         return Err(SaveError::InvalidChecksum);
@@ -95,6 +99,16 @@ pub fn decode(bytes: &[u8]) -> Result<GameSnapshot, SaveError> {
             invulnerability: bytes[24],
             phase_cooldown: bytes[25],
             beam_charge: bytes[26],
+            beam_ticks_remaining: if version >= SAVE_FORMAT_VERSION {
+                bytes[916]
+            } else {
+                0
+            },
+            beam_x_q8: if version >= SAVE_FORMAT_VERSION {
+                read_i16(bytes, 917)
+            } else {
+                0
+            },
             fire_cooldown: bytes[27],
             launch_buffer: bytes[28],
             beam_buffer: bytes[29],
@@ -118,14 +132,14 @@ pub fn decode(bytes: &[u8]) -> Result<GameSnapshot, SaveError> {
     decode_enemies(&bytes[64..736], &mut snapshot.entities.enemies)?;
     decode_projectiles(&bytes[736..880], &mut snapshot.entities.enemy_bolts)?;
     decode_projectiles(&bytes[880..916], &mut snapshot.entities.player_bolts)?;
-    validate_snapshot(&snapshot, bytes)?;
+    validate_snapshot(&snapshot, bytes, version)?;
     Ok(snapshot)
 }
 
 pub fn encode_best_score(score: u32) -> [u8; HIGH_SCORE_SIZE] {
     let mut bytes = [0; HIGH_SCORE_SIZE];
     bytes[..4].copy_from_slice(HIGH_SCORE_MAGIC);
-    bytes[4..6].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+    bytes[4..6].copy_from_slice(&HIGH_SCORE_FORMAT_VERSION.to_le_bytes());
     bytes[6..8].copy_from_slice(&(HIGH_SCORE_SIZE as u16).to_le_bytes());
     bytes[8..12].copy_from_slice(&score.to_le_bytes());
     let checksum = crc32(&bytes[4..12]);
@@ -141,7 +155,7 @@ pub fn decode_best_score(bytes: &[u8]) -> Result<u32, SaveError> {
         return Ok(0);
     }
     if &bytes[..4] != HIGH_SCORE_MAGIC
-        || u16::from_le_bytes([bytes[4], bytes[5]]) != FORMAT_VERSION
+        || u16::from_le_bytes([bytes[4], bytes[5]]) != HIGH_SCORE_FORMAT_VERSION
         || u16::from_le_bytes([bytes[6], bytes[7]]) as usize != HIGH_SCORE_SIZE
     {
         return Err(SaveError::InvalidHeader);
@@ -152,20 +166,26 @@ pub fn decode_best_score(bytes: &[u8]) -> Result<u32, SaveError> {
     Ok(read_u32(bytes, 8))
 }
 
-fn validate_header(bytes: &[u8]) -> Result<(), SaveError> {
+fn validate_header(bytes: &[u8]) -> Result<u16, SaveError> {
     if bytes.len() != SAVE_STATE_SIZE {
         return Err(SaveError::InvalidLength);
     }
+    let version = u16::from_le_bytes([bytes[4], bytes[5]]);
     if &bytes[..4] != MAGIC
-        || u16::from_le_bytes([bytes[4], bytes[5]]) != FORMAT_VERSION
+        || !matches!(version, LEGACY_SAVE_FORMAT_VERSION | SAVE_FORMAT_VERSION)
         || u16::from_le_bytes([bytes[6], bytes[7]]) as usize != SAVE_STATE_SIZE
     {
         return Err(SaveError::InvalidHeader);
     }
-    Ok(())
+    Ok(version)
 }
 
-fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8]) -> Result<(), SaveError> {
+fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8], version: u16) -> Result<(), SaveError> {
+    let reserved_start = if version == LEGACY_SAVE_FORMAT_VERSION {
+        916
+    } else {
+        919
+    };
     let paused_state_valid = snapshot.state != GameState::Paused
         || matches!(
             snapshot.paused_from,
@@ -175,7 +195,7 @@ fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8]) -> Result<(), SaveEr
     if !paused_state_valid
         || !phase_flags_valid
         || bytes[62..64].iter().any(|byte| *byte != 0)
-        || bytes[916..].iter().any(|byte| *byte != 0)
+        || bytes[reserved_start..].iter().any(|byte| *byte != 0)
         || snapshot.progression.stage < FIRST_STAGE
         || !(FIRST_WAVE..=LEADER_WAVE).contains(&snapshot.progression.wave)
         || snapshot.progression.lives > MAX_LIVES
@@ -185,6 +205,9 @@ fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8]) -> Result<(), SaveEr
         || snapshot.player.invulnerability > INVULNERABILITY_TICKS
         || snapshot.player.phase_cooldown > PHASE_COOLDOWN_TICKS
         || snapshot.player.beam_charge > MAX_BEAM_CHARGE
+        || snapshot.player.beam_ticks_remaining > BEAM_TRAVEL_TICKS
+        || !(-RAIL_LIMIT_Q8_I16..=RAIL_LIMIT_Q8_I16).contains(&snapshot.player.beam_x_q8)
+        || (snapshot.player.beam_ticks_remaining == 0 && snapshot.player.beam_x_q8 != 0)
         || snapshot.player.fire_cooldown > FIRE_INTERVAL_TICKS
         || snapshot.player.launch_buffer > INPUT_BUFFER_TICKS
         || snapshot.player.beam_buffer > INPUT_BUFFER_TICKS

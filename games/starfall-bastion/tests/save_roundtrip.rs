@@ -1,9 +1,11 @@
 use starfall_bastion::gameplay::entities::{EnemyKind, Projectile};
-use starfall_bastion::gameplay::rules::{GameEvent, advance};
+use starfall_bastion::gameplay::physics::{ARENA_Z_MAX_Q8, ARENA_Z_MIN_Q8, Q8_ONE};
+use starfall_bastion::gameplay::rules::{BEAM_TRAVEL_TICKS, GameEvent, advance};
 use starfall_bastion::gameplay::save::{
     HIGH_SCORE_SIZE, SAVE_STATE_SIZE, SaveError, decode, decode_best_score, encode,
     encode_best_score,
 };
+use starfall_bastion::gameplay::stages::{DIVE_TRAVEL_TICKS, DIVE_WARNING_TICKS};
 use starfall_bastion::gameplay::{GameSnapshot, Polarity, bot::QaBot};
 
 fn rich_snapshot() -> GameSnapshot {
@@ -13,6 +15,8 @@ fn rich_snapshot() -> GameSnapshot {
     snapshot.progression.lives = 2;
     snapshot.player.polarity = Polarity::Void;
     snapshot.player.beam_charge = 48;
+    snapshot.player.beam_ticks_remaining = 7;
+    snapshot.player.beam_x_q8 = 3 * Q8_ONE as i16;
     snapshot.player.invulnerability = 70;
     snapshot.player.launch_buffer = 4;
     snapshot.player.beam_buffer = 2;
@@ -87,7 +91,7 @@ fn save_rejects_bad_checksum_header_and_invalid_payload() {
     assert_eq!(decode(&corrupted), Err(SaveError::InvalidChecksum));
 
     let mut wrong_version = bytes;
-    wrong_version[4] = 2;
+    wrong_version[4] = 3;
     assert_eq!(decode(&wrong_version), Err(SaveError::InvalidHeader));
 
     let mut invalid_lives = bytes;
@@ -96,7 +100,7 @@ fn save_rejects_bad_checksum_header_and_invalid_payload() {
     assert_eq!(decode(&invalid_lives), Err(SaveError::InvalidPayload));
 
     let mut invalid_reserved = bytes;
-    invalid_reserved[916] = 1;
+    invalid_reserved[919] = 1;
     refresh_crc(&mut invalid_reserved);
     assert_eq!(decode(&invalid_reserved), Err(SaveError::InvalidPayload));
 
@@ -107,6 +111,38 @@ fn save_rejects_bad_checksum_header_and_invalid_payload() {
         decode(&invalid_signed_boundary),
         Err(SaveError::InvalidPayload)
     );
+
+    let mut invalid_beam_timer = bytes;
+    invalid_beam_timer[916] = BEAM_TRAVEL_TICKS + 1;
+    refresh_crc(&mut invalid_beam_timer);
+    assert_eq!(decode(&invalid_beam_timer), Err(SaveError::InvalidPayload));
+}
+
+#[test]
+fn legacy_save_decodes_with_no_beam_in_flight() {
+    let snapshot = GameSnapshot::new_run(0);
+    let mut bytes = encode(&snapshot);
+    bytes[4..6].copy_from_slice(&1u16.to_le_bytes());
+    refresh_crc(&mut bytes);
+
+    assert_eq!(decode(&bytes), Ok(snapshot));
+}
+
+#[test]
+fn save_roundtrip_remains_valid_during_a_top_row_dive() {
+    let mut snapshot = GameSnapshot::new_run(0);
+    snapshot.entities.enemies[0].diving = true;
+    snapshot.entities.enemies[0].action_timer = DIVE_WARNING_TICKS + DIVE_TRAVEL_TICKS;
+    snapshot.entities.enemies[0].z_q8 = 10 * Q8_ONE as i16;
+
+    for _ in 0..75 {
+        advance(&mut snapshot, Default::default());
+        let z_q8 = snapshot.entities.enemies[0].z_q8;
+        assert!((ARENA_Z_MIN_Q8..=ARENA_Z_MAX_Q8).contains(&z_q8));
+    }
+
+    assert_eq!(snapshot.entities.enemies[0].z_q8, ARENA_Z_MIN_Q8);
+    assert_eq!(decode(&encode(&snapshot)), Ok(snapshot));
 }
 
 #[test]

@@ -14,6 +14,7 @@ pub const ARENA_Z_MIN_Q8: i16 = -12 * Q8_ONE as i16;
 pub const ARENA_Z_MAX_Q8: i16 = 18 * Q8_ONE as i16;
 pub const PLAYER_ACCELERATION_Q16: i32 = 2_949;
 pub const PLAYER_MAX_SPEED_Q16: i32 = 20_972;
+pub const PLAYER_BRAKING_MAX_SPEED_Q16: i32 = 7_209;
 pub const PLAYER_NEUTRAL_DRAG_Q8: i32 = 210;
 pub const FRIENDLY_BOLT_SPEED_Q8: i16 = 108;
 pub const ENEMY_BOLT_SPEED_Q8: i16 = 33;
@@ -31,11 +32,14 @@ pub fn advance_interceptor(snapshot: &mut GameSnapshot, move_x: i8) {
         snapshot.player.interceptor_velocity_q16 =
             snapshot.player.interceptor_velocity_q16 * PLAYER_NEUTRAL_DRAG_Q8 / 256;
     } else {
-        snapshot.player.interceptor_velocity_q16 += PLAYER_ACCELERATION_Q16 * command / 127;
-        snapshot.player.interceptor_velocity_q16 = snapshot
-            .player
-            .interceptor_velocity_q16
-            .clamp(-PLAYER_MAX_SPEED_Q16, PLAYER_MAX_SPEED_Q16);
+        let velocity =
+            snapshot.player.interceptor_velocity_q16 + PLAYER_ACCELERATION_Q16 * command / 127;
+        let speed_limit = if velocity != 0 && command.signum() != velocity.signum() {
+            PLAYER_BRAKING_MAX_SPEED_Q16
+        } else {
+            PLAYER_MAX_SPEED_Q16
+        };
+        snapshot.player.interceptor_velocity_q16 = velocity.clamp(-speed_limit, speed_limit);
     }
 
     snapshot.player.interceptor_x_q16 = clamp_interceptor_x(
@@ -61,7 +65,7 @@ pub fn formation_speed_q16(snapshot: &GameSnapshot) -> i32 {
         .min(FORMATION_MAX_SPEED_Q16)
 }
 
-pub fn advance_enemies(snapshot: &mut GameSnapshot) {
+pub fn advance_enemies(snapshot: &mut GameSnapshot) -> Option<usize> {
     let speed_q8 = (formation_speed_q16(snapshot) >> 8).max(1);
     let direction = if snapshot.formation.formation_left_to_right {
         1
@@ -92,11 +96,12 @@ pub fn advance_enemies(snapshot: &mut GameSnapshot) {
         }
     }
 
-    schedule_diver(snapshot);
+    let telegraph_index = schedule_diver(snapshot);
     advance_divers(snapshot);
+    telegraph_index
 }
 
-fn schedule_diver(snapshot: &mut GameSnapshot) {
+fn schedule_diver(snapshot: &mut GameSnapshot) -> Option<usize> {
     if snapshot.active_enemy_count() == 0
         || snapshot.tick % DIVE_INTERVAL_TICKS != 0
         || snapshot
@@ -105,7 +110,7 @@ fn schedule_diver(snapshot: &mut GameSnapshot) {
             .iter()
             .any(|enemy| enemy.active && enemy.diving)
     {
-        return;
+        return None;
     }
     let start = (next_random(snapshot) as usize) % snapshot.entities.enemies.len();
     for offset in 0..snapshot.entities.enemies.len() {
@@ -115,9 +120,10 @@ fn schedule_diver(snapshot: &mut GameSnapshot) {
             enemy.diving = true;
             enemy.action_timer = DIVE_WARNING_TICKS + DIVE_TRAVEL_TICKS;
             enemy.vx_q8 = 0;
-            break;
+            return Some(index);
         }
     }
+    None
 }
 
 fn advance_divers(snapshot: &mut GameSnapshot) {
@@ -137,7 +143,9 @@ fn advance_divers(snapshot: &mut GameSnapshot) {
             let z_now = dive_sine(t.saturating_mul(2)) * DIVE_Z_AMPLITUDE_Q8 / 256;
             let z_before = dive_sine(previous_t.saturating_mul(2)) * DIVE_Z_AMPLITUDE_Q8 / 256;
             enemy.x_q8 = clamp_q8_x(i32::from(enemy.x_q8) + x_now - x_before);
-            enemy.z_q8 = enemy.z_q8.saturating_sub((z_now - z_before) as i16);
+            enemy.z_q8 = (i32::from(enemy.z_q8) - (z_now - z_before))
+                .clamp(i32::from(ARENA_Z_MIN_Q8), i32::from(ARENA_Z_MAX_Q8))
+                as i16;
         }
         if enemy.action_timer == 0 {
             enemy.diving = false;

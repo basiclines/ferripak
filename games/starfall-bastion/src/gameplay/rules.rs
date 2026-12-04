@@ -1,4 +1,4 @@
-use crate::gameplay::combat::{advance_enemy_bolts, advance_player_bolts, fire_beam};
+use crate::gameplay::combat::{advance_beam, advance_enemy_bolts, advance_player_bolts, fire_beam};
 use crate::gameplay::entities::Projectile;
 pub use crate::gameplay::events::{GameEvent, GameEventKind, GameEvents, MAX_GAME_EVENTS_PER_TICK};
 use crate::gameplay::input::{
@@ -15,6 +15,7 @@ use crate::gameplay::state::{
 };
 
 pub const FIRE_INTERVAL_TICKS: u8 = 7;
+pub const BEAM_TRAVEL_TICKS: u8 = 18;
 pub const MAX_FRIENDLY_BOLTS: usize = PLAYER_BOLT_CAPACITY;
 pub const MAX_ENEMY_BOLTS: usize = ENEMY_BOLT_CAPACITY;
 pub const PHASE_COOLDOWN_TICKS: u8 = 8;
@@ -128,6 +129,7 @@ fn advance_play(
     buffers_updated: bool,
 ) {
     tick_cooldowns(snapshot);
+    advance_beam(snapshot, events);
     if !buffers_updated {
         update_input_buffers(snapshot, input);
     }
@@ -141,11 +143,20 @@ fn advance_play(
             events.push(event(snapshot, GameEventKind::ShotFired, 0));
         }
     }
-    if snapshot.player.beam_buffer > 0 && snapshot.player.beam_charge >= MAX_BEAM_CHARGE {
+    if snapshot.player.beam_buffer > 0
+        && snapshot.player.beam_charge >= MAX_BEAM_CHARGE
+        && snapshot.player.beam_ticks_remaining == 0
+    {
         fire_beam(snapshot, events);
     }
 
-    advance_enemies(snapshot);
+    if let Some(enemy_index) = advance_enemies(snapshot) {
+        events.push(event(
+            snapshot,
+            GameEventKind::DiveTelegraph,
+            enemy_index as u32,
+        ));
+    }
     fire_enemy_bolt(snapshot);
     let missed_shot = advance_player_bolts(snapshot, events);
     let charge_gained = advance_enemy_bolts(snapshot, events);

@@ -1,6 +1,6 @@
-// The gameplay peak is at most 26 events: 1 tick, 6 player-bolt hit/kill
-// events, 13 enemy-bolt contact/damage events, 4 controls/beam events, and 2
-// wave-transition events. Other transition paths do not exceed that bound.
+// The gameplay peak is at most 27 events: 1 tick, 6 player-bolt hit/kill
+// events, 13 enemy-bolt contact/damage events, 4 controls/beam events, 2
+// wave-transition events, and 1 dive telegraph. Other paths stay below it.
 pub const MAX_GAME_EVENTS_PER_TICK: usize = 32;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

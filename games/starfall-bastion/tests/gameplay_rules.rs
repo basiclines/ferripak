@@ -3,7 +3,7 @@ use starfall_bastion::gameplay::physics::{
     PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q16, formation_speed_q16,
 };
 use starfall_bastion::gameplay::rules::{
-    GameEventKind, InputFrame, SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, advance,
+    BEAM_TRAVEL_TICKS, GameEventKind, InputFrame, SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, advance,
 };
 use starfall_bastion::gameplay::stages::{
     FORMATION_WAVE_SPEED_Q16, LEADER_WAVE, attack_interval, definition, spawn_wave,
@@ -260,12 +260,14 @@ fn missed_shot_clears_combo_before_the_next_kill() {
 fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
     let mut game = empty_run();
     game.player.beam_charge = 100;
+    let lane_start_x_q8 =
+        -((formation_speed_q16(&game) >> 8) * i32::from(BEAM_TRAVEL_TICKS)) as i16;
     for slot in 0..3 {
         game.entities.enemies[slot] = Enemy {
             active: true,
             kind: EnemyKind::Prism,
             hit_points: 1,
-            x_q8: 0,
+            x_q8: lane_start_x_q8,
             z_q8: slot as i16 * 256,
             ..Enemy::default()
         };
@@ -278,7 +280,7 @@ fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
         z_q8: 4 * 256,
         ..Enemy::default()
     };
-    let events = advance(
+    let mut events = advance(
         &mut game,
         InputFrame {
             beam: true,
@@ -291,6 +293,19 @@ fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
             .iter()
             .any(|event| event.kind == GameEventKind::BeamFired)
     );
+    assert!(
+        !events
+            .iter()
+            .any(|event| event.kind == GameEventKind::BeamKilled)
+    );
+    assert_eq!(game.entities.shield[3], 2);
+    assert_eq!(game.active_enemy_count(), 4);
+    assert_eq!(game.progression.score, 0);
+
+    for _ in 0..BEAM_TRAVEL_TICKS {
+        events = advance(&mut game, InputFrame::default());
+    }
+
     assert!(
         events
             .iter()

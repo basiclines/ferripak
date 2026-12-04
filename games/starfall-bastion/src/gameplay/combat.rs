@@ -3,7 +3,7 @@ use crate::gameplay::physics::{
     ARENA_Z_MAX_Q8, Q8_ONE, RAIL_LIMIT_Q8, clamp_q8_x, interceptor_x_q8,
 };
 use crate::gameplay::rules::{
-    GameEventKind, GameEvents, INTERCEPTOR_CONTACT_RADIUS_Q8, INTERCEPTOR_Z_Q8,
+    BEAM_TRAVEL_TICKS, GameEventKind, GameEvents, INTERCEPTOR_CONTACT_RADIUS_Q8, INTERCEPTOR_Z_Q8,
     INVULNERABILITY_TICKS, SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, event,
 };
 use crate::gameplay::state::{
@@ -179,11 +179,28 @@ fn hit_shield(
     false
 }
 
+pub(crate) fn advance_beam(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
+    if snapshot.player.beam_ticks_remaining == 0 {
+        return;
+    }
+    snapshot.player.beam_ticks_remaining -= 1;
+    if snapshot.player.beam_ticks_remaining > 0 {
+        return;
+    }
+    resolve_beam_impact(snapshot, events);
+    snapshot.player.beam_x_q8 = 0;
+}
+
 pub(crate) fn fire_beam(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     snapshot.player.beam_charge = 0;
     snapshot.player.beam_buffer = 0;
+    snapshot.player.beam_ticks_remaining = BEAM_TRAVEL_TICKS;
+    snapshot.player.beam_x_q8 = interceptor_x_q8(snapshot);
     events.push(event(snapshot, GameEventKind::BeamFired, 0));
-    let x = i32::from(interceptor_x_q8(snapshot));
+}
+
+fn resolve_beam_impact(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
+    let x = i32::from(snapshot.player.beam_x_q8);
     let mut kills = 0u32;
     for enemy in &mut snapshot.entities.enemies {
         if enemy.active && (i32::from(enemy.x_q8) - x).abs() <= BEAM_HALF_WIDTH_Q8 {

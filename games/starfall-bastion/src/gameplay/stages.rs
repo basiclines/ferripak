@@ -15,7 +15,7 @@ pub const ATTACK_MIN_INTERVAL: u32 = 42;
 pub const DIVE_WARNING_TICKS: u16 = 30;
 pub const DIVE_TRAVEL_TICKS: u16 = 90;
 pub(crate) const MAX_DIVE_TIMER_TICKS: u16 = DIVE_WARNING_TICKS + DIVE_TRAVEL_TICKS;
-pub(crate) const DIVE_INTERVAL_TICKS: u32 = 210;
+pub const DIVE_INTERVAL_TICKS: u32 = 210;
 
 const BASE_BANDS: [u8; 5] = [6, 8, 10, 8, 8];
 const EXTRA_BAND_SIZE: u8 = 8;

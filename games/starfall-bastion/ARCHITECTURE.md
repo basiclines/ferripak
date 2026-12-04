@@ -87,6 +87,7 @@ tests/
 ├── bot_determinism.rs
 ├── combat_scoring.rs
 ├── events_no_alloc.rs
+├── gameplay_timing.rs
 └── save_roundtrip.rs
 ```
 

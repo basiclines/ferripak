@@ -38,7 +38,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Native game behavior](native-games.md): shared loading, audio, saves, options and errors.
 - [Performance snapshot](performance.md): retained measurements, not frame-rate promises.
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
-- Source reviewed at `c28d4236e79ecbb0ea8ed74dca8230ceff391465`: `games/Cargo.toml`, cartridge manifests and entry points, `games/starfall-bastion/src/{gameplay,visuals,fx_audio}/`, `games/starfall-bastion/tests/`, `games/prism-breaker/{src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/{audio.rs,lib.rs}`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
+- Source reviewed at `fb33bd1db8ed36b89def6090b07d306d2cda4064`: `games/Cargo.toml`, cartridge manifests and entry points, `games/starfall-bastion/src/{gameplay,visuals,fx_audio}/`, `games/starfall-bastion/tests/`, `games/prism-breaker/{src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/{audio.rs,lib.rs}`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 
 ## Rules
 

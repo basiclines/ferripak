@@ -11,5 +11,6 @@ pub struct SoundCue {
 pub fn cue_for(event: GameEvent) -> Option<SoundCue> {
     match event.kind {
         GameEventKind::TickAdvanced => None,
+        _ => None,
     }
 }

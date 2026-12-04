@@ -164,10 +164,12 @@ games/starfall-bastion/
 │   │   └── save.rs               # fixed 936-byte codec, checksum and validation
 │   ├── visuals/
 │   │   ├── mod.rs
+│   │   ├── arena.rs              # stage scenery, deck and bastion framing
+│   │   ├── effects.rs            # cosmetic beam-impact presentation state
 │   │   ├── scene.rs              # renderer coordination and target lifecycle
 │   │   ├── meshes.rs             # procedural meshes and showcase assembly
 │   │   ├── shaders.rs            # bounded GLSL ES 1.00 shader sources
-│   │   ├── postfx.rs             # bloom, reflection, grade, shadow and fallback
+│   │   ├── postfx.rs             # bloom, reflection, grade, shockwave and fallback
 │   │   └── hud.rs                # HUD, state overlays and quality/camera labels
 │   └── fx_audio/
 │       ├── mod.rs

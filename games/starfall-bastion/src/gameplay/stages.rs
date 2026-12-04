@@ -47,7 +47,8 @@ pub fn definition(stage: u8, wave: u8) -> StageDefinition {
 }
 
 pub fn attack_interval(snapshot: &GameSnapshot) -> u32 {
-    let cleared_waves = u32::from(snapshot.progression.stage.saturating_sub(1)) * 3
+    let cleared_waves = u32::from(snapshot.progression.stage.saturating_sub(1))
+        * u32::from(LEADER_WAVE)
         + u32::from(snapshot.progression.wave.saturating_sub(1));
     let destroyed =
         u32::from(definition(snapshot.progression.stage, snapshot.progression.wave).enemy_count)

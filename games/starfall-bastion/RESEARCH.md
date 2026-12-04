@@ -55,7 +55,7 @@ The last autonomous interceptor guards a solar bastion above a collapsing star. 
 - **Formation unit:** original prism, needle, or bulwark geometry; grid lane, row, hit points, formation/dive mode, and a deterministic dive/attack timer. Standard units have 1 hit point; bulwarks have 2 and score double.
 - **Leader:** enters every fourth wave; three independently targetable armor cells, each requiring two hits. It telegraphs a sweeping pass for 30 ticks before its 90-tick dive; each removed cell changes its attack lane. No capture beam or rescues are reproduced.
 - **Enemy bolt:** Solar or Void projectile; fixed origin, velocity, polarity and lifetime. At most 12 exist simultaneously. Matching phase absorbs; otherwise it damages the interceptor.
-- **Bastion:** 7 columns by 5 rows of destructible shield cells plus a core. Individual cells have 2 integrity. An enemy bolt damages the cell it hits; a hole does not block later bolts. The run ends when the interceptor loses all lives, not from an unannounced immediate core collision.
+- **Bastion:** 7 columns by 5 depth rows of destructible shield cells plus a core. Individual cells have 2 integrity. Resolve each bolt's impact cell from its fixed-point X column and the crossed Z row plane; adjacent row planes are 48 Q8.8 units apart, and simulation tick does not affect targeting. A hole lets later bolts pass through to deeper rows. The run ends when the interceptor loses all lives, not from an unannounced immediate core collision.
 - **Mega-Beam:** a player-triggered attack that resolves against a deterministic column at its origin; it can clear a lane in both the attacking formation and bastion cover.
 
 ### State machine

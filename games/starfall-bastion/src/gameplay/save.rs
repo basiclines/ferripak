@@ -1,8 +1,9 @@
 use crate::gameplay::entities::{Enemy, EnemyKind, Projectile};
 use crate::gameplay::rules::{decoded_flags, encoded_flags};
 use crate::gameplay::state::{
-    CombatState, ENEMY_BOLT_CAPACITY, ENEMY_CAPACITY, EntityState, FormationState, GameSnapshot,
-    GameState, PLAYER_BOLT_CAPACITY, PlayerState, Polarity, ProgressionState, SHIELD_CELLS,
+    COMBO_WINDOW_TICKS, CombatState, ENEMY_BOLT_CAPACITY, ENEMY_CAPACITY, EntityState,
+    FormationState, GameSnapshot, GameState, PLAYER_BOLT_CAPACITY, PlayerState, Polarity,
+    ProgressionState, SHIELD_CELLS,
 };
 
 pub const SAVE_STATE_SIZE: usize = 936;
@@ -171,7 +172,7 @@ fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8]) -> Result<(), SaveEr
         || !(1..=4).contains(&snapshot.progression.wave)
         || snapshot.progression.lives > 3
         || !(1..=5).contains(&snapshot.combat.combo_multiplier)
-        || snapshot.combat.combo_age > 90
+        || snapshot.combat.combo_age > COMBO_WINDOW_TICKS
         || snapshot.player.invulnerability > 90
         || snapshot.player.phase_cooldown > 8
         || snapshot.player.beam_charge > 100

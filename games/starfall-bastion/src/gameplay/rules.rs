@@ -9,7 +9,8 @@ use crate::gameplay::physics::{
 };
 use crate::gameplay::stages::{attack_interval, next_random, spawn_wave};
 use crate::gameplay::state::{
-    ENEMY_BOLT_CAPACITY, GameSnapshot, GameState, PLAYER_BOLT_CAPACITY, Polarity,
+    COMBO_WINDOW_TICKS, ENEMY_BOLT_CAPACITY, GameSnapshot, GameState, PLAYER_BOLT_CAPACITY,
+    Polarity,
 };
 
 pub const FIRE_INTERVAL_TICKS: u8 = 7;
@@ -21,6 +22,7 @@ pub const SPAWN_GRACE_TICKS: u8 = 45;
 pub const INPUT_BUFFER_TICKS: u8 = 8;
 pub(crate) const MATCH_RADIUS_Q8: i32 = 282;
 pub const SHIELD_Z_Q8: i16 = -7 * Q8_ONE as i16;
+pub const SHIELD_ROW_SPACING_Q8: i16 = 48;
 pub(crate) const INTERCEPTOR_Z_Q8: i16 = -8 * Q8_ONE as i16;
 pub(crate) const PLAYER_BOLT_LIFETIME: u16 = 90;
 const ENEMY_BOLT_LIFETIME: u16 = 180;
@@ -163,13 +165,16 @@ fn advance_play(
 
     advance_enemies(snapshot);
     fire_enemy_bolt(snapshot);
-    advance_player_bolts(snapshot, events);
-    advance_enemy_bolts(snapshot, events);
-    update_combo(snapshot);
+    let missed_shot = advance_player_bolts(snapshot, events);
+    let charge_gained = advance_enemy_bolts(snapshot, events);
+    let enemy_killed = events
+        .iter()
+        .any(|event| event.kind == GameEventKind::EnemyKilled);
+    update_combo(snapshot, missed_shot, enemy_killed);
     if snapshot.player.invulnerability > 0 && !spawn_grace_started {
         snapshot.player.invulnerability -= 1;
     }
-    if snapshot.player.beam_charge > 0 && snapshot.tick % 120 == 0 {
+    if snapshot.player.beam_charge > 0 && snapshot.tick % 120 == 0 && !charge_gained {
         snapshot.player.beam_charge -= 1;
     }
     finish_wave_if_cleared(snapshot, events);
@@ -248,11 +253,17 @@ fn fire_enemy_bolt(snapshot: &mut GameSnapshot) {
     };
 }
 
-fn update_combo(snapshot: &mut GameSnapshot) {
-    if snapshot.combat.combo_age < 90 {
-        snapshot.combat.combo_age += 1;
-    } else {
+fn update_combo(snapshot: &mut GameSnapshot, missed_shot: bool, enemy_killed: bool) {
+    if missed_shot {
         snapshot.combat.combo_multiplier = 1;
+        snapshot.combat.combo_age = 0;
+    } else if enemy_killed {
+        snapshot.combat.combo_age = 1;
+    } else if snapshot.combat.combo_age >= COMBO_WINDOW_TICKS {
+        snapshot.combat.combo_multiplier = 1;
+        snapshot.combat.combo_age = 0;
+    } else if snapshot.combat.combo_age > 0 {
+        snapshot.combat.combo_age += 1;
     }
 }
 

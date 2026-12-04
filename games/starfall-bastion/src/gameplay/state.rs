@@ -6,6 +6,7 @@ pub const SHIELD_CELLS: usize = SHIELD_COLUMNS * SHIELD_ROWS;
 pub const ENEMY_CAPACITY: usize = 56;
 pub const ENEMY_BOLT_CAPACITY: usize = 12;
 pub const PLAYER_BOLT_CAPACITY: usize = 3;
+pub const COMBO_WINDOW_TICKS: u8 = 90;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]

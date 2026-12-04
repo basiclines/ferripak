@@ -1,13 +1,39 @@
 use starfall_bastion::gameplay::entities::{Enemy, EnemyKind, Projectile};
-use starfall_bastion::gameplay::physics::{PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q16};
-use starfall_bastion::gameplay::rules::{GameEventKind, InputFrame, SHIELD_Z_Q8, advance};
-use starfall_bastion::gameplay::stages::{definition, spawn_wave};
+use starfall_bastion::gameplay::physics::{
+    PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q16, formation_speed_q16,
+};
+use starfall_bastion::gameplay::rules::{
+    GameEventKind, InputFrame, SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, advance,
+};
+use starfall_bastion::gameplay::stages::{
+    FORMATION_WAVE_SPEED_Q16, LEADER_WAVE, attack_interval, definition, spawn_wave,
+};
+use starfall_bastion::gameplay::state::SHIELD_COLUMNS;
 use starfall_bastion::gameplay::{GameSnapshot, GameState, Polarity};
 
 fn empty_run() -> GameSnapshot {
     let mut game = GameSnapshot::new_run(0);
     game.entities.enemies = [Enemy::default(); 56];
     game
+}
+
+fn queue_prism_kill(game: &mut GameSnapshot) {
+    game.entities.enemies[0] = Enemy {
+        active: true,
+        kind: EnemyKind::Prism,
+        hit_points: 1,
+        x_q8: 0,
+        z_q8: 0,
+        ..Enemy::default()
+    };
+    game.entities.player_bolts[0] = Projectile {
+        active: true,
+        x_q8: 0,
+        z_q8: -108,
+        vz_q8: 108,
+        lifetime: 20,
+        ..Projectile::default()
+    };
 }
 
 #[test]
@@ -62,7 +88,7 @@ fn held_fire_respects_the_seven_tick_cadence_and_three_bolt_pool() {
 #[test]
 fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
     let mut shield_test = empty_run();
-    let cell = 7;
+    let cell = 0;
     shield_test.entities.shield[cell] = 2;
     shield_test.entities.enemy_bolts[0] = Projectile {
         active: true,
@@ -98,6 +124,136 @@ fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
             .iter()
             .any(|event| event.kind == GameEventKind::MatchingAbsorption)
     );
+}
+
+#[test]
+fn shield_impact_uses_spatial_row_and_column_not_tick() {
+    let row = 2;
+    let column = 5;
+    let cell = row * SHIELD_COLUMNS + column;
+    let x_q8 = 3 * 256;
+    let row_z_q8 = SHIELD_Z_Q8 - row as i16 * SHIELD_ROW_SPACING_Q8;
+    for tick in [0, 37] {
+        let mut game = empty_run();
+        game.tick = tick;
+        game.entities.shield[cell] = 2;
+        game.entities.enemy_bolts[0] = Projectile {
+            active: true,
+            x_q8,
+            z_q8: row_z_q8 + 20,
+            vz_q8: -33,
+            lifetime: 20,
+            ..Projectile::default()
+        };
+
+        let events = advance(&mut game, InputFrame::default());
+        assert_eq!(game.entities.shield[cell], 1);
+        assert!(events.iter().any(|event| {
+            event.kind == GameEventKind::ShieldDamaged && event.value == cell as u32
+        }));
+    }
+}
+
+#[test]
+fn matching_absorption_does_not_decay_charge_on_the_same_tick() {
+    let mut game = empty_run();
+    game.tick = 119;
+    game.entities.enemy_bolts[0] = Projectile {
+        active: true,
+        polarity: Polarity::Solar,
+        x_q8: 0,
+        z_q8: SHIELD_Z_Q8 + 20,
+        vz_q8: -33,
+        lifetime: 20,
+        ..Projectile::default()
+    };
+
+    advance(&mut game, InputFrame::default());
+
+    assert_eq!(game.tick, 120);
+    assert_eq!(game.player.beam_charge, 12);
+}
+
+#[test]
+fn combo_expiry_clears_age_before_the_next_kill() {
+    let mut game = empty_run();
+    game.combat.combo_age = 90;
+    game.combat.combo_multiplier = 5;
+    game.entities.enemies[0] = Enemy {
+        active: true,
+        kind: EnemyKind::Prism,
+        hit_points: 1,
+        x_q8: 0,
+        z_q8: 0,
+        ..Enemy::default()
+    };
+
+    advance(&mut game, InputFrame::default());
+    assert_eq!(game.combat.combo_age, 0);
+    assert_eq!(game.combat.combo_multiplier, 1);
+
+    queue_prism_kill(&mut game);
+    let events = advance(&mut game, InputFrame::default());
+    let kill = events
+        .iter()
+        .find(|event| event.kind == GameEventKind::EnemyKilled)
+        .unwrap();
+    assert_eq!(kill.value, 10);
+    assert_eq!(game.combat.combo_multiplier, 1);
+}
+
+#[test]
+fn consecutive_kills_inside_the_window_increase_the_combo() {
+    let mut game = empty_run();
+    game.entities.enemies[1] = Enemy {
+        active: true,
+        kind: EnemyKind::Needle,
+        hit_points: 1,
+        x_q8: 6 * 256,
+        z_q8: 10 * 256,
+        ..Enemy::default()
+    };
+    queue_prism_kill(&mut game);
+
+    advance(&mut game, InputFrame::default());
+    queue_prism_kill(&mut game);
+    let events = advance(&mut game, InputFrame::default());
+
+    let kill = events
+        .iter()
+        .find(|event| event.kind == GameEventKind::EnemyKilled)
+        .unwrap();
+    assert_eq!(kill.value, 20);
+    assert_eq!(game.combat.combo_multiplier, 2);
+}
+
+#[test]
+fn missed_shot_clears_combo_before_the_next_kill() {
+    let mut game = empty_run();
+    game.combat.combo_age = 40;
+    game.combat.combo_multiplier = 4;
+    queue_prism_kill(&mut game);
+    game.entities.player_bolts[0] = Projectile {
+        active: true,
+        x_q8: 0,
+        z_q8: 18 * 256,
+        vz_q8: 108,
+        lifetime: 1,
+        ..Projectile::default()
+    };
+
+    advance(&mut game, InputFrame::default());
+    assert_eq!(game.combat.combo_age, 0);
+    assert_eq!(game.combat.combo_multiplier, 1);
+
+    queue_prism_kill(&mut game);
+    let events = advance(&mut game, InputFrame::default());
+    let kill = events
+        .iter()
+        .find(|event| event.kind == GameEventKind::EnemyKilled)
+        .unwrap();
+    assert_eq!(kill.value, 10);
+    assert_eq!(game.combat.combo_multiplier, 1);
 }
 
 #[test]
@@ -301,4 +457,25 @@ fn stage_generation_is_seeded_and_has_the_researched_first_wave_size() {
     spawn_wave(&mut right);
     assert_eq!(left.entities.enemies, right.entities.enemies);
     assert_eq!(left.formation.rng, right.formation.rng);
+}
+
+#[test]
+fn stage_two_progression_counts_the_leader_wave() {
+    let first_stage = GameSnapshot::new_run(0);
+    let mut second_stage = GameSnapshot::new_run(0);
+    second_stage.progression.stage = 2;
+    spawn_wave(&mut second_stage);
+
+    assert_eq!(
+        second_stage.active_enemy_count(),
+        definition(2, 1).enemy_count as usize
+    );
+    assert_eq!(
+        attack_interval(&second_stage),
+        attack_interval(&first_stage) - u32::from(LEADER_WAVE) * 2
+    );
+    assert_eq!(
+        formation_speed_q16(&second_stage),
+        formation_speed_q16(&first_stage) + i32::from(LEADER_WAVE) * FORMATION_WAVE_SPEED_Q16
+    );
 }

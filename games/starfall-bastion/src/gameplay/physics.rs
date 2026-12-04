@@ -47,7 +47,8 @@ pub fn formation_speed_q16(snapshot: &GameSnapshot) -> i32 {
             .enemy_count,
     );
     let destroyed = initial_count.saturating_sub(snapshot.active_enemy_count() as i32);
-    let cleared_waves = i32::from(snapshot.progression.stage.saturating_sub(1)) * 3
+    let cleared_waves = i32::from(snapshot.progression.stage.saturating_sub(1))
+        * i32::from(crate::gameplay::stages::LEADER_WAVE)
         + i32::from(snapshot.progression.wave.saturating_sub(1));
     (FORMATION_INITIAL_SPEED_Q16
         + destroyed * FORMATION_KILL_SPEED_Q16

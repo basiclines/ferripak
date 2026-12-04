@@ -1,5 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use starfall_bastion::gameplay::bot::QaBot;
 use starfall_bastion::gameplay::rules::{
@@ -9,7 +10,10 @@ use starfall_bastion::gameplay::{GameSnapshot, GameState};
 
 struct CountingAllocator;
 
-static TRACK_ALLOCATIONS: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    static TRACK_ALLOCATIONS: Cell<bool> = const { Cell::new(false) };
+}
+
 static ALLOCATION_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 #[global_allocator]
@@ -37,7 +41,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
 }
 
 fn count_allocation() {
-    if TRACK_ALLOCATIONS.load(Ordering::Relaxed) {
+    if TRACK_ALLOCATIONS.try_with(Cell::get).unwrap_or(false) {
         ALLOCATION_COUNT.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -81,15 +85,16 @@ fn reusable_events_preserve_order_and_simulation_does_not_allocate() {
 
     let mut snapshot = GameSnapshot::default();
     let mut bot = QaBot::default();
+    TRACK_ALLOCATIONS.with(|tracking| tracking.set(false));
     let before = ALLOCATION_COUNT.load(Ordering::Relaxed);
-    TRACK_ALLOCATIONS.store(true, Ordering::Relaxed);
+    TRACK_ALLOCATIONS.with(|tracking| tracking.set(true));
     let mut largest_event_count = 0;
     for _ in 0..1_800 {
         let input = bot.next_input(&snapshot);
         advance_into(&mut snapshot, input, &mut events);
         largest_event_count = largest_event_count.max(events.len());
     }
-    TRACK_ALLOCATIONS.store(false, Ordering::Relaxed);
+    TRACK_ALLOCATIONS.with(|tracking| tracking.set(false));
 
     assert_eq!(ALLOCATION_COUNT.load(Ordering::Relaxed), before);
     assert!(largest_event_count <= MAX_GAME_EVENTS_PER_TICK);

@@ -46,13 +46,13 @@ source for the game's design constants and acceptance criteria.
 | Audio and camera | `SoundCue`, `CameraMode` | `fx_audio::synth::cue_for`, `CameraMode::next` |
 | Cartridge persistence | `SaveError` | `gameplay::save::{encode, decode}` |
 
-`GameSnapshot` is the mutable simulation aggregate and is advanced only through
-`gameplay::advance`. It groups stage and score progression, player controls and
-status, combo state, formation state, and entity collections into focused
-sub-structures. Presentation receives shared references and derived values; it
-must not own or mutate authoritative state. Public domain contracts stay
-independent of raylib and GPU handles so native integration tests can exercise
-them directly.
+`GameSnapshot` is the mutable simulation aggregate and is advanced through
+`gameplay::advance` or the caller-owned-buffer variant `gameplay::advance_into`.
+It groups stage and score progression, player controls and status, combo state,
+formation state, and entity collections into focused sub-structures.
+Presentation receives shared references and derived values; it must not own or
+mutate authoritative state. Public domain contracts stay independent of raylib
+and GPU handles so native integration tests can exercise them directly.
 
 ## Building blocks
 

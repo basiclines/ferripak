@@ -17,6 +17,10 @@ source for the game's design constants and acceptance criteria.
 
 ## Dependency rules
 
+- Dependencies flow outward from the cartridge shell: `lib.rs` orchestrates
+  `gameplay`, `visuals`, and `fx_audio`; `visuals` and `fx_audio` consume
+  gameplay snapshots/events but never call back into gameplay. Gameplay has no
+  dependency on either presentation domain.
 - `gameplay` is deterministic domain code and must not import `raylib`, `visuals`,
   GPU handles, or presentation types.
 - `visuals` receives `&GameSnapshot` and gameplay events as read-only inputs.
@@ -30,6 +34,22 @@ source for the game's design constants and acceptance criteria.
   monolithic module.
 - Do not add `#[cfg(test)]` inside `src/**/*.rs`. Put all tests in
   `games/starfall-bastion/tests/*.rs`.
+
+## Public contracts
+
+| Boundary | Public types | Public entry points |
+| --- | --- | --- |
+| Gameplay state | `GameSnapshot`, `GameState`, `Polarity` | `gameplay::advance` |
+| Gameplay building blocks | `Interceptor`, `FormationUnit`, `Projectile`, `ShieldCell`, `StageDefinition`, `QaBot`, `InputFrame`, `GameEvent`, `GameEventKind` | `gameplay::save::{encode, decode}` |
+| Visual presentation | `QualityTier`, `Scene`, `EffectPass`, `HudSnapshot`, `Silhouette` | `visuals::hud::snapshot` |
+| Audio and camera | `SoundCue`, `CameraMode` | `fx_audio::synth::cue_for`, `CameraMode::next` |
+| Cartridge persistence | `SaveError` | `gameplay::save::{encode, decode}` |
+
+`GameSnapshot` is the mutable simulation aggregate and is advanced only through
+`gameplay::advance`. Presentation receives shared references and derived values;
+it must not own or mutate authoritative state. Public domain contracts stay
+independent of raylib and GPU handles so native integration tests can exercise
+them directly.
 
 ## Building blocks
 

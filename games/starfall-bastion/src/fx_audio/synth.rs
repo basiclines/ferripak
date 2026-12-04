@@ -1,6 +1,6 @@
 use ferripak::audio::{self, Sound, Wave};
 
-use crate::gameplay::{GameEvent, GameEventKind};
+use crate::gameplay::{GameEvent, GameEventKind, GameSnapshot, entities::EnemyKind};
 
 pub const MAX_CUES_PER_FRAME: usize = 2;
 pub const MAX_QUEUED_CUES: usize = 24;
@@ -69,7 +69,8 @@ struct Coalesced {
     shot: bool,
     enemy_hit: bool,
     enemy_kill: bool,
-    shield: bool,
+    shield_damaged: bool,
+    shield_broken: bool,
     absorption: bool,
     dive: bool,
 }
@@ -97,6 +98,26 @@ impl FxAudio {
     }
 
     pub fn queue_events(&mut self, events: &[GameEvent], ui_changed: bool) {
+        self.queue_frame_events(events, ui_changed, None);
+    }
+
+    pub fn dispatch_frame(
+        &mut self,
+        events: &[GameEvent],
+        ui_changed: bool,
+        previous: &GameSnapshot,
+        current: &GameSnapshot,
+    ) {
+        self.queue_frame_events(events, ui_changed, Some((previous, current)));
+        self.play_ready();
+    }
+
+    pub fn queue_frame_events(
+        &mut self,
+        events: &[GameEvent],
+        ui_changed: bool,
+        snapshots: Option<(&GameSnapshot, &GameSnapshot)>,
+    ) {
         self.advance_frame();
         let mut coalesced = Coalesced::default();
         for event in events {
@@ -107,6 +128,9 @@ impl FxAudio {
         }
         if ui_changed {
             self.enqueue(cue(Wave::Sine, 330.0, 660.0, 0.06, 0.07), 0, 2);
+        }
+        if let Some((previous, current)) = snapshots {
+            self.enqueue_presentation_cues(events, previous, current);
         }
     }
 
@@ -122,7 +146,8 @@ impl FxAudio {
             GameEventKind::ShotFired => &mut seen.shot,
             GameEventKind::EnemyHit => &mut seen.enemy_hit,
             GameEventKind::EnemyKilled => &mut seen.enemy_kill,
-            GameEventKind::ShieldDamaged | GameEventKind::ShieldBroken => &mut seen.shield,
+            GameEventKind::ShieldDamaged => &mut seen.shield_damaged,
+            GameEventKind::ShieldBroken => &mut seen.shield_broken,
             GameEventKind::MatchingAbsorption => &mut seen.absorption,
             GameEventKind::DiveTelegraph => &mut seen.dive,
             _ => return false,
@@ -130,6 +155,93 @@ impl FxAudio {
         let already_seen = *entry;
         *entry = true;
         already_seen
+    }
+
+    fn enqueue_presentation_cues(
+        &mut self,
+        events: &[GameEvent],
+        previous: &GameSnapshot,
+        current: &GameSnapshot,
+    ) {
+        let has_kill = events
+            .iter()
+            .any(|event| event.kind == GameEventKind::EnemyKilled);
+        let has_hit = events
+            .iter()
+            .any(|event| event.kind == GameEventKind::EnemyHit);
+        let has_absorption = events
+            .iter()
+            .any(|event| event.kind == GameEventKind::MatchingAbsorption);
+        if has_kill {
+            for (before, after) in previous
+                .entities
+                .enemies
+                .iter()
+                .zip(&current.entities.enemies)
+            {
+                if !before.active || after.active || before.hit_points == 0 {
+                    continue;
+                }
+                match before.kind {
+                    EnemyKind::Bulwark => {
+                        self.enqueue(cue(Wave::Noise, 0.0, 0.0, 0.025, 0.025), 0, 3);
+                    }
+                    EnemyKind::Leader => {
+                        self.enqueue(cue(Wave::Sine, 660.0, 990.0, 0.10, 0.06), 0, 4);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if has_hit {
+            let leader_hit = previous
+                .entities
+                .enemies
+                .iter()
+                .zip(&current.entities.enemies)
+                .any(|(before, after)| {
+                    before.active
+                        && before.kind == EnemyKind::Leader
+                        && after.active
+                        && after.hit_points < before.hit_points
+                });
+            if leader_hit {
+                self.enqueue(cue(Wave::Sine, 330.0, 330.0, 0.05, 0.05), 0, 3);
+            }
+        }
+        if has_absorption {
+            self.enqueue_charge_milestones(events, previous.player.beam_charge);
+        }
+        if has_kill {
+            let before = previous.combat.combo_multiplier;
+            let after = current.combat.combo_multiplier;
+            if before < 4 && after >= 4 {
+                for (delay, pitch) in [(0, 660.0), (2, 784.0), (4, 988.0)] {
+                    self.enqueue(cue(Wave::Sine, pitch, pitch, 0.055, 0.055), delay, 3);
+                }
+            }
+        }
+    }
+
+    fn enqueue_charge_milestones(&mut self, events: &[GameEvent], initial_charge: u8) {
+        let mut charge = initial_charge;
+        for event in events
+            .iter()
+            .filter(|event| event.kind == GameEventKind::MatchingAbsorption)
+        {
+            let next_charge = charge
+                .saturating_add(event.value.min(u8::MAX as u32) as u8)
+                .min(100);
+            let crossed = [25, 50, 75, 100]
+                .into_iter()
+                .any(|threshold| charge < threshold && next_charge >= threshold);
+            if crossed {
+                for (delay, pitch) in [(0, 523.0), (2, 659.0), (4, 784.0)] {
+                    self.enqueue(cue(Wave::Sine, pitch, pitch, 0.055, 0.055), delay, 4);
+                }
+            }
+            charge = next_charge;
+        }
     }
 
     fn enqueue_event(&mut self, event: GameEvent) {

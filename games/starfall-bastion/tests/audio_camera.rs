@@ -1,5 +1,6 @@
 use starfall_bastion::fx_audio::camera::{CameraMode, CameraRig};
 use starfall_bastion::fx_audio::synth::{FxAudio, MAX_QUEUED_CUES, SoundCue, cue_for};
+use starfall_bastion::gameplay::entities::{Enemy, EnemyKind};
 use starfall_bastion::gameplay::{GameEvent, GameEventKind as Kind, GameSnapshot};
 
 fn event(kind: Kind, value: u32) -> GameEvent {
@@ -104,6 +105,102 @@ fn clear_stinger_is_staggered_and_beam_keeps_its_noise_transient() {
             .iter()
             .any(|sound| sound.wave == ferripak::audio::Wave::Noise)
     );
+}
+
+#[test]
+fn shield_break_is_not_coalesced_away_after_a_normal_same_frame_impact() {
+    let mut fx = FxAudio::new();
+    fx.queue_events(
+        &[event(Kind::ShieldDamaged, 2), event(Kind::ShieldBroken, 3)],
+        false,
+    );
+    let sounds = cue_events(fx.queued_cues());
+    assert!(
+        sounds
+            .iter()
+            .any(|sound| { sound.wave == ferripak::audio::Wave::Noise && sound.seconds == 0.035 })
+    );
+    assert!(
+        sounds
+            .iter()
+            .any(|sound| { sound.wave == ferripak::audio::Wave::Noise && sound.seconds == 0.055 })
+    );
+}
+
+#[test]
+fn snapshot_context_adds_bulwark_leader_and_combo_cues() {
+    let mut previous = GameSnapshot::default();
+    previous.entities.enemies[0] = Enemy {
+        active: true,
+        kind: EnemyKind::Bulwark,
+        hit_points: 1,
+        ..Enemy::default()
+    };
+    previous.entities.enemies[1] = Enemy {
+        active: true,
+        kind: EnemyKind::Leader,
+        hit_points: 2,
+        ..Enemy::default()
+    };
+    previous.combat.combo_multiplier = 3;
+    let mut current = previous;
+    current.entities.enemies[0] = Enemy::default();
+    current.entities.enemies[1].hit_points = 1;
+    current.combat.combo_multiplier = 4;
+
+    let mut fx = FxAudio::new();
+    fx.queue_frame_events(
+        &[event(Kind::EnemyHit, 1), event(Kind::EnemyKilled, 20)],
+        false,
+        Some((&previous, &current)),
+    );
+    let sounds = cue_events(fx.queued_cues());
+    assert!(sounds.iter().any(|sound| {
+        sound.wave == ferripak::audio::Wave::Noise && sound.seconds == 0.025 && sound.gain == 0.025
+    }));
+    assert!(
+        sounds.iter().any(|sound| {
+            sound.from_hz == 330.0 && sound.to_hz == 330.0 && sound.seconds == 0.05
+        })
+    );
+    assert!(sounds.iter().any(|sound| sound.from_hz == 660.0));
+    assert!(sounds.iter().any(|sound| sound.from_hz == 784.0));
+    assert!(sounds.iter().any(|sound| sound.from_hz == 988.0));
+}
+
+#[test]
+fn leader_break_and_charge_milestone_add_distinct_stingers() {
+    let mut previous = GameSnapshot::default();
+    previous.entities.enemies[0] = Enemy {
+        active: true,
+        kind: EnemyKind::Leader,
+        hit_points: 1,
+        ..Enemy::default()
+    };
+    previous.player.beam_charge = 20;
+    let mut current = previous;
+    current.entities.enemies[0] = Enemy::default();
+    current.player.beam_charge = 32;
+
+    let mut fx = FxAudio::new();
+    fx.queue_frame_events(
+        &[
+            event(Kind::EnemyHit, 0),
+            event(Kind::EnemyKilled, 100),
+            event(Kind::MatchingAbsorption, 12),
+        ],
+        false,
+        Some((&previous, &current)),
+    );
+    let sounds = cue_events(fx.queued_cues());
+    assert!(
+        sounds
+            .iter()
+            .any(|sound| sound.from_hz == 660.0 && sound.to_hz == 990.0)
+    );
+    assert!(sounds.iter().any(|sound| sound.from_hz == 523.0));
+    assert!(sounds.iter().any(|sound| sound.from_hz == 659.0));
+    assert!(sounds.iter().any(|sound| sound.from_hz == 784.0));
 }
 
 #[test]

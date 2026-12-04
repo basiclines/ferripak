@@ -56,6 +56,7 @@ impl ferripak::Game for StarfallBastion {
             - (buttons & ferripak::button::LEFT != 0) as i32 as f32;
         let (stick_x, _) = ferripak::stick_left(0);
         let move_x = (digital_x + ferripak::apply_deadzone(stick_x, 0.18)).clamp(-1.0, 1.0);
+        let previous_snapshot = self.snapshot;
         gameplay::advance_into(
             &mut self.snapshot,
             gameplay::InputFrame {
@@ -76,7 +77,12 @@ impl ferripak::Game for StarfallBastion {
         }
         self.camera
             .update(&self.snapshot, self.events.as_slice(), false, false);
-        self.audio.dispatch(self.events.as_slice(), ui_changed);
+        self.audio.dispatch_frame(
+            self.events.as_slice(),
+            ui_changed,
+            &previous_snapshot,
+            &self.snapshot,
+        );
         self.visuals.draw(&self.snapshot, self.quality);
     }
 

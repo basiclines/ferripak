@@ -83,6 +83,7 @@ src/
 tests/
 ├── gameplay_rules.rs
 ├── bot_determinism.rs
+├── combat_scoring.rs
 └── save_roundtrip.rs
 ```
 

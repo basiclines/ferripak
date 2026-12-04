@@ -49,14 +49,16 @@ fn hit_enemy(snapshot: &mut GameSnapshot, index: usize, events: &mut Vec<GameEve
     enemy.hit_points = enemy.hit_points.saturating_sub(1);
     let remaining = enemy.hit_points;
     let kind = enemy.kind;
+    let diving = enemy.diving;
     events.push(event(snapshot, GameEventKind::EnemyHit, remaining as u32));
     if remaining != 0 {
         return;
     }
-    let points = match kind {
-        EnemyKind::Prism | EnemyKind::Needle => 10,
-        EnemyKind::Bulwark => 20,
-        EnemyKind::Leader => 100,
+    let points = match (kind, diving) {
+        (EnemyKind::Leader, _) => 100,
+        (_, true) => 20,
+        (EnemyKind::Prism | EnemyKind::Needle, false) => 10,
+        (EnemyKind::Bulwark, false) => 20,
     };
     snapshot.entities.enemies[index] = Enemy::default();
     award_kill(snapshot, points, events, GameEventKind::EnemyKilled);

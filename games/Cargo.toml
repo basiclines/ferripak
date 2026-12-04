@@ -9,7 +9,17 @@ members = [
     "shared/snake-play",
     "slipstream-3d",
     "slipstream-raylib",
+    "prism-breaker",
     "snake-fx",
+    "wasm-cube-ferripak",
+]
+# Bare host tests exclude raylib cartridges, which only build for wasm32.
+default-members = [
+    "shared/slipstream-ecs",
+    "shared/slipstream-play",
+    "shared/snake-ecs",
+    "shared/snake-play",
+    "prism-breaker",
     "wasm-cube-ferripak",
 ]
 

@@ -38,7 +38,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Native game behavior](native-games.md): shared loading, audio, saves, options and errors.
 - [Performance snapshot](performance.md): retained measurements, not frame-rate promises.
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
-- Source reviewed at `4ba0ec35c653cb1f8ba955fcf23420be550f96f7`: `games/Cargo.toml`, cartridge manifests and entry points, `games/starfall-bastion/src/{gameplay,visuals,fx_audio}/`, `games/starfall-bastion/tests/`, `games/prism-breaker/{src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/{audio.rs,lib.rs}`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
+- Source reviewed at `c28d4236e79ecbb0ea8ed74dca8230ceff391465`: `games/Cargo.toml`, cartridge manifests and entry points, `games/starfall-bastion/src/{gameplay,visuals,fx_audio}/`, `games/starfall-bastion/tests/`, `games/prism-breaker/{src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/{audio.rs,lib.rs}`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 
 ## Rules
 
@@ -51,6 +51,7 @@ Play
   Select -> use the game-specific camera or effects action listed above
   Starfall Bastion A/B/L/R/Y/Start -> fire, confirm, change polarity, fire a charged Mega-Beam, or pause/resume/restart
   Starfall Bastion Select -> cycle FX; an unavailable tier falls back and the HUD names the active tier
+  Starfall Bastion camera -> fixed renderer view; camera-rig modes are not exposed because the renderer does not yet accept a camera pose
   Prism Breaker X -> switch between Arcade and Dynamic camera unless the Core Camera Mode option overrides it
   Prism Breaker R3 -> toggle camera shake and other reduced-motion movement
   Snake best score -> persist through RetroArch save RAM
@@ -80,6 +81,7 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - Platform notes distinguish demonstrated Pi behavior from the narrower experimental Mac proof.
 - During Prism Breaker play, impacts, Prism splits, combos and stage transitions produce synthesized sound through the 48 kHz SDK path.
 - During Starfall Bastion play, player shots, impacts, polarity changes, beams and clears produce synthesized sound through the 48 kHz SDK path.
+- Starfall Bastion keeps its fixed renderer view; no camera-mode control is presented until camera poses can be applied by the renderer.
 - In Prism Breaker, X changes the camera when Core Camera Mode is set to Game Default; a selected Core camera mode overrides X, and R3 removes camera shake and sweeps.
 - Prism Breaker's Low preset keeps the arena unobstructed with smaller effect budgets; Medium adds quarter-resolution bloom over an opaque, non-reflective floor, High adds half-resolution bloom and a crisp reflected copy of the prisms, paddle, orb and court rails on a translucent floor, and Ultra adds detailed showcase models. Unavailable post-processing falls back to a lower preset and is identified on the HUD.
 - Starfall Bastion's active FX badge names the actual tier: Low draws directly, Medium adds quarter-resolution bloom and grading, High adds a mirrored bastion and half-resolution bloom, and Ultra adds detailed hulls, metallic lighting and soft contact shadows.

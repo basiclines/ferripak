@@ -8,7 +8,6 @@ struct StarfallBastion {
     events: gameplay::GameEvents,
     visuals: visuals::Visuals,
     audio: fx_audio::synth::FxAudio,
-    camera: fx_audio::camera::CameraRig,
     quality: visuals::QualityTier,
     last_core_quality: Option<ferripak::Quality>,
     held_buttons: u16,
@@ -28,7 +27,6 @@ impl ferripak::Game for StarfallBastion {
             events: gameplay::GameEvents::default(),
             visuals: visuals::Visuals::new(),
             audio: fx_audio::synth::FxAudio::new(),
-            camera: fx_audio::camera::CameraRig::new(&snapshot),
             quality: last_core_quality.map_or(visuals::QualityTier::High, quality_tier),
             last_core_quality,
             held_buttons: ferripak::buttons(0),
@@ -71,12 +69,6 @@ impl ferripak::Game for StarfallBastion {
             },
             &mut self.events,
         );
-        if pressed & ferripak::button::X != 0 {
-            self.camera.cycle_mode();
-            ui_changed = true;
-        }
-        self.camera
-            .update(&self.snapshot, self.events.as_slice(), false, false);
         self.audio.dispatch_frame(
             self.events.as_slice(),
             ui_changed,
@@ -90,7 +82,6 @@ impl ferripak::Game for StarfallBastion {
         self.snapshot = gameplay::GameSnapshot::default();
         self.held_buttons = ferripak::buttons(0);
         self.audio = fx_audio::synth::FxAudio::new();
-        self.camera.reset(&self.snapshot);
         self.visuals.reset();
         true
     }
@@ -106,7 +97,6 @@ impl ferripak::Game for StarfallBastion {
         self.snapshot = snapshot;
         self.held_buttons = ferripak::buttons(0);
         self.audio = fx_audio::synth::FxAudio::new();
-        self.camera.reset(&self.snapshot);
         self.visuals.reset();
         true
     }

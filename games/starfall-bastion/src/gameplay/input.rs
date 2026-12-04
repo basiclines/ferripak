@@ -1,5 +1,5 @@
 use crate::gameplay::rules::{
-    GameEvent, GameEventKind, INPUT_BUFFER_TICKS, InputFrame, PHASE_COOLDOWN_TICKS, event,
+    GameEventKind, GameEvents, INPUT_BUFFER_TICKS, InputFrame, PHASE_COOLDOWN_TICKS, event,
 };
 use crate::gameplay::state::{GameSnapshot, Polarity};
 
@@ -70,7 +70,7 @@ fn decay_phase_buffer(buffer: u8) -> u8 {
 pub(super) fn apply_phase_input(
     snapshot: &mut GameSnapshot,
     input: InputFrame,
-    events: &mut Vec<GameEvent>,
+    events: &mut GameEvents,
 ) {
     let pending = if input.phase_toggle {
         PHASE_BUFFER_TOGGLE

@@ -1,5 +1,6 @@
 use crate::gameplay::combat::{advance_enemy_bolts, advance_player_bolts, fire_beam};
 use crate::gameplay::entities::Projectile;
+pub use crate::gameplay::events::{GameEvent, GameEventKind, GameEvents, MAX_GAME_EVENTS_PER_TICK};
 use crate::gameplay::input::{
     apply_phase_input, buffer_transition_inputs, buffered_input, update_input_buffers,
 };
@@ -49,59 +50,33 @@ pub struct InputFrame {
     pub confirm: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum GameEventKind {
-    #[default]
-    TickAdvanced,
-    Started,
-    WaveStarted,
-    LeaderEntered,
-    Paused,
-    Resumed,
-    ShotFired,
-    EnemyHit,
-    EnemyKilled,
-    MatchingAbsorption,
-    ShieldDamaged,
-    ShieldBroken,
-    PhaseChanged,
-    BeamFired,
-    BeamKilled,
-    DiveTelegraph,
-    WaveCleared,
-    StageCleared,
-    Damaged,
-    GameOver,
+pub fn advance(snapshot: &mut GameSnapshot, input: InputFrame) -> GameEvents {
+    let mut events = GameEvents::default();
+    advance_into(snapshot, input, &mut events);
+    events
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GameEvent {
-    pub kind: GameEventKind,
-    pub tick: u32,
-    pub value: u32,
-}
-
-pub fn advance(snapshot: &mut GameSnapshot, input: InputFrame) -> Vec<GameEvent> {
-    let mut events = Vec::new();
+pub fn advance_into(snapshot: &mut GameSnapshot, input: InputFrame, events: &mut GameEvents) {
+    events.clear();
     if snapshot.state == GameState::Paused {
         if input.start {
             snapshot.state = snapshot.paused_from;
             events.push(event(snapshot, GameEventKind::Resumed, 0));
         }
-        return events;
+        return;
     }
 
     if snapshot.state == GameState::Playing && input.start {
         snapshot.paused_from = GameState::Playing;
         snapshot.state = GameState::Paused;
         events.push(event(snapshot, GameEventKind::Paused, 0));
-        return events;
+        return;
     }
     if snapshot.state == GameState::StageClear && input.start {
         snapshot.paused_from = GameState::StageClear;
         snapshot.state = GameState::Paused;
         events.push(event(snapshot, GameEventKind::Paused, 0));
-        return events;
+        return;
     }
 
     if snapshot.state == GameState::Title || snapshot.state == GameState::GameOver {
@@ -122,34 +97,33 @@ pub fn advance(snapshot: &mut GameSnapshot, input: InputFrame) -> Vec<GameEvent>
                     snapshot.progression.stage as u32,
                 ));
             }
-            advance_play(snapshot, buffered_input(input), &mut events, false, true);
+            advance_play(snapshot, buffered_input(input), events, false, true);
         } else {
             buffer_transition_inputs(snapshot, input);
         }
-        return events;
+        return;
     }
     if snapshot.state == GameState::StageClear {
         buffer_transition_inputs(snapshot, input);
         snapshot.tick = snapshot.tick.wrapping_add(1);
+        events.push(event(snapshot, GameEventKind::TickAdvanced, 0));
         snapshot.progression.state_timer = snapshot.progression.state_timer.saturating_sub(1);
         if input.confirm || snapshot.progression.state_timer == 0 {
-            begin_next_wave(snapshot, &mut events);
-            advance_play(snapshot, buffered_input(input), &mut events, true, true);
+            begin_next_wave(snapshot, events);
+            advance_play(snapshot, buffered_input(input), events, true, true);
         }
-        events.insert(0, event(snapshot, GameEventKind::TickAdvanced, 0));
-        return events;
+        return;
     }
 
     snapshot.tick = snapshot.tick.wrapping_add(1);
     events.push(event(snapshot, GameEventKind::TickAdvanced, 0));
-    advance_play(snapshot, input, &mut events, false, false);
-    events
+    advance_play(snapshot, input, events, false, false);
 }
 
 fn advance_play(
     snapshot: &mut GameSnapshot,
     input: InputFrame,
-    events: &mut Vec<GameEvent>,
+    events: &mut GameEvents,
     spawn_grace_started: bool,
     buffers_updated: bool,
 ) {
@@ -281,7 +255,7 @@ fn update_combo(snapshot: &mut GameSnapshot, missed_shot: bool, enemy_killed: bo
     }
 }
 
-fn finish_wave_if_cleared(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>) {
+fn finish_wave_if_cleared(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     if snapshot.state != GameState::Playing || snapshot.active_enemy_count() > 0 {
         return;
     }
@@ -323,7 +297,7 @@ fn repair_shield(snapshot: &mut GameSnapshot, points: u8) {
     }
 }
 
-fn begin_next_wave(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>) {
+fn begin_next_wave(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     if snapshot.progression.leader_clear {
         snapshot.progression.stage = snapshot.progression.stage.saturating_add(1);
         snapshot.progression.wave = FIRST_WAVE;

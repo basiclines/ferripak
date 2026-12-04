@@ -5,6 +5,7 @@ pub mod visuals;
 #[cfg(target_arch = "wasm32")]
 struct StarfallBastion {
     snapshot: gameplay::GameSnapshot,
+    events: gameplay::GameEvents,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -16,11 +17,16 @@ impl ferripak::Game for StarfallBastion {
         ferripak::set_button_label(0, ferripak::button::SELECT, "Cycle FX Quality");
         Self {
             snapshot: gameplay::GameSnapshot::default(),
+            events: gameplay::GameEvents::default(),
         }
     }
 
     fn update(&mut self) {
-        gameplay::advance(&mut self.snapshot, gameplay::InputFrame::default());
+        gameplay::advance_into(
+            &mut self.snapshot,
+            gameplay::InputFrame::default(),
+            &mut self.events,
+        );
     }
 
     fn reset(&mut self) -> bool {

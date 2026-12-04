@@ -9,7 +9,7 @@ source for the game's design constants and acceptance criteria.
 
 | Domain | Owner | Files and responsibility |
 | --- | --- | --- |
-| Gameplay | Gameplay | `src/gameplay/` owns deterministic grouped state, entities, combat, rules, stage definitions, the QA bot and serialization. |
+| Gameplay | Gameplay | `src/gameplay/` owns deterministic grouped state, entities, combat, rules, stage definitions, the QA bot, serialization and bounded event output. |
 | Visuals | Visual Artist | `src/visuals/` owns presentation and reads domain state through `&GameSnapshot`; it does not mutate gameplay. |
 | Sound and FX | Sound and FX | `src/fx_audio/` maps gameplay events to sound cues and camera presentation. It does not change simulation state. |
 | Cartridge boundary | Planner / integrating actors | `src/lib.rs` samples SDK input, delegates to domains, and gates cartridge imports and exports to `wasm32`. |
@@ -40,7 +40,8 @@ source for the game's design constants and acceptance criteria.
 | Boundary | Public types | Public entry points |
 | --- | --- | --- |
 | Gameplay state | `GameSnapshot`, `ProgressionState`, `PlayerState`, `CombatState`, `FormationState`, `EntityState`, `GameState`, `Polarity` | `gameplay::advance` |
-| Gameplay building blocks | `Interceptor`, `FormationUnit`, `Projectile`, `ShieldCell`, `StageDefinition`, `QaBot`, `InputFrame`, `GameEvent`, `GameEventKind` | `gameplay::save::{encode, decode}` |
+| Event output | `GameEvent`, `GameEvents` | `gameplay::advance_into` |
+| Gameplay building blocks | `Interceptor`, `FormationUnit`, `Projectile`, `ShieldCell`, `StageDefinition`, `QaBot`, `InputFrame` | `gameplay::save::{encode, decode}` |
 | Visual presentation | `QualityTier`, `Scene`, `EffectPass`, `HudSnapshot`, `Silhouette` | `visuals::hud::snapshot` |
 | Audio and camera | `SoundCue`, `CameraMode` | `fx_audio::synth::cue_for`, `CameraMode::next` |
 | Cartridge persistence | `SaveError` | `gameplay::save::{encode, decode}` |
@@ -62,6 +63,7 @@ src/
 │   ├── mod.rs
 │   ├── state.rs
 │   ├── entities.rs
+│   ├── events.rs
 │   ├── combat.rs
 │   ├── input.rs
 │   ├── rules.rs
@@ -84,9 +86,11 @@ tests/
 ├── gameplay_rules.rs
 ├── bot_determinism.rs
 ├── combat_scoring.rs
+├── events_no_alloc.rs
 └── save_roundtrip.rs
 ```
 
 Gameplay rule, deterministic bot, and save serialization contracts are exercised
-by the external integration suites shown above. Presentation modules remain
-separate from the simulation domain.
+by the external integration suites shown above. Event output is bounded and
+reusable without heap allocation. Presentation modules remain separate from the
+simulation domain.

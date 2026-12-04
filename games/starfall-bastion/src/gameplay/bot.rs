@@ -6,7 +6,7 @@ use crate::gameplay::physics::{
 };
 use crate::gameplay::rules::{INTERCEPTOR_Z_Q8, InputFrame};
 use crate::gameplay::stages::QA_BOT_SEED;
-use crate::gameplay::state::{GameSnapshot, GameState, MAX_BEAM_CHARGE, Polarity};
+use crate::gameplay::state::{ENEMY_CAPACITY, GameSnapshot, GameState, MAX_BEAM_CHARGE, Polarity};
 
 const THREAT_WINDOW_TICKS: i32 = 42;
 const BOT_BEAM_LANE_CHARGE_THRESHOLD: u8 = 72;
@@ -188,19 +188,23 @@ fn aligned_targets(snapshot: &GameSnapshot, current_x: i32) -> usize {
 }
 
 fn best_beam_lane(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
-    let mut positions = snapshot
+    let mut positions = [0; ENEMY_CAPACITY];
+    let mut position_count = 0;
+    for enemy in snapshot
         .entities
         .enemies
         .iter()
         .filter(|enemy| enemy.active)
-        .map(|enemy| i32::from(enemy.x_q8))
-        .collect::<Vec<_>>();
-    positions.sort_unstable();
+    {
+        positions[position_count] = i32::from(enemy.x_q8);
+        position_count += 1;
+    }
+    positions[..position_count].sort_unstable();
     let mut best: Option<(i32, usize)> = None;
     let mut end = 0usize;
-    for start in 0..positions.len() {
+    for start in 0..position_count {
         end = end.max(start);
-        while end < positions.len() && positions[end] - positions[start] <= BEAM_WIDTH_Q8 {
+        while end < position_count && positions[end] - positions[start] <= BEAM_WIDTH_Q8 {
             end += 1;
         }
         let count = end - start;

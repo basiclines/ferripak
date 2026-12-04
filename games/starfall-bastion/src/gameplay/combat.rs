@@ -3,7 +3,7 @@ use crate::gameplay::physics::{
     ARENA_Z_MAX_Q8, Q8_ONE, RAIL_LIMIT_Q8, clamp_q8_x, interceptor_x_q8,
 };
 use crate::gameplay::rules::{
-    GameEvent, GameEventKind, INTERCEPTOR_CONTACT_RADIUS_Q8, INTERCEPTOR_Z_Q8,
+    GameEventKind, GameEvents, INTERCEPTOR_CONTACT_RADIUS_Q8, INTERCEPTOR_Z_Q8,
     INVULNERABILITY_TICKS, SHIELD_ROW_SPACING_Q8, SHIELD_Z_Q8, event,
 };
 use crate::gameplay::state::{
@@ -23,10 +23,7 @@ const LEADER_SEGMENT_POINTS: u32 = 100;
 const MATCHING_ABSORPTION_CHARGE: u8 = 12;
 const BEAM_KILL_REWARD_POINTS: u32 = 12;
 
-pub(crate) fn advance_player_bolts(
-    snapshot: &mut GameSnapshot,
-    events: &mut Vec<GameEvent>,
-) -> bool {
+pub(crate) fn advance_player_bolts(snapshot: &mut GameSnapshot, events: &mut GameEvents) -> bool {
     let mut missed_shot = false;
     for bolt_index in 0..snapshot.entities.player_bolts.len() {
         if !snapshot.entities.player_bolts[bolt_index].active {
@@ -55,7 +52,7 @@ pub(crate) fn advance_player_bolts(
     missed_shot
 }
 
-fn hit_enemy(snapshot: &mut GameSnapshot, index: usize, events: &mut Vec<GameEvent>) {
+fn hit_enemy(snapshot: &mut GameSnapshot, index: usize, events: &mut GameEvents) {
     let enemy = &mut snapshot.entities.enemies[index];
     enemy.hit_points = enemy.hit_points.saturating_sub(1);
     let remaining = enemy.hit_points;
@@ -75,10 +72,7 @@ fn hit_enemy(snapshot: &mut GameSnapshot, index: usize, events: &mut Vec<GameEve
     award_kill(snapshot, points, events, GameEventKind::EnemyKilled);
 }
 
-pub(crate) fn advance_enemy_bolts(
-    snapshot: &mut GameSnapshot,
-    events: &mut Vec<GameEvent>,
-) -> bool {
+pub(crate) fn advance_enemy_bolts(snapshot: &mut GameSnapshot, events: &mut GameEvents) -> bool {
     let mut charge_gained = false;
     for bolt_index in 0..snapshot.entities.enemy_bolts.len() {
         if !snapshot.entities.enemy_bolts[bolt_index].active {
@@ -126,7 +120,7 @@ pub(crate) fn advance_enemy_bolts(
 fn handle_interceptor_contact(
     snapshot: &mut GameSnapshot,
     bolt_index: usize,
-    events: &mut Vec<GameEvent>,
+    events: &mut GameEvents,
 ) -> bool {
     let bolt = snapshot.entities.enemy_bolts[bolt_index];
     let dx = i32::from(bolt.x_q8) - i32::from(interceptor_x_q8(snapshot));
@@ -157,7 +151,7 @@ fn hit_shield(
     bolt_index: usize,
     old_z: i16,
     new_z: i16,
-    events: &mut Vec<GameEvent>,
+    events: &mut GameEvents,
 ) -> bool {
     let bolt = snapshot.entities.enemy_bolts[bolt_index];
     let column = ((i32::from(bolt.x_q8) + RAIL_LIMIT_Q8) * SHIELD_COLUMNS as i32
@@ -185,7 +179,7 @@ fn hit_shield(
     false
 }
 
-pub(crate) fn fire_beam(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>) {
+pub(crate) fn fire_beam(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     snapshot.player.beam_charge = 0;
     snapshot.player.beam_buffer = 0;
     events.push(event(snapshot, GameEventKind::BeamFired, 0));
@@ -219,7 +213,7 @@ pub(crate) fn fire_beam(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>
 fn award_kill(
     snapshot: &mut GameSnapshot,
     base_points: u32,
-    events: &mut Vec<GameEvent>,
+    events: &mut GameEvents,
     kind: GameEventKind,
 ) {
     if snapshot.combat.combo_age > 0 && snapshot.combat.combo_age < COMBO_WINDOW_TICKS {
@@ -241,7 +235,7 @@ fn award_kill(
     events.push(event(snapshot, kind, points));
 }
 
-fn damage_interceptor(snapshot: &mut GameSnapshot, events: &mut Vec<GameEvent>) {
+fn damage_interceptor(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     if snapshot.player.invulnerability > 0 || snapshot.state != GameState::Playing {
         return;
     }

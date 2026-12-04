@@ -6,7 +6,7 @@ use starfall_bastion::gameplay::{GameSnapshot, GameState, Polarity};
 
 fn empty_run() -> GameSnapshot {
     let mut game = GameSnapshot::new_run(0);
-    game.enemies = [Enemy::default(); 56];
+    game.entities.enemies = [Enemy::default(); 56];
     game
 }
 
@@ -23,15 +23,15 @@ fn rail_motion_accelerates_and_stops_at_the_clamp() {
         );
     }
 
-    assert_eq!(game.interceptor_x_q16, RAIL_LIMIT_Q16);
-    assert_eq!(game.interceptor_velocity_q16, 0);
+    assert_eq!(game.player.interceptor_x_q16, RAIL_LIMIT_Q16);
+    assert_eq!(game.player.interceptor_velocity_q16, 0);
     assert_eq!(PLAYER_MAX_SPEED_Q16, 20_972);
 }
 
 #[test]
 fn held_fire_respects_the_seven_tick_cadence_and_three_bolt_pool() {
     let mut game = empty_run();
-    game.enemies[0] = Enemy {
+    game.entities.enemies[0] = Enemy {
         active: true,
         kind: EnemyKind::Prism,
         hit_points: 1,
@@ -63,8 +63,8 @@ fn held_fire_respects_the_seven_tick_cadence_and_three_bolt_pool() {
 fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
     let mut shield_test = empty_run();
     let cell = 7;
-    shield_test.shield[cell] = 2;
-    shield_test.enemy_bolts[0] = Projectile {
+    shield_test.entities.shield[cell] = 2;
+    shield_test.entities.enemy_bolts[0] = Projectile {
         active: true,
         x_q8: -6 * 256,
         z_q8: SHIELD_Z_Q8 + 20,
@@ -73,7 +73,7 @@ fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
         ..Projectile::default()
     };
     let events = advance(&mut shield_test, InputFrame::default());
-    assert_eq!(shield_test.shield[cell], 1);
+    assert_eq!(shield_test.entities.shield[cell], 1);
     assert!(
         events
             .iter()
@@ -81,8 +81,8 @@ fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
     );
 
     let mut phase_test = empty_run();
-    phase_test.shield = [0; 35];
-    phase_test.enemy_bolts[0] = Projectile {
+    phase_test.entities.shield = [0; 35];
+    phase_test.entities.enemy_bolts[0] = Projectile {
         active: true,
         polarity: Polarity::Solar,
         x_q8: 0,
@@ -92,7 +92,7 @@ fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
         ..Projectile::default()
     };
     let events = advance(&mut phase_test, InputFrame::default());
-    assert_eq!(phase_test.beam_charge, 12);
+    assert_eq!(phase_test.player.beam_charge, 12);
     assert!(
         events
             .iter()
@@ -103,9 +103,9 @@ fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
 #[test]
 fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
     let mut game = empty_run();
-    game.beam_charge = 100;
+    game.player.beam_charge = 100;
     for slot in 0..3 {
-        game.enemies[slot] = Enemy {
+        game.entities.enemies[slot] = Enemy {
             active: true,
             kind: EnemyKind::Prism,
             hit_points: 1,
@@ -114,7 +114,7 @@ fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
             ..Enemy::default()
         };
     }
-    game.enemies[3] = Enemy {
+    game.entities.enemies[3] = Enemy {
         active: true,
         kind: EnemyKind::Needle,
         hit_points: 1,
@@ -129,7 +129,7 @@ fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
             ..InputFrame::default()
         },
     );
-    assert_eq!(game.beam_charge, 0);
+    assert_eq!(game.player.beam_charge, 0);
     assert!(
         events
             .iter()
@@ -140,9 +140,9 @@ fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
             .iter()
             .any(|event| event.kind == GameEventKind::BeamKilled)
     );
-    assert_eq!(game.shield[3], 0);
+    assert_eq!(game.entities.shield[3], 0);
     assert_eq!(game.active_enemy_count(), 1);
-    assert_eq!(game.score, 12);
+    assert_eq!(game.progression.score, 12);
 }
 
 #[test]
@@ -173,7 +173,7 @@ fn pause_freezes_the_simulation_and_stage_clear_advances_to_the_next_wave() {
     let mut cleared = empty_run();
     let events = advance(&mut cleared, InputFrame::default());
     assert_eq!(cleared.state, GameState::StageClear);
-    assert_eq!(cleared.state_timer, 60);
+    assert_eq!(cleared.progression.state_timer, 60);
     assert!(
         events
             .iter()
@@ -187,10 +187,14 @@ fn pause_freezes_the_simulation_and_stage_clear_advances_to_the_next_wave() {
         },
     );
     assert_eq!(
-        (cleared.state, cleared.stage, cleared.wave),
+        (
+            cleared.state,
+            cleared.progression.stage,
+            cleared.progression.wave
+        ),
         (GameState::Playing, 1, 2)
     );
-    assert_eq!(cleared.invulnerability, 45);
+    assert_eq!(cleared.player.invulnerability, 45);
     assert_eq!(cleared.active_enemy_count(), 40);
 }
 
@@ -215,8 +219,8 @@ fn phase_edges_survive_the_title_transition_for_eight_ticks_only() {
         },
     );
     assert_eq!(game.state, GameState::Playing);
-    assert_eq!(game.polarity, Polarity::Void);
-    assert_eq!(game.phase_buffer, 0);
+    assert_eq!(game.player.polarity, Polarity::Void);
+    assert_eq!(game.player.phase_buffer, 0);
 
     let mut expired = GameSnapshot::default();
     advance(
@@ -229,7 +233,7 @@ fn phase_edges_survive_the_title_transition_for_eight_ticks_only() {
     for _ in 0..8 {
         advance(&mut expired, InputFrame::default());
     }
-    assert_eq!(expired.phase_buffer, 0);
+    assert_eq!(expired.player.phase_buffer, 0);
     advance(
         &mut expired,
         InputFrame {
@@ -237,21 +241,21 @@ fn phase_edges_survive_the_title_transition_for_eight_ticks_only() {
             ..InputFrame::default()
         },
     );
-    assert_eq!(expired.polarity, Polarity::Solar);
+    assert_eq!(expired.player.polarity, Polarity::Solar);
 }
 
 #[test]
 fn leader_clear_repairs_cover_and_game_over_follows_the_last_hit() {
     let mut leader_clear = empty_run();
-    leader_clear.wave = 4;
-    leader_clear.shield = [0; 35];
+    leader_clear.progression.wave = 4;
+    leader_clear.entities.shield = [0; 35];
     let events = advance(&mut leader_clear, InputFrame::default());
     assert!(
         events
             .iter()
             .any(|event| event.kind == GameEventKind::StageCleared)
     );
-    assert_eq!(leader_clear.shield[..3], [2, 1, 0]);
+    assert_eq!(leader_clear.entities.shield[..3], [2, 1, 0]);
     advance(
         &mut leader_clear,
         InputFrame {
@@ -259,12 +263,18 @@ fn leader_clear_repairs_cover_and_game_over_follows_the_last_hit() {
             ..InputFrame::default()
         },
     );
-    assert_eq!((leader_clear.stage, leader_clear.wave), (2, 1));
+    assert_eq!(
+        (
+            leader_clear.progression.stage,
+            leader_clear.progression.wave
+        ),
+        (2, 1)
+    );
 
     let mut game_over = empty_run();
-    game_over.shield = [0; 35];
-    game_over.lives = 1;
-    game_over.enemy_bolts[0] = Projectile {
+    game_over.entities.shield = [0; 35];
+    game_over.progression.lives = 1;
+    game_over.entities.enemy_bolts[0] = Projectile {
         active: true,
         polarity: Polarity::Void,
         x_q8: 0,
@@ -275,7 +285,7 @@ fn leader_clear_repairs_cover_and_game_over_follows_the_last_hit() {
     };
     advance(&mut game_over, InputFrame::default());
     assert_eq!(game_over.state, GameState::GameOver);
-    assert_eq!(game_over.lives, 0);
+    assert_eq!(game_over.progression.lives, 0);
 }
 
 #[test]
@@ -283,12 +293,12 @@ fn stage_generation_is_seeded_and_has_the_researched_first_wave_size() {
     let mut left = GameSnapshot::new_run(0);
     let mut right = GameSnapshot::new_run(0);
     assert_eq!(definition(1, 1).enemy_count, 40);
-    assert_eq!(left.enemies, right.enemies);
+    assert_eq!(left.entities.enemies, right.entities.enemies);
 
-    left.wave = 2;
-    right.wave = 2;
+    left.progression.wave = 2;
+    right.progression.wave = 2;
     spawn_wave(&mut left);
     spawn_wave(&mut right);
-    assert_eq!(left.enemies, right.enemies);
-    assert_eq!(left.rng, right.rng);
+    assert_eq!(left.entities.enemies, right.entities.enemies);
+    assert_eq!(left.formation.rng, right.formation.rng);
 }

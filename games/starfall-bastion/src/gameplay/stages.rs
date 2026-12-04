@@ -47,10 +47,11 @@ pub fn definition(stage: u8, wave: u8) -> StageDefinition {
 }
 
 pub fn attack_interval(snapshot: &GameSnapshot) -> u32 {
-    let cleared_waves = u32::from(snapshot.stage.saturating_sub(1)) * 3
-        + u32::from(snapshot.wave.saturating_sub(1));
-    let destroyed = u32::from(definition(snapshot.stage, snapshot.wave).enemy_count)
-        .saturating_sub(snapshot.active_enemy_count() as u32);
+    let cleared_waves = u32::from(snapshot.progression.stage.saturating_sub(1)) * 3
+        + u32::from(snapshot.progression.wave.saturating_sub(1));
+    let destroyed =
+        u32::from(definition(snapshot.progression.stage, snapshot.progression.wave).enemy_count)
+            .saturating_sub(snapshot.active_enemy_count() as u32);
     ATTACK_INITIAL_INTERVAL
         .saturating_sub(cleared_waves * 2)
         .saturating_sub(destroyed / 5)
@@ -58,15 +59,15 @@ pub fn attack_interval(snapshot: &GameSnapshot) -> u32 {
 }
 
 pub fn spawn_wave(snapshot: &mut GameSnapshot) {
-    snapshot.enemies = [Enemy::default(); ENEMY_CAPACITY];
-    snapshot.formation_left_to_right = true;
-    let stage = definition(snapshot.stage, snapshot.wave);
-    if snapshot.wave == LEADER_WAVE {
+    snapshot.entities.enemies = [Enemy::default(); ENEMY_CAPACITY];
+    snapshot.formation.formation_left_to_right = true;
+    let stage = definition(snapshot.progression.stage, snapshot.progression.wave);
+    if snapshot.progression.wave == LEADER_WAVE {
         spawn_leader(snapshot);
         return;
     }
 
-    let band_count = usize::from(snapshot.stage.saturating_sub(1)).min(2);
+    let band_count = usize::from(snapshot.progression.stage.saturating_sub(1)).min(2);
     let mut slot = 0usize;
     for (row, count) in BASE_BANDS
         .iter()
@@ -78,18 +79,18 @@ pub fn spawn_wave(snapshot: &mut GameSnapshot) {
             if slot >= usize::from(stage.enemy_count) {
                 return;
             }
-            let offset = if snapshot.wave == 1 && snapshot.stage == 1 {
+            let offset = if snapshot.progression.wave == 1 && snapshot.progression.stage == 1 {
                 0
             } else {
                 (next_random(snapshot) % 3) as i16 - 1
             };
             let centered_lane = i16::from(lane) * 2 - (i16::from(count) - 1);
-            let kind = match (slot + row + usize::from(snapshot.stage)) % 9 {
+            let kind = match (slot + row + usize::from(snapshot.progression.stage)) % 9 {
                 0..=4 => EnemyKind::Prism,
                 5..=6 => EnemyKind::Needle,
                 _ => EnemyKind::Bulwark,
             };
-            snapshot.enemies[slot] = Enemy {
+            snapshot.entities.enemies[slot] = Enemy {
                 active: true,
                 kind,
                 lane,
@@ -107,7 +108,7 @@ pub fn spawn_wave(snapshot: &mut GameSnapshot) {
 fn spawn_leader(snapshot: &mut GameSnapshot) {
     for cell in 0..3 {
         let lane = [5, 7, 9][cell];
-        snapshot.enemies[cell] = Enemy {
+        snapshot.entities.enemies[cell] = Enemy {
             active: true,
             kind: EnemyKind::Leader,
             lane,
@@ -123,13 +124,13 @@ fn spawn_leader(snapshot: &mut GameSnapshot) {
 }
 
 pub fn next_random(snapshot: &mut GameSnapshot) -> u32 {
-    let mut value = snapshot.rng;
+    let mut value = snapshot.formation.rng;
     if value == 0 {
         value = QA_BOT_SEED;
     }
     value ^= value << 13;
     value ^= value >> 17;
     value ^= value << 5;
-    snapshot.rng = value;
+    snapshot.formation.rng = value;
     value
 }

@@ -1,8 +1,8 @@
 use crate::gameplay::entities::{Enemy, EnemyKind, Projectile};
 use crate::gameplay::rules::{decoded_flags, encoded_flags};
 use crate::gameplay::state::{
-    ENEMY_BOLT_CAPACITY, ENEMY_CAPACITY, GameSnapshot, GameState, PLAYER_BOLT_CAPACITY, Polarity,
-    SHIELD_CELLS,
+    CombatState, ENEMY_BOLT_CAPACITY, ENEMY_CAPACITY, EntityState, FormationState, GameSnapshot,
+    GameState, PLAYER_BOLT_CAPACITY, PlayerState, Polarity, ProgressionState, SHIELD_CELLS,
 };
 
 pub const SAVE_STATE_SIZE: usize = 936;
@@ -34,28 +34,28 @@ pub fn encode(snapshot: &GameSnapshot) -> [u8; SAVE_STATE_SIZE] {
     bytes[16] = snapshot.state.to_byte();
     bytes[17] = snapshot.paused_from.to_byte();
     bytes[18] = encoded_flags(snapshot);
-    bytes[19] = snapshot.polarity.to_byte();
-    bytes[20] = snapshot.stage;
-    bytes[21] = snapshot.wave;
-    bytes[22] = snapshot.lives;
-    bytes[23] = snapshot.combo_multiplier;
-    bytes[24] = snapshot.invulnerability;
-    bytes[25] = snapshot.phase_cooldown;
-    bytes[26] = snapshot.beam_charge;
-    bytes[27] = snapshot.fire_cooldown;
-    bytes[28] = snapshot.launch_buffer;
-    bytes[29] = snapshot.beam_buffer;
-    bytes[30..34].copy_from_slice(&snapshot.score.to_le_bytes());
-    bytes[34..38].copy_from_slice(&snapshot.best_score.to_le_bytes());
-    bytes[38..42].copy_from_slice(&snapshot.interceptor_x_q16.to_le_bytes());
-    bytes[42..46].copy_from_slice(&snapshot.interceptor_velocity_q16.to_le_bytes());
-    bytes[46] = snapshot.combo_age;
-    bytes[47..49].copy_from_slice(&snapshot.state_timer.to_le_bytes());
-    bytes[49..53].copy_from_slice(&snapshot.rng.to_le_bytes());
-    pack_shield(&snapshot.shield, &mut bytes[53..62]);
-    encode_enemies(&snapshot.enemies, &mut bytes[64..736]);
-    encode_projectiles(&snapshot.enemy_bolts, &mut bytes[736..880]);
-    encode_projectiles(&snapshot.player_bolts, &mut bytes[880..916]);
+    bytes[19] = snapshot.player.polarity.to_byte();
+    bytes[20] = snapshot.progression.stage;
+    bytes[21] = snapshot.progression.wave;
+    bytes[22] = snapshot.progression.lives;
+    bytes[23] = snapshot.combat.combo_multiplier;
+    bytes[24] = snapshot.player.invulnerability;
+    bytes[25] = snapshot.player.phase_cooldown;
+    bytes[26] = snapshot.player.beam_charge;
+    bytes[27] = snapshot.player.fire_cooldown;
+    bytes[28] = snapshot.player.launch_buffer;
+    bytes[29] = snapshot.player.beam_buffer;
+    bytes[30..34].copy_from_slice(&snapshot.progression.score.to_le_bytes());
+    bytes[34..38].copy_from_slice(&snapshot.progression.best_score.to_le_bytes());
+    bytes[38..42].copy_from_slice(&snapshot.player.interceptor_x_q16.to_le_bytes());
+    bytes[42..46].copy_from_slice(&snapshot.player.interceptor_velocity_q16.to_le_bytes());
+    bytes[46] = snapshot.combat.combo_age;
+    bytes[47..49].copy_from_slice(&snapshot.progression.state_timer.to_le_bytes());
+    bytes[49..53].copy_from_slice(&snapshot.formation.rng.to_le_bytes());
+    pack_shield(&snapshot.entities.shield, &mut bytes[53..62]);
+    encode_enemies(&snapshot.entities.enemies, &mut bytes[64..736]);
+    encode_projectiles(&snapshot.entities.enemy_bolts, &mut bytes[736..880]);
+    encode_projectiles(&snapshot.entities.player_bolts, &mut bytes[880..916]);
     let checksum = crc32(&bytes[16..]);
     bytes[8..12].copy_from_slice(&checksum.to_le_bytes());
     bytes
@@ -73,34 +73,42 @@ pub fn decode(bytes: &[u8]) -> Result<GameSnapshot, SaveError> {
         state: GameState::from_byte(bytes[16]).ok_or(SaveError::InvalidPayload)?,
         paused_from: GameState::from_byte(bytes[17]).ok_or(SaveError::InvalidPayload)?,
         tick: read_u32(bytes, 12),
-        stage: bytes[20],
-        wave: bytes[21],
-        lives: bytes[22],
-        combo_multiplier: bytes[23],
-        invulnerability: bytes[24],
-        phase_cooldown: bytes[25],
-        beam_charge: bytes[26],
-        fire_cooldown: bytes[27],
-        launch_buffer: bytes[28],
-        beam_buffer: bytes[29],
-        score: read_u32(bytes, 30),
-        best_score: read_u32(bytes, 34),
-        interceptor_x_q16: read_i32(bytes, 38),
-        interceptor_velocity_q16: read_i32(bytes, 42),
-        combo_age: bytes[46],
-        state_timer: u16::from_le_bytes([bytes[47], bytes[48]]),
-        rng: read_u32(bytes, 49),
-        polarity: Polarity::from_byte(bytes[19]).ok_or(SaveError::InvalidPayload)?,
-        formation_left_to_right,
-        leader_clear,
+        progression: ProgressionState {
+            stage: bytes[20],
+            wave: bytes[21],
+            lives: bytes[22],
+            score: read_u32(bytes, 30),
+            best_score: read_u32(bytes, 34),
+            state_timer: u16::from_le_bytes([bytes[47], bytes[48]]),
+            leader_clear,
+        },
+        player: PlayerState {
+            invulnerability: bytes[24],
+            phase_cooldown: bytes[25],
+            beam_charge: bytes[26],
+            fire_cooldown: bytes[27],
+            launch_buffer: bytes[28],
+            beam_buffer: bytes[29],
+            interceptor_x_q16: read_i32(bytes, 38),
+            interceptor_velocity_q16: read_i32(bytes, 42),
+            polarity: Polarity::from_byte(bytes[19]).ok_or(SaveError::InvalidPayload)?,
+            phase_buffer,
+        },
+        combat: CombatState {
+            combo_multiplier: bytes[23],
+            combo_age: bytes[46],
+        },
+        formation: FormationState {
+            rng: read_u32(bytes, 49),
+            formation_left_to_right,
+        },
+        entities: EntityState::default(),
         recording,
-        phase_buffer,
-        ..GameSnapshot::default()
     };
-    unpack_shield(&bytes[53..62], &mut snapshot.shield)?;
-    decode_enemies(&bytes[64..736], &mut snapshot.enemies)?;
-    decode_projectiles(&bytes[736..880], &mut snapshot.enemy_bolts)?;
-    decode_projectiles(&bytes[880..916], &mut snapshot.player_bolts)?;
+    unpack_shield(&bytes[53..62], &mut snapshot.entities.shield)?;
+    decode_enemies(&bytes[64..736], &mut snapshot.entities.enemies)?;
+    decode_projectiles(&bytes[736..880], &mut snapshot.entities.enemy_bolts)?;
+    decode_projectiles(&bytes[880..916], &mut snapshot.entities.player_bolts)?;
     validate_snapshot(&snapshot, bytes)?;
     Ok(snapshot)
 }
@@ -154,53 +162,59 @@ fn validate_snapshot(snapshot: &GameSnapshot, bytes: &[u8]) -> Result<(), SaveEr
             snapshot.paused_from,
             GameState::Playing | GameState::StageClear
         );
-    let phase_flags_valid = snapshot.phase_buffer <= 24;
+    let phase_flags_valid = snapshot.player.phase_buffer <= 24;
     if !paused_state_valid
         || !phase_flags_valid
         || bytes[62..64].iter().any(|byte| *byte != 0)
         || bytes[916..].iter().any(|byte| *byte != 0)
-        || snapshot.stage == 0
-        || !(1..=4).contains(&snapshot.wave)
-        || snapshot.lives > 3
-        || !(1..=5).contains(&snapshot.combo_multiplier)
-        || snapshot.combo_age > 90
-        || snapshot.invulnerability > 90
-        || snapshot.phase_cooldown > 8
-        || snapshot.beam_charge > 100
-        || snapshot.fire_cooldown > 7
-        || snapshot.launch_buffer > 8
-        || snapshot.beam_buffer > 8
-        || snapshot.state_timer > 150
-        || snapshot.rng == 0
-        || !(-PLAYER_X_LIMIT_Q16..=PLAYER_X_LIMIT_Q16).contains(&snapshot.interceptor_x_q16)
+        || snapshot.progression.stage == 0
+        || !(1..=4).contains(&snapshot.progression.wave)
+        || snapshot.progression.lives > 3
+        || !(1..=5).contains(&snapshot.combat.combo_multiplier)
+        || snapshot.combat.combo_age > 90
+        || snapshot.player.invulnerability > 90
+        || snapshot.player.phase_cooldown > 8
+        || snapshot.player.beam_charge > 100
+        || snapshot.player.fire_cooldown > 7
+        || snapshot.player.launch_buffer > 8
+        || snapshot.player.beam_buffer > 8
+        || snapshot.progression.state_timer > 150
+        || snapshot.formation.rng == 0
+        || !(-PLAYER_X_LIMIT_Q16..=PLAYER_X_LIMIT_Q16).contains(&snapshot.player.interceptor_x_q16)
         || !(-PLAYER_VELOCITY_LIMIT_Q16..=PLAYER_VELOCITY_LIMIT_Q16)
-            .contains(&snapshot.interceptor_velocity_q16)
-        || snapshot.shield.iter().any(|integrity| *integrity > 2)
+            .contains(&snapshot.player.interceptor_velocity_q16)
+        || snapshot
+            .entities
+            .shield
+            .iter()
+            .any(|integrity| *integrity > 2)
     {
         return Err(SaveError::InvalidPayload);
     }
-    for enemy in &snapshot.enemies {
+    for enemy in &snapshot.entities.enemies {
         validate_enemy(enemy)?;
     }
-    for bolt in &snapshot.enemy_bolts {
+    for bolt in &snapshot.entities.enemy_bolts {
         validate_projectile(bolt)?;
         if bolt.active && bolt.vz_q8 >= 0 {
             return Err(SaveError::InvalidPayload);
         }
     }
-    for bolt in &snapshot.player_bolts {
+    for bolt in &snapshot.entities.player_bolts {
         validate_projectile(bolt)?;
         if bolt.active && bolt.vz_q8 <= 0 {
             return Err(SaveError::InvalidPayload);
         }
     }
     if snapshot
+        .entities
         .enemy_bolts
         .iter()
         .filter(|bolt| bolt.active)
         .count()
         > ENEMY_BOLT_CAPACITY
         || snapshot
+            .entities
             .player_bolts
             .iter()
             .filter(|bolt| bolt.active)

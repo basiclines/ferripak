@@ -9,18 +9,18 @@ use starfall_bastion::gameplay::{GameSnapshot, Polarity, bot::QaBot};
 fn rich_snapshot() -> GameSnapshot {
     let mut snapshot = GameSnapshot::new_run(300);
     snapshot.tick = 42;
-    snapshot.score = 120;
-    snapshot.lives = 2;
-    snapshot.polarity = Polarity::Void;
-    snapshot.beam_charge = 48;
-    snapshot.invulnerability = 70;
-    snapshot.launch_buffer = 4;
-    snapshot.beam_buffer = 2;
-    snapshot.phase_buffer = 15;
-    snapshot.enemies[0].diving = true;
-    snapshot.enemies[0].action_timer = 17;
-    snapshot.enemies[0].vx_q8 = 12;
-    snapshot.enemy_bolts[0] = Projectile {
+    snapshot.progression.score = 120;
+    snapshot.progression.lives = 2;
+    snapshot.player.polarity = Polarity::Void;
+    snapshot.player.beam_charge = 48;
+    snapshot.player.invulnerability = 70;
+    snapshot.player.launch_buffer = 4;
+    snapshot.player.beam_buffer = 2;
+    snapshot.player.phase_buffer = 15;
+    snapshot.entities.enemies[0].diving = true;
+    snapshot.entities.enemies[0].action_timer = 17;
+    snapshot.entities.enemies[0].vx_q8 = 12;
+    snapshot.entities.enemy_bolts[0] = Projectile {
         active: true,
         polarity: Polarity::Void,
         x_q8: 3 * 256,
@@ -29,7 +29,7 @@ fn rich_snapshot() -> GameSnapshot {
         vz_q8: -33,
         lifetime: 12,
     };
-    snapshot.player_bolts[0] = Projectile {
+    snapshot.entities.player_bolts[0] = Projectile {
         active: true,
         polarity: Polarity::Void,
         x_q8: -2 * 256,
@@ -38,7 +38,7 @@ fn rich_snapshot() -> GameSnapshot {
         vz_q8: 108,
         lifetime: 40,
     };
-    snapshot.shield[5] = 0;
+    snapshot.entities.shield[5] = 0;
     snapshot
 }
 
@@ -76,7 +76,7 @@ fn fixed_936_byte_payload_roundtrips_all_deterministic_fields() {
     let restored = decode(&bytes).unwrap();
     assert_eq!(restored, snapshot);
     assert_eq!(encode(&restored), bytes);
-    assert_eq!(restored.enemies[0].kind, EnemyKind::Prism);
+    assert_eq!(restored.entities.enemies[0].kind, EnemyKind::Prism);
 }
 
 #[test]

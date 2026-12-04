@@ -23,28 +23,32 @@ pub fn clamp_interceptor_x(x_q16: i32) -> i32 {
 pub fn advance_interceptor(snapshot: &mut GameSnapshot, move_x: i8) {
     let command = i32::from(move_x.clamp(-127, 127));
     if command == 0 {
-        snapshot.interceptor_velocity_q16 =
-            snapshot.interceptor_velocity_q16 * PLAYER_NEUTRAL_DRAG_Q8 / 256;
+        snapshot.player.interceptor_velocity_q16 =
+            snapshot.player.interceptor_velocity_q16 * PLAYER_NEUTRAL_DRAG_Q8 / 256;
     } else {
-        snapshot.interceptor_velocity_q16 += PLAYER_ACCELERATION_Q16 * command / 127;
-        snapshot.interceptor_velocity_q16 = snapshot
+        snapshot.player.interceptor_velocity_q16 += PLAYER_ACCELERATION_Q16 * command / 127;
+        snapshot.player.interceptor_velocity_q16 = snapshot
+            .player
             .interceptor_velocity_q16
             .clamp(-PLAYER_MAX_SPEED_Q16, PLAYER_MAX_SPEED_Q16);
     }
 
-    snapshot.interceptor_x_q16 =
-        clamp_interceptor_x(snapshot.interceptor_x_q16 + snapshot.interceptor_velocity_q16);
-    if snapshot.interceptor_x_q16.abs() == RAIL_LIMIT_Q16 {
-        snapshot.interceptor_velocity_q16 = 0;
+    snapshot.player.interceptor_x_q16 = clamp_interceptor_x(
+        snapshot.player.interceptor_x_q16 + snapshot.player.interceptor_velocity_q16,
+    );
+    if snapshot.player.interceptor_x_q16.abs() == RAIL_LIMIT_Q16 {
+        snapshot.player.interceptor_velocity_q16 = 0;
     }
 }
 
 pub fn formation_speed_q16(snapshot: &GameSnapshot) -> i32 {
-    let initial_count =
-        i32::from(crate::gameplay::stages::definition(snapshot.stage, snapshot.wave).enemy_count);
+    let initial_count = i32::from(
+        crate::gameplay::stages::definition(snapshot.progression.stage, snapshot.progression.wave)
+            .enemy_count,
+    );
     let destroyed = initial_count.saturating_sub(snapshot.active_enemy_count() as i32);
-    let cleared_waves = i32::from(snapshot.stage.saturating_sub(1)) * 3
-        + i32::from(snapshot.wave.saturating_sub(1));
+    let cleared_waves = i32::from(snapshot.progression.stage.saturating_sub(1)) * 3
+        + i32::from(snapshot.progression.wave.saturating_sub(1));
     (FORMATION_INITIAL_SPEED_Q16
         + destroyed * FORMATION_KILL_SPEED_Q16
         + cleared_waves * FORMATION_WAVE_SPEED_Q16)
@@ -53,25 +57,31 @@ pub fn formation_speed_q16(snapshot: &GameSnapshot) -> i32 {
 
 pub fn advance_enemies(snapshot: &mut GameSnapshot) {
     let speed_q8 = (formation_speed_q16(snapshot) >> 8).max(1);
-    let direction = if snapshot.formation_left_to_right {
+    let direction = if snapshot.formation.formation_left_to_right {
         1
     } else {
         -1
     };
     for enemy in snapshot
+        .entities
         .enemies
         .iter_mut()
         .filter(|enemy| enemy.active && !enemy.diving)
     {
         enemy.x_q8 = clamp_q8_x(i32::from(enemy.x_q8) + speed_q8 * direction);
     }
-    if snapshot.enemies.iter().any(|enemy| {
+    if snapshot.entities.enemies.iter().any(|enemy| {
         enemy.active
             && !enemy.diving
             && (enemy.x_q8 >= 7 * Q8_ONE as i16 || enemy.x_q8 <= -7 * Q8_ONE as i16)
     }) {
-        snapshot.formation_left_to_right = !snapshot.formation_left_to_right;
-        for enemy in snapshot.enemies.iter_mut().filter(|enemy| enemy.active) {
+        snapshot.formation.formation_left_to_right = !snapshot.formation.formation_left_to_right;
+        for enemy in snapshot
+            .entities
+            .enemies
+            .iter_mut()
+            .filter(|enemy| enemy.active)
+        {
             enemy.z_q8 = enemy.z_q8.saturating_add(90);
         }
     }
@@ -84,16 +94,17 @@ fn schedule_diver(snapshot: &mut GameSnapshot) {
     if snapshot.active_enemy_count() == 0
         || snapshot.tick % 210 != 0
         || snapshot
+            .entities
             .enemies
             .iter()
             .any(|enemy| enemy.active && enemy.diving)
     {
         return;
     }
-    let start = (next_random(snapshot) as usize) % snapshot.enemies.len();
-    for offset in 0..snapshot.enemies.len() {
-        let index = (start + offset) % snapshot.enemies.len();
-        let enemy = &mut snapshot.enemies[index];
+    let start = (next_random(snapshot) as usize) % snapshot.entities.enemies.len();
+    for offset in 0..snapshot.entities.enemies.len() {
+        let index = (start + offset) % snapshot.entities.enemies.len();
+        let enemy = &mut snapshot.entities.enemies[index];
         if enemy.active && enemy.kind != EnemyKind::Leader {
             enemy.diving = true;
             enemy.action_timer = DIVE_WARNING_TICKS + DIVE_TRAVEL_TICKS;
@@ -105,6 +116,7 @@ fn schedule_diver(snapshot: &mut GameSnapshot) {
 
 fn advance_divers(snapshot: &mut GameSnapshot) {
     for enemy in snapshot
+        .entities
         .enemies
         .iter_mut()
         .filter(|enemy| enemy.active && enemy.diving)
@@ -142,5 +154,5 @@ pub fn clamp_q8_x(value: i32) -> i16 {
 }
 
 pub fn interceptor_x_q8(snapshot: &GameSnapshot) -> i16 {
-    (snapshot.interceptor_x_q16 / 256).clamp(-7 * Q8_ONE, 7 * Q8_ONE) as i16
+    (snapshot.player.interceptor_x_q16 / 256).clamp(-7 * Q8_ONE, 7 * Q8_ONE) as i16
 }

@@ -46,10 +46,11 @@ fn run_bot() -> QaRun {
         let input = bot.next_input(&snapshot);
         run.inputs.push(input);
         run.beam_requests += usize::from(input.beam);
-        if snapshot.beam_charge == 100 {
+        if snapshot.player.beam_charge == 100 {
             run.full_charge_ticks += 1;
-            let x = snapshot.interceptor_x_q16 / 256;
+            let x = snapshot.player.interceptor_x_q16 / 256;
             let mut enemy_x = snapshot
+                .entities
                 .enemies
                 .iter()
                 .filter(|enemy| enemy.active)
@@ -68,6 +69,7 @@ fn run_bot() -> QaRun {
                 }
             }
             let aligned = snapshot
+                .entities
                 .enemies
                 .iter()
                 .filter(|enemy| enemy.active && (i32::from(enemy.x_q8) - x).abs() <= 154)
@@ -127,33 +129,34 @@ fn fixed_seed_bot_produces_rich_replayable_gameplay_for_1800_ticks() {
         first.beams > 0,
         "absorptions={}, charge={}, full_ticks={}, aligned={}, cluster={}, delta={}, requests={}, score={}, stage={}, wave={}, enemies={}",
         first.absorptions,
-        first.final_state.beam_charge,
+        first.final_state.player.beam_charge,
         first.full_charge_ticks,
         first.max_aligned_full,
         first.max_cluster,
         first.min_cluster_delta,
         first.beam_requests,
-        first.final_state.score,
-        first.final_state.stage,
-        first.final_state.wave,
+        first.final_state.progression.score,
+        first.final_state.progression.stage,
+        first.final_state.progression.wave,
         first.final_state.active_enemy_count()
     );
     assert!(
         first.wave_events >= 2,
         "waves={}, score={}, stage={}, wave={}, active={:?}, player_x={}, player_v={}, lives={}",
         first.wave_events,
-        first.final_state.score,
-        first.final_state.stage,
-        first.final_state.wave,
+        first.final_state.progression.score,
+        first.final_state.progression.stage,
+        first.final_state.progression.wave,
         first
             .final_state
+            .entities
             .enemies
             .iter()
             .filter(|enemy| enemy.active)
             .map(|enemy| (enemy.kind, enemy.hit_points, enemy.x_q8, enemy.z_q8))
             .collect::<Vec<_>>(),
-        first.final_state.interceptor_x_q16 / 256,
-        first.final_state.interceptor_velocity_q16,
-        first.final_state.lives
+        first.final_state.player.interceptor_x_q16 / 256,
+        first.final_state.player.interceptor_velocity_q16,
+        first.final_state.progression.lives
     );
 }

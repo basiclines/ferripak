@@ -54,22 +54,22 @@ impl QaBot {
         }
 
         let current_x = i32::from(interceptor_x_q8(snapshot));
-        let threat = nearest_threat(&snapshot.enemy_bolts, current_x);
+        let threat = nearest_threat(&snapshot.entities.enemy_bolts, current_x);
         let critical_threat = threat.filter(|(_, eta)| *eta <= THREAT_WINDOW_TICKS);
         let target_x = critical_threat
             .map(|(bolt, eta)| projected_bolt_x(bolt, eta))
             .or_else(|| {
-                (snapshot.beam_charge >= 72)
+                (snapshot.player.beam_charge >= 72)
                     .then(|| best_beam_lane(snapshot, current_x))
                     .flatten()
             })
             .or_else(|| nearest_enemy_x(snapshot, current_x));
         let phase_input = threat
             .filter(|(_, eta)| *eta <= THREAT_WINDOW_TICKS)
-            .and_then(|(bolt, _)| phase_command(snapshot.polarity, bolt.polarity))
+            .and_then(|(bolt, _)| phase_command(snapshot.player.polarity, bolt.polarity))
             .or_else(|| {
-                (self.tick % 180 == 1 && snapshot.phase_cooldown == 0)
-                    .then_some((snapshot.polarity.opposite(), true))
+                (self.tick % 180 == 1 && snapshot.player.phase_cooldown == 0)
+                    .then_some((snapshot.player.polarity.opposite(), true))
             });
         let move_x = target_x.map_or(0, |target| movement_command(snapshot, target, current_x));
         InputFrame {
@@ -80,7 +80,7 @@ impl QaBot {
                 .is_some_and(|(polarity, toggle)| !toggle && polarity == Polarity::Void),
             select_solar: phase_input
                 .is_some_and(|(polarity, toggle)| !toggle && polarity == Polarity::Solar),
-            beam: snapshot.beam_charge >= 100 && aligned_targets(snapshot, current_x) >= 3,
+            beam: snapshot.player.beam_charge >= 100 && aligned_targets(snapshot, current_x) >= 3,
             ..InputFrame::default()
         }
     }
@@ -119,12 +119,13 @@ fn projected_bolt_x(bolt: Projectile, eta: i32) -> i32 {
 
 fn nearest_enemy_x(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
     let speed_q8 = formation_speed_q16(snapshot) >> 8;
-    let direction = if snapshot.formation_left_to_right {
+    let direction = if snapshot.formation.formation_left_to_right {
         1
     } else {
         -1
     };
     snapshot
+        .entities
         .enemies
         .iter()
         .filter(|enemy| enemy.active)
@@ -154,7 +155,7 @@ fn nearest_enemy_x(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
 fn movement_command(snapshot: &GameSnapshot, target_x: i32, current_x: i32) -> i8 {
     let error = target_x - current_x;
     let desired_velocity = (error * 32).clamp(-PLAYER_SPEED_LIMIT_Q16, PLAYER_SPEED_LIMIT_Q16);
-    let velocity_error = desired_velocity - snapshot.interceptor_velocity_q16;
+    let velocity_error = desired_velocity - snapshot.player.interceptor_velocity_q16;
     (velocity_error * 127 / PLAYER_ACCELERATION_Q16).clamp(-127, 127) as i8
 }
 
@@ -164,6 +165,7 @@ fn phase_command(current: Polarity, incoming: Polarity) -> Option<(Polarity, boo
 
 fn aligned_targets(snapshot: &GameSnapshot, current_x: i32) -> usize {
     snapshot
+        .entities
         .enemies
         .iter()
         .filter(|enemy| enemy.active && (i32::from(enemy.x_q8) - current_x).abs() <= BEAM_ALIGN_Q8)
@@ -172,6 +174,7 @@ fn aligned_targets(snapshot: &GameSnapshot, current_x: i32) -> usize {
 
 fn best_beam_lane(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
     let mut positions = snapshot
+        .entities
         .enemies
         .iter()
         .filter(|enemy| enemy.active)

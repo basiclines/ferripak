@@ -9,7 +9,7 @@ source for the game's design constants and acceptance criteria.
 
 | Domain | Owner | Files and responsibility |
 | --- | --- | --- |
-| Gameplay | Gameplay | `src/gameplay/` owns deterministic state, entities, rules, stage definitions, the QA bot and serialization. |
+| Gameplay | Gameplay | `src/gameplay/` owns deterministic grouped state, entities, combat, rules, stage definitions, the QA bot and serialization. |
 | Visuals | Visual Artist | `src/visuals/` owns presentation and reads domain state through `&GameSnapshot`; it does not mutate gameplay. |
 | Sound and FX | Sound and FX | `src/fx_audio/` maps gameplay events to sound cues and camera presentation. It does not change simulation state. |
 | Cartridge boundary | Planner / integrating actors | `src/lib.rs` samples SDK input, delegates to domains, and gates cartridge imports and exports to `wasm32`. |
@@ -39,15 +39,17 @@ source for the game's design constants and acceptance criteria.
 
 | Boundary | Public types | Public entry points |
 | --- | --- | --- |
-| Gameplay state | `GameSnapshot`, `GameState`, `Polarity` | `gameplay::advance` |
+| Gameplay state | `GameSnapshot`, `ProgressionState`, `PlayerState`, `CombatState`, `FormationState`, `EntityState`, `GameState`, `Polarity` | `gameplay::advance` |
 | Gameplay building blocks | `Interceptor`, `FormationUnit`, `Projectile`, `ShieldCell`, `StageDefinition`, `QaBot`, `InputFrame`, `GameEvent`, `GameEventKind` | `gameplay::save::{encode, decode}` |
 | Visual presentation | `QualityTier`, `Scene`, `EffectPass`, `HudSnapshot`, `Silhouette` | `visuals::hud::snapshot` |
 | Audio and camera | `SoundCue`, `CameraMode` | `fx_audio::synth::cue_for`, `CameraMode::next` |
 | Cartridge persistence | `SaveError` | `gameplay::save::{encode, decode}` |
 
 `GameSnapshot` is the mutable simulation aggregate and is advanced only through
-`gameplay::advance`. Presentation receives shared references and derived values;
-it must not own or mutate authoritative state. Public domain contracts stay
+`gameplay::advance`. It groups stage and score progression, player controls and
+status, combo state, formation state, and entity collections into focused
+sub-structures. Presentation receives shared references and derived values; it
+must not own or mutate authoritative state. Public domain contracts stay
 independent of raylib and GPU handles so native integration tests can exercise
 them directly.
 
@@ -60,6 +62,8 @@ src/
 │   ├── mod.rs
 │   ├── state.rs
 │   ├── entities.rs
+│   ├── combat.rs
+│   ├── input.rs
 │   ├── rules.rs
 │   ├── physics.rs
 │   ├── stages.rs
@@ -77,10 +81,11 @@ src/
     ├── synth.rs
     └── camera.rs
 tests/
-├── gameplay_smoke.rs
+├── gameplay_rules.rs
+├── bot_determinism.rs
 └── save_roundtrip.rs
 ```
 
-The current gameplay and presentation functions are deliberately small compile
-boundaries. Architect approval is required before creating actor sub-issues or
-starting feature implementation on `game/starfall-bastion`.
+Gameplay rule, deterministic bot, and save serialization contracts are exercised
+by the external integration suites shown above. Presentation modules remain
+separate from the simulation domain.

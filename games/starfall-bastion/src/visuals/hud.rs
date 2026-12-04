@@ -12,9 +12,9 @@ pub struct HudSnapshot {
 pub fn snapshot(game: &GameSnapshot) -> HudSnapshot {
     HudSnapshot {
         state: game.state,
-        score: game.score,
-        lives: game.lives,
-        polarity: game.polarity,
-        beam_charge: game.beam_charge,
+        score: game.progression.score,
+        lives: game.progression.lives,
+        polarity: game.player.polarity,
+        beam_charge: game.player.beam_charge,
     }
 }

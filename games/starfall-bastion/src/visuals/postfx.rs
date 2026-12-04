@@ -53,6 +53,9 @@ pub struct PostFx {
     blur_shader: Shader,
     blur_direction: i32,
     grade_shader: Shader,
+    shock_center: i32,
+    shock_radius: i32,
+    shock_strength: i32,
 }
 
 impl PostFx {
@@ -61,6 +64,9 @@ impl PostFx {
         let bright_shader = LoadShaderFromMemory(None, shaders::BRIGHT);
         let blur_shader = LoadShaderFromMemory(None, shaders::BLUR);
         let grade_shader = LoadShaderFromMemory(None, shaders::GRADE);
+        let shock_center = GetShaderLocation(grade_shader, c"shockCenter");
+        let shock_radius = GetShaderLocation(grade_shader, c"shockRadius");
+        let shock_strength = GetShaderLocation(grade_shader, c"shockStrength");
         Self {
             scene: target(size.0, size.1),
             reflection: target(size.0, size.1),
@@ -72,6 +78,9 @@ impl PostFx {
             bright_shader,
             blur_shader,
             grade_shader,
+            shock_center,
+            shock_radius,
+            shock_strength,
         }
     }
 
@@ -106,6 +115,13 @@ impl PostFx {
             && self.reflection.texture.id != 0
     }
 
+    pub fn ultra_ready(&self) -> bool {
+        self.high_ready()
+            && self.shock_center >= 0
+            && self.shock_radius >= 0
+            && self.shock_strength >= 0
+    }
+
     pub fn reflection(&self) -> Texture {
         self.reflection.texture
     }
@@ -127,13 +143,23 @@ impl PostFx {
         EndTextureMode();
     }
 
-    pub fn finish(&self, tier: QualityTier) {
+    pub fn finish(&self, tier: QualityTier, shockwave: Option<([f32; 2], f32, f32)>) {
         let bloom = if tier == QualityTier::Medium {
             &self.quarter
         } else {
             &self.half
         };
         self.glow(bloom);
+        let (center, radius, strength) = shockwave.unwrap_or(([0.5, 0.5], 0.0, 0.0));
+        if self.shock_center >= 0 {
+            SetShaderValue(self.grade_shader, self.shock_center, &center);
+        }
+        if self.shock_radius >= 0 {
+            SetShaderValue(self.grade_shader, self.shock_radius, &radius);
+        }
+        if self.shock_strength >= 0 {
+            SetShaderValue(self.grade_shader, self.shock_strength, &strength);
+        }
         BeginShaderMode(self.grade_shader);
         blit(
             self.scene.texture,

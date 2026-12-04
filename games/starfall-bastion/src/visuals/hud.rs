@@ -34,8 +34,16 @@ pub fn draw(game: &GameSnapshot, requested: QualityTier, active: QualityTier, fr
 }
 
 #[cfg(target_arch = "wasm32")]
+pub fn draw_failure(requested: QualityTier) {
+    platform::draw_failure(requested);
+}
+
+#[cfg(target_arch = "wasm32")]
 mod platform {
-    use std::ffi::CString;
+    use std::{
+        ffi::CStr,
+        fmt::{self, Write},
+    };
 
     use raylib::*;
 
@@ -55,10 +63,24 @@ mod platform {
         draw_footer(accent);
         draw_overlay(&hud, accent);
         if requested != active {
-            text("EFFECTS FALLBACK ACTIVE", 460, 58, 7, Color::hex(0xffd17a));
+            text(c"EFFECTS FALLBACK ACTIVE", 460, 58, 7, Color::hex(0xffd17a));
         } else if frame % 240 < 120 {
-            text("SOLAR / VOID", 542, 76, 7, Color::hex(0x9bb4cc));
+            text(c"SOLAR / VOID", 542, 76, 7, Color::hex(0x9bb4cc));
         }
+        end_virtual_2d();
+    }
+
+    pub fn draw_failure(requested: QualityTier) {
+        begin_virtual_2d();
+        DrawRectangle(0, 0, 640, 360, Color::hex(0x07111d));
+        text_center(c"RENDER FAILURE", 320, 157, 17, Color::hex(0xff7c5e));
+        text_center_fmt(
+            format_args!("REQUESTED {}", requested.label()),
+            320,
+            190,
+            9,
+            Color::hex(0xe4f0ff),
+        );
         end_virtual_2d();
     }
 
@@ -75,15 +97,15 @@ mod platform {
             },
         );
         DrawRectangle(0, 55, 640, 1, Color { a: 150, ..accent });
-        text("STARFALL / BASTION DEFENSE", 18, 12, 14, ink);
-        text(
-            &format!("STAGE {:02}   WAVE {:02}", hud.stage, hud.wave),
+        text(c"STARFALL / BASTION DEFENSE", 18, 12, 14, ink);
+        text_fmt(
+            format_args!("STAGE {:02}   WAVE {:02}", hud.stage, hud.wave),
             20,
             34,
             8,
             Color::hex(0x9bb4cc),
         );
-        text_right(&format!("SCORE {:06}", hud.score), 13, 11, ink);
+        text_right_fmt(format_args!("SCORE {:06}", hud.score), 13, 11, ink);
         let badge_color = if requested != active {
             Color::hex(0xffd17a)
         } else {
@@ -99,12 +121,12 @@ mod platform {
                 ..Color::hex(0x1b2c3d)
             },
         );
-        text_center(active.label(), 552, 42, 8, badge_color);
+        text_center_fmt(format_args!("{}", active.label()), 552, 42, 8, badge_color);
     }
 
     fn draw_status(hud: &HudSnapshot, accent: Color) {
         let muted = Color::hex(0x9bb4cc);
-        text("LIVES", 20, 74, 8, muted);
+        text(c"LIVES", 20, 74, 8, muted);
         for life in 0..3 {
             let tint = if life < hud.lives {
                 accent
@@ -115,8 +137,8 @@ mod platform {
         }
         text(
             match hud.polarity {
-                Polarity::Solar => "SOLAR",
-                Polarity::Void => "VOID",
+                Polarity::Solar => c"SOLAR",
+                Polarity::Void => c"VOID",
             },
             20,
             91,
@@ -131,12 +153,12 @@ mod platform {
             7,
             Color::hex(0xffc15e),
         );
-        text("MEGA-BEAM", 174, 90, 7, muted);
+        text(c"MEGA-BEAM", 174, 90, 7, muted);
         let integrity = hud.shield_integrity as i32 * 100 / 70;
-        text("BASTION", 20, 107, 8, muted);
+        text(c"BASTION", 20, 107, 8, muted);
         DrawRectangle(80, 108, 88, 6, Color::hex(0x192a3b));
         DrawRectangle(80, 108, integrity * 88 / 100, 6, Color::hex(0x75c9d4));
-        text(&format!("{integrity:02}%"), 174, 106, 7, muted);
+        text_fmt(format_args!("{integrity:02}%"), 174, 106, 7, muted);
     }
 
     fn draw_footer(accent: Color) {
@@ -152,24 +174,24 @@ mod platform {
         );
         DrawRectangle(0, 329, 640, 1, Color { a: 110, ..accent });
         text(
-            "D-PAD MOVE   A FIRE   B PHASE   Y BEAM   START PAUSE",
+            c"D-PAD MOVE   A FIRE   B PHASE   Y BEAM   START PAUSE",
             18,
             340,
             8,
             Color::hex(0xe4f0ff),
         );
-        text_right("SELECT / FX", 340, 8, Color::hex(0x9bb4cc));
+        text_right(c"SELECT / FX", 340, 8, Color::hex(0x9bb4cc));
     }
 
     fn draw_overlay(hud: &HudSnapshot, accent: Color) {
         let overlay = match hud.state {
             GameState::Title => Some((
-                "LAST LIGHT / DEFEND THE BASTION",
-                "PRESS A OR START TO SCRAMBLE",
+                c"LAST LIGHT / DEFEND THE BASTION",
+                c"PRESS A OR START TO SCRAMBLE",
             )),
-            GameState::Paused => Some(("PAUSED", "START TO RESUME")),
-            GameState::GameOver => Some(("INTERCEPTOR LOST", "PRESS A OR START TO REDEPLOY")),
-            GameState::StageClear => Some(("WAVE SECURED", "A OR START / CONTINUE")),
+            GameState::Paused => Some((c"PAUSED", c"START TO RESUME")),
+            GameState::GameOver => Some((c"INTERCEPTOR LOST", c"PRESS A OR START TO REDEPLOY")),
+            GameState::StageClear => Some((c"WAVE SECURED", c"A OR START / CONTINUE")),
             GameState::Playing => None,
         };
         let Some((headline, prompt)) = overlay else {
@@ -197,19 +219,79 @@ mod platform {
         }
     }
 
-    fn text(value: &str, x: i32, y: i32, size: i32, color: Color) {
-        let c = CString::new(value).expect("HUD text has no NUL bytes");
-        DrawText(&c, x + 1, y + 1, size, Color::BLACK);
-        DrawText(&c, x, y, size, color);
+    fn text(value: &CStr, x: i32, y: i32, size: i32, color: Color) {
+        DrawText(value, x + 1, y + 1, size, Color::BLACK);
+        DrawText(value, x, y, size, color);
     }
 
-    fn text_right(value: &str, y: i32, size: i32, color: Color) {
-        let c = CString::new(value).expect("HUD text has no NUL bytes");
-        text(value, 622 - MeasureText(&c, size), y, size, color);
+    fn text_right(value: &CStr, y: i32, size: i32, color: Color) {
+        text(value, 622 - MeasureText(value, size), y, size, color);
     }
 
-    fn text_center(value: &str, center_x: i32, y: i32, size: i32, color: Color) {
-        let c = CString::new(value).expect("HUD text has no NUL bytes");
-        text(value, center_x - MeasureText(&c, size) / 2, y, size, color);
+    fn text_center(value: &CStr, center_x: i32, y: i32, size: i32, color: Color) {
+        text(
+            value,
+            center_x - MeasureText(value, size) / 2,
+            y,
+            size,
+            color,
+        );
+    }
+
+    fn text_fmt(args: fmt::Arguments<'_>, x: i32, y: i32, size: i32, color: Color) {
+        let mut value = stack_text(args);
+        text(value.as_cstr(), x, y, size, color);
+    }
+
+    fn text_right_fmt(args: fmt::Arguments<'_>, y: i32, size: i32, color: Color) {
+        let mut value = stack_text(args);
+        text_right(value.as_cstr(), y, size, color);
+    }
+
+    fn text_center_fmt(args: fmt::Arguments<'_>, x: i32, y: i32, size: i32, color: Color) {
+        let mut value = stack_text(args);
+        text_center(value.as_cstr(), x, y, size, color);
+    }
+
+    fn stack_text(args: fmt::Arguments<'_>) -> StackText<40> {
+        let mut value = StackText::default();
+        value
+            .write_fmt(args)
+            .expect("HUD formatted text exceeds its fixed buffer");
+        value
+    }
+
+    struct StackText<const N: usize> {
+        bytes: [u8; N],
+        len: usize,
+    }
+
+    impl<const N: usize> Default for StackText<N> {
+        fn default() -> Self {
+            Self {
+                bytes: [0; N],
+                len: 0,
+            }
+        }
+    }
+
+    impl<const N: usize> StackText<N> {
+        fn as_cstr(&mut self) -> &CStr {
+            self.bytes[self.len] = 0;
+            CStr::from_bytes_with_nul(&self.bytes[..=self.len])
+                .expect("formatted HUD text has one NUL terminator")
+        }
+    }
+
+    impl<const N: usize> Write for StackText<N> {
+        fn write_str(&mut self, value: &str) -> fmt::Result {
+            let end = self.len + value.len();
+            if end >= N {
+                return Err(fmt::Error);
+            }
+            self.bytes[self.len..end].copy_from_slice(value.as_bytes());
+            self.len = end;
+            Ok(())
+        }
     }
 }

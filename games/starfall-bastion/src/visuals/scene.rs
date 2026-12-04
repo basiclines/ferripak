@@ -4,7 +4,7 @@ use raylib::*;
 use crate::gameplay::GameSnapshot;
 
 #[cfg(target_arch = "wasm32")]
-use super::{QualityTier, hud, meshes::Meshes, postfx::PostFx};
+use super::{QualityTier, effects::ImpactEffects, hud, meshes::Meshes, postfx::PostFx};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Scene;
@@ -32,6 +32,7 @@ unsafe extern "C" {
 struct Lighting {
     shader: Shader,
     valid: bool,
+    advanced: bool,
     eye: i32,
     sky: i32,
     emissive: i32,
@@ -70,7 +71,7 @@ impl Lighting {
             location(c"pointColor2"),
         ];
         let point_count = location(c"pointCount");
-        let valid = [
+        let advanced = [
             eye,
             sky,
             emissive,
@@ -84,19 +85,45 @@ impl Lighting {
         .all(|value| value >= 0)
             && point_positions.into_iter().all(|value| value >= 0)
             && point_colors.into_iter().all(|value| value >= 0);
+        if advanced {
+            return Self {
+                shader,
+                valid: true,
+                advanced,
+                eye,
+                sky,
+                emissive,
+                metallic,
+                mirror,
+                grid,
+                reflection,
+                point_positions,
+                point_colors,
+                point_count,
+            };
+        }
+
+        unsafe { unload_shader(shader) };
+        let shader = LoadShaderFromMemory(
+            Some(super::shaders::BASELINE_VERTEX),
+            super::shaders::BASELINE_FRAGMENT,
+        );
+        let sky = GetShaderLocation(shader, c"skyColor");
+        let eye = GetShaderLocation(shader, c"eye");
         Self {
             shader,
-            valid,
+            valid: sky >= 0 && eye >= 0,
+            advanced: false,
             eye,
             sky,
-            emissive,
-            metallic,
-            mirror,
-            grid,
-            reflection,
-            point_positions,
-            point_colors,
-            point_count,
+            emissive: -1,
+            metallic: -1,
+            mirror: -1,
+            grid: -1,
+            reflection: -1,
+            point_positions: [-1; 3],
+            point_colors: [-1; 3],
+            point_count: -1,
         }
     }
 
@@ -109,6 +136,10 @@ impl Lighting {
             self.eye,
             &[camera.position.x, camera.position.y, camera.position.z],
         );
+        if !self.advanced {
+            SetShaderValue(self.shader, self.sky, &display_color(sky));
+            return;
+        }
         SetShaderValue(self.shader, self.sky, &linear_color(sky));
         SetShaderValue(
             self.shader,
@@ -164,13 +195,13 @@ impl Lighting {
     }
 
     fn emission(&self, value: [f32; 3]) {
-        if self.valid {
+        if self.advanced {
             SetShaderValue(self.shader, self.emissive, &value);
         }
     }
 
     fn mirror(&self, value: f32) {
-        if self.valid {
+        if self.advanced {
             SetShaderValue(self.shader, self.mirror, &value);
         }
     }
@@ -191,6 +222,7 @@ pub struct Scene {
     frame: u32,
     last_requested: QualityTier,
     fallback_reported: bool,
+    impact_effects: ImpactEffects,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -205,21 +237,36 @@ impl Scene {
             frame: 0,
             last_requested: QualityTier::High,
             fallback_reported: false,
+            impact_effects: ImpactEffects::default(),
         }
     }
 
     pub fn reset(&mut self) {
         self.frame = 0;
+        self.impact_effects.reset();
     }
 
     pub fn draw(&mut self, snapshot: &GameSnapshot, requested: QualityTier) {
         self.frame = self.frame.wrapping_add(1);
         self.postfx.resize(screen_width(), screen_height());
+        self.impact_effects.track(snapshot);
         let active = self.active_quality(requested);
         if requested != self.last_requested {
             self.fallback_reported = false;
             self.last_requested = requested;
         }
+        let Some(active) = active else {
+            if !self.fallback_reported {
+                ferripak::trace("Starfall Bastion FX render failure: no valid lighting shader");
+                self.fallback_reported = true;
+            }
+            BeginDrawing();
+            ClearBackground(Color::hex(0x07111d));
+            hud::draw_failure(requested);
+            EndDrawing();
+            self.impact_effects.advance();
+            return;
+        };
         if active != requested && !self.fallback_reported {
             ferripak::trace(&format!(
                 "Starfall Bastion FX fallback: requested {}, active {}",
@@ -244,10 +291,16 @@ impl Scene {
             self.meshes
                 .draw_world(snapshot, active, self.frame, camera, palette, true);
             self.postfx.end_scene();
-            self.postfx.finish(active);
+            let shockwave = if active == QualityTier::Ultra {
+                self.impact_effects.shockwave_pass()
+            } else {
+                None
+            };
+            self.postfx.finish(active, shockwave);
         }
         hud::draw(snapshot, requested, active, self.frame);
         EndDrawing();
+        self.impact_effects.advance();
     }
 
     fn draw_reflection(
@@ -278,19 +331,23 @@ impl Scene {
         self.meshes.set_reflection(self.postfx.reflection());
     }
 
-    fn active_quality(&self, requested: QualityTier) -> QualityTier {
+    fn active_quality(&self, requested: QualityTier) -> Option<QualityTier> {
+        if !self.lighting.valid {
+            return None;
+        }
         let direct_ready = self.lighting.valid;
-        let medium_ready = direct_ready && self.postfx.medium_ready();
+        let medium_ready = self.lighting.advanced && self.postfx.medium_ready();
         let high_ready = medium_ready && self.postfx.high_ready();
+        let ultra_ready = high_ready && self.postfx.ultra_ready() && self.meshes.ultra_ready();
         match requested {
-            QualityTier::Ultra if high_ready && self.meshes.ultra_ready() => QualityTier::Ultra,
-            QualityTier::Ultra if high_ready => QualityTier::High,
-            QualityTier::Ultra if medium_ready => QualityTier::Medium,
-            QualityTier::High if high_ready => QualityTier::High,
-            QualityTier::High if medium_ready => QualityTier::Medium,
-            QualityTier::Medium if medium_ready => QualityTier::Medium,
-            _ if direct_ready => QualityTier::Low,
-            _ => QualityTier::Low,
+            QualityTier::Ultra if ultra_ready => Some(QualityTier::Ultra),
+            QualityTier::Ultra if high_ready => Some(QualityTier::High),
+            QualityTier::Ultra if medium_ready => Some(QualityTier::Medium),
+            QualityTier::High if high_ready => Some(QualityTier::High),
+            QualityTier::High if medium_ready => Some(QualityTier::Medium),
+            QualityTier::Medium if medium_ready => Some(QualityTier::Medium),
+            _ if direct_ready => Some(QualityTier::Low),
+            _ => None,
         }
     }
 }
@@ -358,6 +415,11 @@ pub(crate) fn stage_palette(stage: u8) -> Palette {
 #[cfg(target_arch = "wasm32")]
 fn linear_color(rgb: u32) -> [f32; 3] {
     [16, 8, 0].map(|shift| (((rgb >> shift) & 255) as f32 / 255.0).powf(2.2))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn display_color(rgb: u32) -> [f32; 3] {
+    [16, 8, 0].map(|shift| ((rgb >> shift) & 255) as f32 / 255.0)
 }
 
 #[cfg(target_arch = "wasm32")]

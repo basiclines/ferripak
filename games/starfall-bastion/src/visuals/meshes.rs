@@ -84,13 +84,13 @@ impl Meshes {
     ) {
         ClearBackground(Color::hex(palette.sky));
         BeginMode3D(camera);
-        SetShaderValue(self.shader, self.reflection_enabled, &0.0f32);
+        self.set_reflection_enabled(false);
         super::arena::draw_stars(frame, palette);
         super::arena::draw_architecture(self, frame, palette, tier);
         let mut floor_tint = Color::hex(palette.deck);
         if reflection {
             floor_tint.a = if tier == QualityTier::Ultra { 220 } else { 185 };
-            SetShaderValue(self.shader, self.reflection_enabled, &1.0f32);
+            self.set_reflection_enabled(true);
         }
         DrawModelEx(
             self.floor,
@@ -100,7 +100,7 @@ impl Meshes {
             vec3(1.0, 1.0, 1.0),
             floor_tint,
         );
-        SetShaderValue(self.shader, self.reflection_enabled, &0.0f32);
+        self.set_reflection_enabled(false);
         self.draw_deck_lines(frame, palette);
         super::arena::draw_shield(self, game, palette, tier);
         self.draw_entities(game, palette, tier, frame);
@@ -114,7 +114,7 @@ impl Meshes {
         frame: u32,
         palette: Palette,
     ) {
-        SetShaderValue(self.shader, self.reflection_enabled, &0.0f32);
+        self.set_reflection_enabled(false);
         super::arena::draw_shield(self, game, palette, tier);
         self.draw_entities(game, palette, tier, frame);
     }
@@ -391,7 +391,19 @@ impl Meshes {
     }
 
     pub(super) fn set_emissive(&self, value: [f32; 3]) {
-        SetShaderValue(self.shader, self.emissive, &value);
+        if self.emissive >= 0 {
+            SetShaderValue(self.shader, self.emissive, &value);
+        }
+    }
+
+    fn set_reflection_enabled(&self, enabled: bool) {
+        if self.reflection_enabled >= 0 {
+            SetShaderValue(
+                self.shader,
+                self.reflection_enabled,
+                &(if enabled { 1.0f32 } else { 0.0 }),
+            );
+        }
     }
 }
 

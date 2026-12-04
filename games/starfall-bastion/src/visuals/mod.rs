@@ -1,5 +1,7 @@
 #[cfg(target_arch = "wasm32")]
 pub mod arena;
+#[cfg(target_arch = "wasm32")]
+mod effects;
 pub mod hud;
 #[cfg(target_arch = "wasm32")]
 pub mod meshes;

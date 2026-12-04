@@ -76,6 +76,7 @@ src/
 ├── visuals/
 │   ├── mod.rs
 │   ├── arena.rs
+│   ├── effects.rs
 │   ├── scene.rs
 │   ├── meshes.rs
 │   ├── shaders.rs

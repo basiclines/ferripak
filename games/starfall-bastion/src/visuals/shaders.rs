@@ -2,6 +2,38 @@ use std::ffi::CStr;
 
 pub const GLSL_VERSION: &str = "#version 100";
 
+pub const BASELINE_VERTEX: &CStr = c"
+#version 100
+attribute vec3 vertexPosition;
+attribute vec3 vertexNormal;
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+uniform vec3 eye;
+varying vec3 worldNormal;
+varying float viewDepth;
+void main() {
+    vec4 world = matModel * vec4(vertexPosition, 1.0);
+    worldNormal = (matNormal * vec4(vertexNormal, 0.0)).xyz;
+    viewDepth = length(world.xyz - eye);
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}";
+
+pub const BASELINE_FRAGMENT: &CStr = c"
+#version 100
+precision mediump float;
+varying vec3 worldNormal;
+varying float viewDepth;
+uniform vec4 colDiffuse;
+uniform vec3 skyColor;
+void main() {
+    vec3 n = normalize(worldNormal);
+    float diffuse = max(dot(n, normalize(vec3(-0.42, 0.83, 0.36))), 0.0);
+    vec3 color = colDiffuse.rgb * (0.24 + diffuse * 0.76);
+    color = mix(color, skyColor, smoothstep(21.0, 48.0, viewDepth));
+    gl_FragColor = vec4(color, colDiffuse.a);
+}";
+
 pub const LIT_VERTEX: &CStr = c"
 #version 100
 attribute vec3 vertexPosition;
@@ -144,8 +176,20 @@ pub const GRADE: &CStr = c"
 precision mediump float;
 varying vec2 fragTexCoord;
 uniform sampler2D texture0;
+uniform vec2 shockCenter;
+uniform float shockRadius;
+uniform float shockStrength;
 void main() {
-    vec3 color = texture2D(texture0, fragTexCoord).rgb;
+    vec2 delta = fragTexCoord - shockCenter;
+    float distanceToCenter = length(delta);
+    float ring = exp(-pow((distanceToCenter - shockRadius) * 36.0, 2.0));
+    vec2 direction = delta / max(distanceToCenter, 0.001);
+    vec2 uv = clamp(
+        fragTexCoord + direction * ring * shockStrength,
+        vec2(0.0),
+        vec2(1.0)
+    );
+    vec3 color = texture2D(texture0, uv).rgb;
     color = mix(color, color * color * (3.0 - 2.0 * color), 0.38);
     vec2 edge = fragTexCoord - 0.5;
     color *= 1.0 - dot(edge, edge) * 0.82;

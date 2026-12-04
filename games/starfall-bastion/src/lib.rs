@@ -6,6 +6,7 @@ pub mod visuals;
 struct StarfallBastion {
     snapshot: gameplay::GameSnapshot,
     events: gameplay::GameEvents,
+    visuals: visuals::Visuals,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -18,6 +19,7 @@ impl ferripak::Game for StarfallBastion {
         Self {
             snapshot: gameplay::GameSnapshot::default(),
             events: gameplay::GameEvents::default(),
+            visuals: visuals::Visuals::new(),
         }
     }
 
@@ -27,10 +29,12 @@ impl ferripak::Game for StarfallBastion {
             gameplay::InputFrame::default(),
             &mut self.events,
         );
+        self.visuals.draw(&self.snapshot);
     }
 
     fn reset(&mut self) -> bool {
         self.snapshot = gameplay::GameSnapshot::default();
+        self.visuals.reset();
         true
     }
 
@@ -43,6 +47,7 @@ impl ferripak::Game for StarfallBastion {
             return false;
         };
         self.snapshot = snapshot;
+        self.visuals.reset();
         true
     }
 }

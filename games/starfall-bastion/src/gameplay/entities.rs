@@ -1,32 +1,52 @@
 use crate::gameplay::Polarity;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Interceptor {
-    pub x_q16: i32,
-    pub velocity_q16: i32,
-    pub lives: u8,
-    pub polarity: Polarity,
+#[repr(u8)]
+pub enum EnemyKind {
+    #[default]
+    Prism,
+    Needle,
+    Bulwark,
+    Leader,
+}
+
+impl EnemyKind {
+    pub(crate) fn from_byte(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Prism),
+            1 => Some(Self::Needle),
+            2 => Some(Self::Bulwark),
+            3 => Some(Self::Leader),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn to_byte(self) -> u8 {
+        self as u8
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FormationUnit {
-    pub id: u8,
+pub struct Enemy {
+    pub active: bool,
+    pub diving: bool,
+    pub kind: EnemyKind,
     pub lane: u8,
     pub row: u8,
     pub hit_points: u8,
+    pub x_q8: i16,
+    pub z_q8: i16,
+    pub vx_q8: i16,
+    pub action_timer: u16,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Projectile {
+    pub active: bool,
+    pub polarity: Polarity,
     pub x_q8: i16,
     pub z_q8: i16,
     pub vx_q8: i16,
     pub vz_q8: i16,
     pub lifetime: u16,
-    pub polarity: Polarity,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ShieldCell {
-    pub integrity: u8,
 }

@@ -1,18 +1,201 @@
-use crate::gameplay::InputFrame;
+use crate::gameplay::entities::Projectile;
+use crate::gameplay::physics::{formation_speed_q16, interceptor_x_q8};
+use crate::gameplay::rules::{INTERCEPTOR_Z_Q8, InputFrame};
+use crate::gameplay::stages::QA_BOT_SEED;
+use crate::gameplay::state::{GameSnapshot, GameState, Polarity};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+const THREAT_WINDOW_TICKS: i32 = 42;
+const BEAM_ALIGN_Q8: i32 = 154;
+const PLAYER_ACCELERATION_Q16: i32 = 2_949;
+const PLAYER_SPEED_LIMIT_Q16: i32 = 20_972;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QaBot {
     pub seed: u32,
     pub tick: u32,
 }
 
+impl Default for QaBot {
+    fn default() -> Self {
+        Self::new(QA_BOT_SEED)
+    }
+}
+
 impl QaBot {
     pub const fn new(seed: u32) -> Self {
-        Self { seed, tick: 0 }
+        Self {
+            seed: if seed == 0 { QA_BOT_SEED } else { seed },
+            tick: 0,
+        }
     }
 
-    pub fn next_input(&mut self) -> InputFrame {
+    pub fn next_input(&mut self, snapshot: &GameSnapshot) -> InputFrame {
         self.tick = self.tick.wrapping_add(1);
-        InputFrame::default()
+        self.advance_seed();
+        if matches!(snapshot.state, GameState::Title | GameState::GameOver) {
+            return InputFrame {
+                start: true,
+                confirm: true,
+                fire: true,
+                ..InputFrame::default()
+            };
+        }
+        if snapshot.state == GameState::Paused {
+            return InputFrame {
+                start: true,
+                ..InputFrame::default()
+            };
+        }
+        if snapshot.state == GameState::StageClear {
+            return InputFrame {
+                confirm: true,
+                ..InputFrame::default()
+            };
+        }
+
+        let current_x = i32::from(interceptor_x_q8(snapshot));
+        let threat = nearest_threat(&snapshot.enemy_bolts, current_x);
+        let critical_threat = threat.filter(|(_, eta)| *eta <= THREAT_WINDOW_TICKS);
+        let target_x = critical_threat
+            .map(|(bolt, eta)| projected_bolt_x(bolt, eta))
+            .or_else(|| {
+                (snapshot.beam_charge >= 72)
+                    .then(|| best_beam_lane(snapshot, current_x))
+                    .flatten()
+            })
+            .or_else(|| nearest_enemy_x(snapshot, current_x));
+        let phase_input = threat
+            .filter(|(_, eta)| *eta <= THREAT_WINDOW_TICKS)
+            .and_then(|(bolt, _)| phase_command(snapshot.polarity, bolt.polarity))
+            .or_else(|| {
+                (self.tick % 180 == 1 && snapshot.phase_cooldown == 0)
+                    .then_some((snapshot.polarity.opposite(), true))
+            });
+        let move_x = target_x.map_or(0, |target| movement_command(snapshot, target, current_x));
+        InputFrame {
+            move_x,
+            fire: true,
+            phase_toggle: phase_input.is_some_and(|(_, toggle)| toggle),
+            select_void: phase_input
+                .is_some_and(|(polarity, toggle)| !toggle && polarity == Polarity::Void),
+            select_solar: phase_input
+                .is_some_and(|(polarity, toggle)| !toggle && polarity == Polarity::Solar),
+            beam: snapshot.beam_charge >= 100 && aligned_targets(snapshot, current_x) >= 3,
+            ..InputFrame::default()
+        }
     }
+
+    fn advance_seed(&mut self) {
+        let mut value = self.seed;
+        value ^= value << 13;
+        value ^= value >> 17;
+        value ^= value << 5;
+        self.seed = value;
+    }
+}
+
+fn nearest_threat(bolts: &[Projectile], current_x: i32) -> Option<(Projectile, i32)> {
+    bolts
+        .iter()
+        .copied()
+        .filter(|bolt| bolt.active && bolt.vz_q8 < 0)
+        .filter_map(|bolt| {
+            let distance = i32::from(bolt.z_q8 - INTERCEPTOR_Z_Q8);
+            let speed = i32::from(-bolt.vz_q8);
+            let eta = distance / speed.max(1);
+            (distance > 0 && eta <= THREAT_WINDOW_TICKS * 2).then_some((
+                bolt,
+                eta,
+                (projected_bolt_x(bolt, eta) - current_x).abs(),
+            ))
+        })
+        .min_by_key(|(_, eta, miss)| (*eta, *miss))
+        .map(|(bolt, eta, _)| (bolt, eta))
+}
+
+fn projected_bolt_x(bolt: Projectile, eta: i32) -> i32 {
+    (i32::from(bolt.x_q8) + i32::from(bolt.vx_q8) * eta).clamp(-7 * 256, 7 * 256)
+}
+
+fn nearest_enemy_x(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
+    let speed_q8 = formation_speed_q16(snapshot) >> 8;
+    let direction = if snapshot.formation_left_to_right {
+        1
+    } else {
+        -1
+    };
+    snapshot
+        .enemies
+        .iter()
+        .filter(|enemy| enemy.active)
+        .map(|enemy| {
+            let flight_ticks = (i32::from(enemy.z_q8) - i32::from(INTERCEPTOR_Z_Q8))
+                .max(0)
+                .saturating_add(107)
+                / 108;
+            let predicted_x = if enemy.diving {
+                i32::from(enemy.x_q8)
+            } else {
+                let projected = i32::from(enemy.x_q8) + speed_q8 * direction * flight_ticks;
+                if (-7 * 256..=7 * 256).contains(&projected) {
+                    projected
+                } else {
+                    i32::from(enemy.x_q8)
+                }
+            };
+            (enemy, predicted_x)
+        })
+        .min_by_key(|(enemy, predicted_x)| {
+            (*predicted_x - current_x).abs() + i32::from(enemy.z_q8).abs() / 8
+        })
+        .map(|(_, predicted_x)| predicted_x)
+}
+
+fn movement_command(snapshot: &GameSnapshot, target_x: i32, current_x: i32) -> i8 {
+    let error = target_x - current_x;
+    let desired_velocity = (error * 32).clamp(-PLAYER_SPEED_LIMIT_Q16, PLAYER_SPEED_LIMIT_Q16);
+    let velocity_error = desired_velocity - snapshot.interceptor_velocity_q16;
+    (velocity_error * 127 / PLAYER_ACCELERATION_Q16).clamp(-127, 127) as i8
+}
+
+fn phase_command(current: Polarity, incoming: Polarity) -> Option<(Polarity, bool)> {
+    (current != incoming).then_some((incoming, false))
+}
+
+fn aligned_targets(snapshot: &GameSnapshot, current_x: i32) -> usize {
+    snapshot
+        .enemies
+        .iter()
+        .filter(|enemy| enemy.active && (i32::from(enemy.x_q8) - current_x).abs() <= BEAM_ALIGN_Q8)
+        .count()
+}
+
+fn best_beam_lane(snapshot: &GameSnapshot, current_x: i32) -> Option<i32> {
+    let mut positions = snapshot
+        .enemies
+        .iter()
+        .filter(|enemy| enemy.active)
+        .map(|enemy| i32::from(enemy.x_q8))
+        .collect::<Vec<_>>();
+    positions.sort_unstable();
+    let mut best: Option<(i32, usize)> = None;
+    let mut end = 0usize;
+    for start in 0..positions.len() {
+        end = end.max(start);
+        while end < positions.len() && positions[end] - positions[start] <= 308 {
+            end += 1;
+        }
+        let count = end - start;
+        let center = (positions[start] + positions[end - 1]) / 2;
+        if count >= 3
+            && best.is_none_or(|(best_center, best_count)| {
+                count > best_count
+                    || (count == best_count
+                        && (center - current_x).abs() < (best_center - current_x).abs())
+            })
+        {
+            best = Some((center, count));
+        }
+    }
+    best.map(|(center, _)| center)
 }

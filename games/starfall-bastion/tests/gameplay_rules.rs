@@ -1,0 +1,294 @@
+use starfall_bastion::gameplay::entities::{Enemy, EnemyKind, Projectile};
+use starfall_bastion::gameplay::physics::{PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q16};
+use starfall_bastion::gameplay::rules::{GameEventKind, InputFrame, SHIELD_Z_Q8, advance};
+use starfall_bastion::gameplay::stages::{definition, spawn_wave};
+use starfall_bastion::gameplay::{GameSnapshot, GameState, Polarity};
+
+fn empty_run() -> GameSnapshot {
+    let mut game = GameSnapshot::new_run(0);
+    game.enemies = [Enemy::default(); 56];
+    game
+}
+
+#[test]
+fn rail_motion_accelerates_and_stops_at_the_clamp() {
+    let mut game = empty_run();
+    for _ in 0..100 {
+        advance(
+            &mut game,
+            InputFrame {
+                move_x: 127,
+                ..InputFrame::default()
+            },
+        );
+    }
+
+    assert_eq!(game.interceptor_x_q16, RAIL_LIMIT_Q16);
+    assert_eq!(game.interceptor_velocity_q16, 0);
+    assert_eq!(PLAYER_MAX_SPEED_Q16, 20_972);
+}
+
+#[test]
+fn held_fire_respects_the_seven_tick_cadence_and_three_bolt_pool() {
+    let mut game = empty_run();
+    game.enemies[0] = Enemy {
+        active: true,
+        kind: EnemyKind::Prism,
+        hit_points: 1,
+        x_q8: 6 * 256,
+        z_q8: 10 * 256,
+        ..Enemy::default()
+    };
+    let mut shot_ticks = Vec::new();
+    for _ in 0..18 {
+        let events = advance(
+            &mut game,
+            InputFrame {
+                fire: true,
+                ..InputFrame::default()
+            },
+        );
+        shot_ticks.extend(
+            events
+                .iter()
+                .filter(|event| event.kind == GameEventKind::ShotFired)
+                .map(|event| event.tick),
+        );
+    }
+    assert_eq!(shot_ticks, [1, 8, 15]);
+    assert!(game.active_player_bolt_count() <= 3);
+}
+
+#[test]
+fn shield_cells_take_individual_damage_and_matching_phase_absorbs_bolts() {
+    let mut shield_test = empty_run();
+    let cell = 7;
+    shield_test.shield[cell] = 2;
+    shield_test.enemy_bolts[0] = Projectile {
+        active: true,
+        x_q8: -6 * 256,
+        z_q8: SHIELD_Z_Q8 + 20,
+        vz_q8: -33,
+        lifetime: 20,
+        ..Projectile::default()
+    };
+    let events = advance(&mut shield_test, InputFrame::default());
+    assert_eq!(shield_test.shield[cell], 1);
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == GameEventKind::ShieldDamaged)
+    );
+
+    let mut phase_test = empty_run();
+    phase_test.shield = [0; 35];
+    phase_test.enemy_bolts[0] = Projectile {
+        active: true,
+        polarity: Polarity::Solar,
+        x_q8: 0,
+        z_q8: SHIELD_Z_Q8 + 20,
+        vz_q8: -33,
+        lifetime: 20,
+        ..Projectile::default()
+    };
+    let events = advance(&mut phase_test, InputFrame::default());
+    assert_eq!(phase_test.beam_charge, 12);
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == GameEventKind::MatchingAbsorption)
+    );
+}
+
+#[test]
+fn a_full_beam_clears_its_enemy_lane_and_shield_column() {
+    let mut game = empty_run();
+    game.beam_charge = 100;
+    for slot in 0..3 {
+        game.enemies[slot] = Enemy {
+            active: true,
+            kind: EnemyKind::Prism,
+            hit_points: 1,
+            x_q8: 0,
+            z_q8: slot as i16 * 256,
+            ..Enemy::default()
+        };
+    }
+    game.enemies[3] = Enemy {
+        active: true,
+        kind: EnemyKind::Needle,
+        hit_points: 1,
+        x_q8: 5 * 256,
+        z_q8: 4 * 256,
+        ..Enemy::default()
+    };
+    let events = advance(
+        &mut game,
+        InputFrame {
+            beam: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(game.beam_charge, 0);
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == GameEventKind::BeamFired)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == GameEventKind::BeamKilled)
+    );
+    assert_eq!(game.shield[3], 0);
+    assert_eq!(game.active_enemy_count(), 1);
+    assert_eq!(game.score, 12);
+}
+
+#[test]
+fn pause_freezes_the_simulation_and_stage_clear_advances_to_the_next_wave() {
+    let mut paused = GameSnapshot::new_run(0);
+    let before = paused;
+    advance(
+        &mut paused,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(paused.state, GameState::Paused);
+    let paused_snapshot = paused;
+    advance(&mut paused, InputFrame::default());
+    assert_eq!(paused, paused_snapshot);
+    advance(
+        &mut paused,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(paused.state, GameState::Playing);
+    assert_eq!(paused.tick, before.tick);
+
+    let mut cleared = empty_run();
+    let events = advance(&mut cleared, InputFrame::default());
+    assert_eq!(cleared.state, GameState::StageClear);
+    assert_eq!(cleared.state_timer, 60);
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == GameEventKind::WaveCleared)
+    );
+    advance(
+        &mut cleared,
+        InputFrame {
+            confirm: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(
+        (cleared.state, cleared.stage, cleared.wave),
+        (GameState::Playing, 1, 2)
+    );
+    assert_eq!(cleared.invulnerability, 45);
+    assert_eq!(cleared.active_enemy_count(), 40);
+}
+
+#[test]
+fn phase_edges_survive_the_title_transition_for_eight_ticks_only() {
+    let mut game = GameSnapshot::default();
+    advance(
+        &mut game,
+        InputFrame {
+            phase_toggle: true,
+            ..InputFrame::default()
+        },
+    );
+    for _ in 0..6 {
+        advance(&mut game, InputFrame::default());
+    }
+    advance(
+        &mut game,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(game.state, GameState::Playing);
+    assert_eq!(game.polarity, Polarity::Void);
+    assert_eq!(game.phase_buffer, 0);
+
+    let mut expired = GameSnapshot::default();
+    advance(
+        &mut expired,
+        InputFrame {
+            phase_toggle: true,
+            ..InputFrame::default()
+        },
+    );
+    for _ in 0..8 {
+        advance(&mut expired, InputFrame::default());
+    }
+    assert_eq!(expired.phase_buffer, 0);
+    advance(
+        &mut expired,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(expired.polarity, Polarity::Solar);
+}
+
+#[test]
+fn leader_clear_repairs_cover_and_game_over_follows_the_last_hit() {
+    let mut leader_clear = empty_run();
+    leader_clear.wave = 4;
+    leader_clear.shield = [0; 35];
+    let events = advance(&mut leader_clear, InputFrame::default());
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == GameEventKind::StageCleared)
+    );
+    assert_eq!(leader_clear.shield[..3], [2, 1, 0]);
+    advance(
+        &mut leader_clear,
+        InputFrame {
+            confirm: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!((leader_clear.stage, leader_clear.wave), (2, 1));
+
+    let mut game_over = empty_run();
+    game_over.shield = [0; 35];
+    game_over.lives = 1;
+    game_over.enemy_bolts[0] = Projectile {
+        active: true,
+        polarity: Polarity::Void,
+        x_q8: 0,
+        z_q8: SHIELD_Z_Q8 + 20,
+        vz_q8: -33,
+        lifetime: 20,
+        ..Projectile::default()
+    };
+    advance(&mut game_over, InputFrame::default());
+    assert_eq!(game_over.state, GameState::GameOver);
+    assert_eq!(game_over.lives, 0);
+}
+
+#[test]
+fn stage_generation_is_seeded_and_has_the_researched_first_wave_size() {
+    let mut left = GameSnapshot::new_run(0);
+    let mut right = GameSnapshot::new_run(0);
+    assert_eq!(definition(1, 1).enemy_count, 40);
+    assert_eq!(left.enemies, right.enemies);
+
+    left.wave = 2;
+    right.wave = 2;
+    spawn_wave(&mut left);
+    spawn_wave(&mut right);
+    assert_eq!(left.enemies, right.enemies);
+    assert_eq!(left.rng, right.rng);
+}

@@ -1,4 +1,5 @@
 pub mod bot;
+mod combat;
 pub mod entities;
 pub mod physics;
 pub mod rules;

@@ -1,32 +1,140 @@
-use starfall_bastion::gameplay::{GameSnapshot, GameState, Polarity, save};
+use starfall_bastion::gameplay::entities::{EnemyKind, Projectile};
+use starfall_bastion::gameplay::rules::{GameEvent, advance};
+use starfall_bastion::gameplay::save::{
+    HIGH_SCORE_SIZE, SAVE_STATE_SIZE, SaveError, decode, decode_best_score, encode,
+    encode_best_score,
+};
+use starfall_bastion::gameplay::{GameSnapshot, Polarity, bot::QaBot};
 
-#[test]
-fn fixed_size_save_roundtrips_domain_snapshot() {
-    let snapshot = GameSnapshot {
-        state: GameState::Playing,
-        tick: 42,
-        interceptor_x_q16: -65_536,
-        interceptor_velocity_q16: 16_384,
-        score: 120,
-        best_score: 300,
-        lives: 2,
+fn rich_snapshot() -> GameSnapshot {
+    let mut snapshot = GameSnapshot::new_run(300);
+    snapshot.tick = 42;
+    snapshot.score = 120;
+    snapshot.lives = 2;
+    snapshot.polarity = Polarity::Void;
+    snapshot.beam_charge = 48;
+    snapshot.invulnerability = 70;
+    snapshot.launch_buffer = 4;
+    snapshot.beam_buffer = 2;
+    snapshot.phase_buffer = 15;
+    snapshot.enemies[0].diving = true;
+    snapshot.enemies[0].action_timer = 17;
+    snapshot.enemies[0].vx_q8 = 12;
+    snapshot.enemy_bolts[0] = Projectile {
+        active: true,
         polarity: Polarity::Void,
-        beam_charge: 48,
+        x_q8: 3 * 256,
+        z_q8: 4 * 256,
+        vx_q8: -4,
+        vz_q8: -33,
+        lifetime: 12,
     };
+    snapshot.player_bolts[0] = Projectile {
+        active: true,
+        polarity: Polarity::Void,
+        x_q8: -2 * 256,
+        z_q8: -3 * 256,
+        vx_q8: 0,
+        vz_q8: 108,
+        lifetime: 40,
+    };
+    snapshot.shield[5] = 0;
+    snapshot
+}
 
-    let encoded = save::encode(&snapshot);
+fn refresh_crc(bytes: &mut [u8]) {
+    let mut crc = !0u32;
+    for byte in &bytes[16..] {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & (0u32.wrapping_sub(crc & 1)));
+        }
+    }
+    bytes[8..12].copy_from_slice(&(!crc).to_le_bytes());
+}
 
-    assert_eq!(encoded.len(), save::SAVE_STATE_SIZE);
-    assert_eq!(save::decode(&encoded), Ok(snapshot));
+fn bot_run(
+    mut snapshot: GameSnapshot,
+    mut bot: QaBot,
+    ticks: usize,
+) -> (GameSnapshot, Vec<GameEvent>) {
+    let mut trace = Vec::new();
+    for _ in 0..ticks {
+        let input = bot.next_input(&snapshot);
+        trace.extend(advance(&mut snapshot, input));
+    }
+    (snapshot, trace)
 }
 
 #[test]
-fn save_rejects_a_corrupted_payload() {
-    let mut encoded = save::encode(&GameSnapshot::default());
-    encoded[30] ^= 1;
+fn fixed_936_byte_payload_roundtrips_all_deterministic_fields() {
+    let snapshot = rich_snapshot();
+    let bytes = encode(&snapshot);
+    assert_eq!(bytes.len(), SAVE_STATE_SIZE);
+    assert_eq!(&bytes[..4], b"SFB3");
+    assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]) as usize, 936);
+    let restored = decode(&bytes).unwrap();
+    assert_eq!(restored, snapshot);
+    assert_eq!(encode(&restored), bytes);
+    assert_eq!(restored.enemies[0].kind, EnemyKind::Prism);
+}
 
+#[test]
+fn save_rejects_bad_checksum_header_and_invalid_payload() {
+    let bytes = encode(&rich_snapshot());
+    let mut corrupted = bytes;
+    corrupted[30] ^= 1;
+    assert_eq!(decode(&corrupted), Err(SaveError::InvalidChecksum));
+
+    let mut wrong_version = bytes;
+    wrong_version[4] = 2;
+    assert_eq!(decode(&wrong_version), Err(SaveError::InvalidHeader));
+
+    let mut invalid_lives = bytes;
+    invalid_lives[22] = 4;
+    refresh_crc(&mut invalid_lives);
+    assert_eq!(decode(&invalid_lives), Err(SaveError::InvalidPayload));
+
+    let mut invalid_reserved = bytes;
+    invalid_reserved[916] = 1;
+    refresh_crc(&mut invalid_reserved);
+    assert_eq!(decode(&invalid_reserved), Err(SaveError::InvalidPayload));
+
+    let mut invalid_signed_boundary = bytes;
+    invalid_signed_boundary[38..42].copy_from_slice(&i32::MIN.to_le_bytes());
+    refresh_crc(&mut invalid_signed_boundary);
     assert_eq!(
-        save::decode(&encoded),
-        Err(save::SaveError::InvalidChecksum)
+        decode(&invalid_signed_boundary),
+        Err(SaveError::InvalidPayload)
+    );
+}
+
+#[test]
+fn restored_simulation_matches_the_same_next_1800_ticks_and_events() {
+    let mut snapshot = GameSnapshot::new_run(0);
+    let mut bot = QaBot::default();
+    (0..240).for_each(|_| {
+        let input = bot.next_input(&snapshot);
+        advance(&mut snapshot, input);
+    });
+    let restored = decode(&encode(&snapshot)).unwrap();
+    let left = bot_run(snapshot, bot, 1_800);
+    let right = bot_run(restored, bot, 1_800);
+    assert_eq!(left, right);
+}
+
+#[test]
+fn persistent_best_score_record_is_fixed_size_and_validated() {
+    assert_eq!(decode_best_score(&[0; HIGH_SCORE_SIZE]), Ok(0));
+    let encoded = encode_best_score(98_765);
+    assert_eq!(encoded.len(), HIGH_SCORE_SIZE);
+    assert_eq!(decode_best_score(&encoded), Ok(98_765));
+
+    let mut damaged = encoded;
+    damaged[8] ^= 1;
+    assert_eq!(decode_best_score(&damaged), Err(SaveError::InvalidChecksum));
+    assert_eq!(
+        decode_best_score(&encoded[..HIGH_SCORE_SIZE - 1]),
+        Err(SaveError::InvalidLength)
     );
 }

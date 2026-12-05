@@ -1,0 +1,17 @@
+[package]
+name = "hopper-crossing"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[package.metadata.ferripak]
+title = "Hopper Crossing 3D"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ferripak-sdk = { path = "../../sdk" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+raylib = { package = "ferripak-raylib", path = "../../raylib" }

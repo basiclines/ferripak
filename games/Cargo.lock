@@ -460,6 +460,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hopper-crossing"
+version = "0.1.0"
+dependencies = [
+ "ferripak-raylib",
+ "ferripak-sdk",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

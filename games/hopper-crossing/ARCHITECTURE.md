@@ -13,10 +13,47 @@ in the domain modules after architecture review.
 | Sound and FX | `src/fx_audio/*`, `tests/audio_*.rs` | Pure gameplay-event-to-cue mapping and camera presentation; feature-copy entry in `memory/features/built-in-games.md` |
 | Cartridge shell | `src/lib.rs` | SDK lifecycle, input bridge, and dispatch to the domain modules |
 
-Gameplay has no dependency on raylib or visuals. Visuals only read gameplay
-snapshots and never mutate simulation state. Sound and FX consume events and
-snapshots without changing gameplay. The shell is the sole integration point;
-raylib and window initialization are compiled only for `wasm32`.
+Gameplay has no dependency on raylib, visuals, FX, or the cartridge shell.
+Visuals only read gameplay snapshots and never mutate simulation state. Sound
+and FX consume events and snapshots without changing gameplay. The shell is
+the sole integration point; raylib, SDK host calls, and window initialization
+are compiled only for `wasm32`.
+
+## Dependency graph and public boundaries
+
+```text
+cartridge shell --> input --> gameplay
+       |                       ^
+       +--> visuals -----------+
+       +--> fx_audio ----------+
+       +-----------------------+
+```
+
+Arrows point from a consumer to the module it depends on. `gameplay` is pure
+simulation and defines the stable domain boundary:
+
+- `InputFrame { hop: Option<Direction>, brake: bool, pause: bool }` is the
+  shell-to-gameplay input.
+- `rules::step(&mut GameState, InputFrame) -> Vec<GameEvent>` advances one
+  simulation step and returns immutable event values.
+- `GameState::snapshot(&self) -> GameSnapshot` exposes a copy-only view for
+  presentation and automation; presentation code never receives mutable state.
+
+The host-independent `input` module owns normalization and input edge state:
+`InputBridge::sample(RetroPadState) -> CartridgeInput` maps a button mask and
+normalized left-stick pair to an `InputFrame`, plus the SELECT rising edge.
+`InputBridge::record_hop(Direction)` updates the diagonal tie-break axis only
+after gameplay reports a successful hop. On WASM, the shell supplies
+`ferripak::buttons(0)` and `ferripak::stick_left(0)`, synchronizes the active
+`QualityTier` from `ferripak::quality()` when the option changes, and cycles
+the tier on a SELECT rising edge. A missing quality override selects High.
+
+`visuals::scene::build_frame(&GameSnapshot, QualityTier) -> SceneFrame` is the
+read-only presentation boundary. `visuals::hud::build(&GameSnapshot) ->
+HudFrame` and `visuals::postfx::plan(QualityTier, bool) -> EffectPlan` derive
+display plans without gameplay writes. `fx_audio::synth::cues(&[GameEvent]) ->
+Vec<Cue>` and `fx_audio::camera::frame(CameraMode, &GameSnapshot) ->
+CameraFrame` are pure event/snapshot consumers.
 
 ## Module map
 
@@ -26,6 +63,8 @@ raylib and window initialization are compiled only for `wasm32`.
 - `gameplay/stages.rs` owns lane profiles and deterministic wave scaling.
 - `gameplay/bot.rs` emits ordinary input intents for attract play.
 - `gameplay/save.rs` owns the versioned persistent-data envelope and validation.
+- `input.rs` owns host-independent button edges, stick deadzone/thresholds,
+  direction selection, and successful-hop axis history.
 - `visuals/scene.rs` composes a read-only scene frame.
 - `visuals/meshes.rs` describes shared and tier-specific geometry.
 - `visuals/shaders.rs` contains GLES2-compatible shader sources.
@@ -42,6 +81,14 @@ raylib and window initialization are compiled only for `wasm32`.
   `#[cfg(test)]` modules under `src/`.
 - Integration tests use the native `rlib`; the cartridge macro, SDK host entry
   point, raylib imports, and raylib window initialization are `wasm32`-only.
+- Visuals own every GPU handle they allocate, including render targets,
+  shaders, meshes, and models; gameplay, input, and the cartridge shell never
+  own those handles. Visual resource construction must check allocations and
+  fall back to the next lower quality tier, with direct-lit Low requiring no
+  post-processing targets. Recreate size-dependent targets only after the
+  replacement is ready, then release the old handles; release all remaining
+  visual resources on scene teardown/reset. The current scaffold allocates no
+  GPU resources, so these are implementation contracts for the visual lane.
 - Preserve the researched 120-tick rewind horizon, 4,500-tick stage duration,
   lane speed constants, and the 7,872-byte `HCP3` save envelope when those
   systems are implemented.

@@ -40,7 +40,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
 - Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 - Hopper Crossing presentation reviewed at `7fa27112f3a3`: `games/hopper-crossing/src/visuals/scene.rs::{build_frame,ultra_camera_offset}`, `games/hopper-crossing/src/visuals/renderer.rs::Renderer::{draw,capabilities}`, `games/hopper-crossing/src/visuals/renderer/{lighting.rs::LightingProgram::{set_frame,set_object_emission},render_scene.rs::camera,water.rs::WaterProgram::draw_reflection,soft_shadows.rs}`, and `games/hopper-crossing/src/visuals/postfx.rs::plan_with_capabilities` for scene composition, object-scoped emission, rendering, and quality fallback.
-- Hopper Crossing sound and camera calculations reviewed at `0084b9027658808fa1c531b40fd698ec4a70701f`: `games/hopper-crossing/src/fx_audio/{synth.rs,camera.rs}`, `src/lib.rs`, and `tests/audio_camera.rs`. The camera rig is not connected to rendering, so no Hopper Crossing camera switch is exposed.
+- Hopper Crossing sound and camera calculations reviewed at `ce5572bde9df59b38293f5947a465b3d619ccafd`: `games/hopper-crossing/src/fx_audio/{synth.rs,camera.rs}`, `src/lib.rs`, and `tests/audio_camera.rs`. The camera rig is not connected to rendering, so no Hopper Crossing camera switch is exposed.
 
 ## Rules
 

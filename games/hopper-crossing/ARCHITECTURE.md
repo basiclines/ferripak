@@ -1,8 +1,9 @@
 # Hopper Crossing 3D Architecture
 
-This is the initial modular scaffold for Hopper Crossing 3D. It defines
-ownership and dependency boundaries; game behavior and rendering are developed
-in the domain modules after architecture review.
+This guide describes the implemented modular Hopper Crossing 3D cartridge.
+Gameplay owns deterministic simulation, progression, attract play, rewind, and
+save data; visuals and sound/FX consume gameplay snapshots and events through
+the boundaries below.
 
 ## Ownership
 
@@ -57,7 +58,7 @@ CameraFrame` are pure event/snapshot consumers.
 
 ## Module map
 
-- `gameplay/state.rs` owns modes, transitions, and immutable snapshots; `GameState` groups stage/run progress, world motion, and rewind history into separate domain structs.
+- `gameplay/state.rs` owns modes, transitions, and immutable snapshots; `GameState` groups stage/run progress, world motion, and rewind history, while history records group courier, run, and world data.
 - `gameplay/entities.rs` owns grid coordinates and simulation entities.
 - `gameplay/rules.rs` owns fixed-step dispatch and mode transitions; `gameplay/rules/active.rs`, `progression.rs`, and `history.rs` separate tick phases, progression, and rewind history.
 - `gameplay/physics.rs` owns swept fixed-point collisions, carrier support/riding, and pickups.
@@ -89,11 +90,10 @@ CameraFrame` are pure event/snapshot consumers.
   fall back to the next lower quality tier, with direct-lit Low requiring no
   post-processing targets. Recreate size-dependent targets only after the
   replacement is ready, then release the old handles; release all remaining
-  visual resources on scene teardown/reset. The current scaffold allocates no
-  GPU resources, so these are implementation contracts for the visual lane.
-- Preserve the researched 120-tick rewind horizon, 4,500-tick stage duration,
-  lane speed constants, and the 7,872-byte `HCP3` save envelope when those
-  systems are implemented.
+  visual resources on scene teardown/reset. The current visual modules allocate
+  no GPU resources, so these are implementation contracts for that lane.
+- Preserve the 120-tick rewind horizon, 4,500-tick stage duration, lane speed
+  constants, and the 7,872-byte `HCP3` save envelope.
 
 ## Test ownership
 

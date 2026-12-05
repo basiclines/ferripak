@@ -4,6 +4,7 @@ use hopper_crossing::gameplay::{
         PERSISTENT_SIZE, PersistentRecord, SAVE_SIZE, SaveError, SaveRecord, decode_state,
         load_state, save_state,
     },
+    state::{CourierHistory, HistoryRecord, RunHistory, WorldHistory},
 };
 
 fn crc32(bytes: &[u8]) -> u32 {
@@ -20,6 +21,54 @@ fn crc32(bytes: &[u8]) -> u32 {
 fn refresh_crc(bytes: &mut [u8]) {
     let crc = crc32(&bytes[16..]);
     bytes[12..16].copy_from_slice(&crc.to_le_bytes());
+}
+
+#[test]
+fn history_record_keeps_the_hcp3_wire_layout() {
+    let mut state = GameState::new();
+    state.rewind.history[0] = HistoryRecord {
+        tick: 0x0102_0304,
+        courier: CourierHistory {
+            current_q8: (-2, 0x1234),
+            hop_from_q8: (-300, 300),
+            hop_to_q8: (1024, -1024),
+            hop_elapsed: 7,
+            player_flags: 5,
+            lives: 2,
+        },
+        run: RunHistory {
+            target: 2,
+            deliveries: 3,
+            score: 0x1122_3344,
+            timer_ticks: 0x5566,
+            combo: 9,
+            rng_state: 0x89ab_cdef,
+        },
+        world: WorldHistory {
+            lane_phases: [
+                0x1000, 0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x1009,
+            ],
+            pickup_mask: 0xa1b2_c3d4,
+            carrier_lane: -1,
+            carrier_slot: 4,
+            carrier_offset: 0x7788,
+            held_input: 0x1234,
+        },
+    };
+    state.rewind.history_head = 1;
+    state.rewind.history_count = 1;
+
+    let bytes = save_state(&state);
+    let expected_record = [
+        0x04, 0x03, 0x02, 0x01, 0xfe, 0xff, 0x34, 0x12, 0xd4, 0xfe, 0x2c, 0x01, 0x00, 0x04, 0x00,
+        0xfc, 0x07, 0x05, 0x02, 0x03, 0x44, 0x33, 0x22, 0x11, 0x66, 0x55, 0x02, 0x09, 0x00, 0x10,
+        0x01, 0x10, 0x02, 0x10, 0x03, 0x10, 0x04, 0x10, 0x05, 0x10, 0x06, 0x10, 0x07, 0x10, 0x08,
+        0x10, 0x09, 0x10, 0xd4, 0xc3, 0xb2, 0xa1, 0xff, 0x04, 0x88, 0x77, 0xef, 0xcd, 0xab, 0x89,
+        0x34, 0x12, 0x00, 0x00,
+    ];
+    assert_eq!(bytes.len(), SAVE_SIZE);
+    assert_eq!(&bytes[144..208], expected_record);
+    assert_eq!(save_state(&decode_state(&bytes).unwrap()), bytes);
 }
 
 #[test]

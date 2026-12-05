@@ -34,23 +34,38 @@ impl GameMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HistoryRecord {
     pub tick: u32,
+    pub courier: CourierHistory,
+    pub run: RunHistory,
+    pub world: WorldHistory,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CourierHistory {
     pub current_q8: (i16, i16),
     pub hop_from_q8: (i16, i16),
     pub hop_to_q8: (i16, i16),
     pub hop_elapsed: u8,
     pub player_flags: u8,
+    pub lives: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunHistory {
     pub target: u8,
     pub deliveries: u8,
     pub score: u32,
     pub timer_ticks: u16,
-    pub lives: u8,
     pub combo: u8,
+    pub rng_state: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorldHistory {
     pub lane_phases: [u16; 10],
     pub pickup_mask: u32,
     pub carrier_lane: i8,
     pub carrier_slot: u8,
     pub carrier_offset: u16,
-    pub rng_state: u32,
     pub held_input: u16,
 }
 
@@ -58,24 +73,12 @@ impl Default for HistoryRecord {
     fn default() -> Self {
         Self {
             tick: 0,
-            current_q8: (0, 0),
-            hop_from_q8: (0, 0),
-            hop_to_q8: (0, 0),
-            hop_elapsed: 0,
-            player_flags: 0,
-            target: 0,
-            deliveries: 0,
-            score: 0,
-            timer_ticks: 0,
-            lives: 0,
-            combo: 0,
-            lane_phases: [0; 10],
-            pickup_mask: 0,
-            carrier_lane: -1,
-            carrier_slot: 0,
-            carrier_offset: 0,
-            rng_state: 0,
-            held_input: 0,
+            courier: CourierHistory::default(),
+            run: RunHistory::default(),
+            world: WorldHistory {
+                carrier_lane: -1,
+                ..WorldHistory::default()
+            },
         }
     }
 }

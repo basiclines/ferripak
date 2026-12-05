@@ -1,6 +1,8 @@
 use super::{
     entities::{Courier, Direction, GridPosition},
-    state::{GameMode, GameState, HISTORY_TICKS, HistoryRecord},
+    state::{
+        CourierHistory, GameMode, GameState, HISTORY_TICKS, HistoryRecord, RunHistory, WorldHistory,
+    },
 };
 
 const MAGIC: &[u8; 4] = b"HCP3";
@@ -287,29 +289,29 @@ fn encode_current(state: &GameState, current: &mut [u8]) {
 
 fn encode_history(record: HistoryRecord, bytes: &mut [u8]) {
     write_u32(bytes, 0, record.tick);
-    write_i16(bytes, 4, record.current_q8.0);
-    write_i16(bytes, 6, record.current_q8.1);
-    write_i16(bytes, 8, record.hop_from_q8.0);
-    write_i16(bytes, 10, record.hop_from_q8.1);
-    write_i16(bytes, 12, record.hop_to_q8.0);
-    write_i16(bytes, 14, record.hop_to_q8.1);
-    bytes[16] = record.hop_elapsed;
-    bytes[17] = record.player_flags;
-    bytes[18] = record.target;
-    bytes[19] = record.deliveries;
-    write_u32(bytes, 20, record.score);
-    write_u16(bytes, 24, record.timer_ticks);
-    bytes[26] = record.lives;
-    bytes[27] = record.combo;
-    for (index, phase) in record.lane_phases.iter().enumerate() {
+    write_i16(bytes, 4, record.courier.current_q8.0);
+    write_i16(bytes, 6, record.courier.current_q8.1);
+    write_i16(bytes, 8, record.courier.hop_from_q8.0);
+    write_i16(bytes, 10, record.courier.hop_from_q8.1);
+    write_i16(bytes, 12, record.courier.hop_to_q8.0);
+    write_i16(bytes, 14, record.courier.hop_to_q8.1);
+    bytes[16] = record.courier.hop_elapsed;
+    bytes[17] = record.courier.player_flags;
+    bytes[18] = record.run.target;
+    bytes[19] = record.run.deliveries;
+    write_u32(bytes, 20, record.run.score);
+    write_u16(bytes, 24, record.run.timer_ticks);
+    bytes[26] = record.courier.lives;
+    bytes[27] = record.run.combo;
+    for (index, phase) in record.world.lane_phases.iter().enumerate() {
         write_u16(bytes, 28 + index * 2, *phase);
     }
-    write_u32(bytes, 48, record.pickup_mask);
-    bytes[52] = record.carrier_lane as u8;
-    bytes[53] = record.carrier_slot;
-    write_u16(bytes, 54, record.carrier_offset);
-    write_u32(bytes, 56, record.rng_state);
-    write_u16(bytes, 60, record.held_input);
+    write_u32(bytes, 48, record.world.pickup_mask);
+    bytes[52] = record.world.carrier_lane as u8;
+    bytes[53] = record.world.carrier_slot;
+    write_u16(bytes, 54, record.world.carrier_offset);
+    write_u32(bytes, 56, record.run.rng_state);
+    write_u16(bytes, 60, record.world.held_input);
 }
 
 fn decode_history(bytes: &[u8]) -> Result<HistoryRecord, SaveError> {
@@ -329,24 +331,30 @@ fn decode_history(bytes: &[u8]) -> Result<HistoryRecord, SaveError> {
     }
     Ok(HistoryRecord {
         tick: read_u32(bytes, 0),
-        current_q8: (read_i16(bytes, 4), read_i16(bytes, 6)),
-        hop_from_q8: (read_i16(bytes, 8), read_i16(bytes, 10)),
-        hop_to_q8: (read_i16(bytes, 12), read_i16(bytes, 14)),
-        hop_elapsed: bytes[16],
-        player_flags: bytes[17],
-        target: bytes[18],
-        deliveries: bytes[19],
-        score: read_u32(bytes, 20),
-        timer_ticks: read_u16(bytes, 24),
-        lives: bytes[26],
-        combo: bytes[27],
-        lane_phases,
-        pickup_mask: read_u32(bytes, 48),
-        carrier_lane: bytes[52] as i8,
-        carrier_slot: bytes[53],
-        carrier_offset: read_u16(bytes, 54),
-        rng_state: read_u32(bytes, 56),
-        held_input: read_u16(bytes, 60),
+        courier: CourierHistory {
+            current_q8: (read_i16(bytes, 4), read_i16(bytes, 6)),
+            hop_from_q8: (read_i16(bytes, 8), read_i16(bytes, 10)),
+            hop_to_q8: (read_i16(bytes, 12), read_i16(bytes, 14)),
+            hop_elapsed: bytes[16],
+            player_flags: bytes[17],
+            lives: bytes[26],
+        },
+        run: RunHistory {
+            target: bytes[18],
+            deliveries: bytes[19],
+            score: read_u32(bytes, 20),
+            timer_ticks: read_u16(bytes, 24),
+            combo: bytes[27],
+            rng_state: read_u32(bytes, 56),
+        },
+        world: WorldHistory {
+            lane_phases,
+            pickup_mask: read_u32(bytes, 48),
+            carrier_lane: bytes[52] as i8,
+            carrier_slot: bytes[53],
+            carrier_offset: read_u16(bytes, 54),
+            held_input: read_u16(bytes, 60),
+        },
     })
 }
 

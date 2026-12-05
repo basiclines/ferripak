@@ -1,7 +1,9 @@
 use super::{
     super::{
         entities::GridPosition,
-        state::{GameState, HISTORY_TICKS, HistoryRecord},
+        state::{
+            CourierHistory, GameState, HISTORY_TICKS, HistoryRecord, RunHistory, WorldHistory,
+        },
     },
     GameEvent, GameEventKind,
 };
@@ -10,25 +12,31 @@ pub(super) fn push_history(state: &mut GameState) {
     let index = usize::from(state.rewind.history_head);
     state.rewind.history[index] = HistoryRecord {
         tick: state.tick,
-        current_q8: state.courier.current_q8,
-        hop_from_q8: state.courier.hop_from_q8,
-        hop_to_q8: state.courier.hop_to_q8,
-        hop_elapsed: state.courier.hop_elapsed,
-        player_flags: u8::from(state.courier.hopping())
-            | ((state.courier.landing_grace & 0x03) << 1),
-        target: state.run.target,
-        deliveries: state.run.deliveries,
-        score: state.score,
-        timer_ticks: state.run.timer_ticks,
-        lives: state.courier.lives,
-        combo: state.run.combo,
-        lane_phases: state.world.lane_phases,
-        pickup_mask: state.world.pickup_mask,
-        carrier_lane: state.world.carrier_lane,
-        carrier_slot: state.world.carrier_slot,
-        carrier_offset: state.world.carrier_offset,
-        rng_state: state.run.rng_state,
-        held_input: state.world.held_input,
+        courier: CourierHistory {
+            current_q8: state.courier.current_q8,
+            hop_from_q8: state.courier.hop_from_q8,
+            hop_to_q8: state.courier.hop_to_q8,
+            hop_elapsed: state.courier.hop_elapsed,
+            player_flags: u8::from(state.courier.hopping())
+                | ((state.courier.landing_grace & 0x03) << 1),
+            lives: state.courier.lives,
+        },
+        run: RunHistory {
+            target: state.run.target,
+            deliveries: state.run.deliveries,
+            score: state.score,
+            timer_ticks: state.run.timer_ticks,
+            combo: state.run.combo,
+            rng_state: state.run.rng_state,
+        },
+        world: WorldHistory {
+            lane_phases: state.world.lane_phases,
+            pickup_mask: state.world.pickup_mask,
+            carrier_lane: state.world.carrier_lane,
+            carrier_slot: state.world.carrier_slot,
+            carrier_offset: state.world.carrier_offset,
+            held_input: state.world.held_input,
+        },
     };
     state.rewind.history_head = ((index + 1) % HISTORY_TICKS) as u16;
     state.rewind.history_count =
@@ -55,27 +63,28 @@ pub(super) fn rewind(state: &mut GameState, events: &mut Vec<GameEvent>) -> bool
 
 fn restore_timeline(state: &mut GameState, record: HistoryRecord, lives: u8, remaining_fuel: u8) {
     state.tick = record.tick;
-    state.courier.current_q8 = record.current_q8;
-    state.courier.hop_from_q8 = record.hop_from_q8;
-    state.courier.hop_to_q8 = record.hop_to_q8;
-    state.courier.position = GridPosition::from_q8(record.current_q8.0, record.current_q8.1);
-    state.courier.hop_elapsed = record.hop_elapsed;
-    state.courier.landing_grace = (record.player_flags >> 1) & 0x03;
+    state.courier.current_q8 = record.courier.current_q8;
+    state.courier.hop_from_q8 = record.courier.hop_from_q8;
+    state.courier.hop_to_q8 = record.courier.hop_to_q8;
+    state.courier.position =
+        GridPosition::from_q8(record.courier.current_q8.0, record.courier.current_q8.1);
+    state.courier.hop_elapsed = record.courier.hop_elapsed;
+    state.courier.landing_grace = (record.courier.player_flags >> 1) & 0x03;
     state.courier.lethal_grace = 0;
     state.courier.pending = None;
     state.courier.pending_age = 0;
     state.courier.lives = lives;
     state.courier.rewind_charges = remaining_fuel;
-    state.run.target = record.target;
-    state.run.deliveries = record.deliveries;
-    state.score = record.score;
-    state.run.timer_ticks = record.timer_ticks;
-    state.run.combo = record.combo;
-    state.world.lane_phases = record.lane_phases;
-    state.world.pickup_mask = record.pickup_mask;
-    state.world.carrier_lane = record.carrier_lane;
-    state.world.carrier_slot = record.carrier_slot;
-    state.world.carrier_offset = record.carrier_offset;
-    state.run.rng_state = record.rng_state;
-    state.world.held_input = record.held_input;
+    state.run.target = record.run.target;
+    state.run.deliveries = record.run.deliveries;
+    state.score = record.run.score;
+    state.run.timer_ticks = record.run.timer_ticks;
+    state.run.combo = record.run.combo;
+    state.world.lane_phases = record.world.lane_phases;
+    state.world.pickup_mask = record.world.pickup_mask;
+    state.world.carrier_lane = record.world.carrier_lane;
+    state.world.carrier_slot = record.world.carrier_slot;
+    state.world.carrier_offset = record.world.carrier_offset;
+    state.run.rng_state = record.run.rng_state;
+    state.world.held_input = record.world.held_input;
 }

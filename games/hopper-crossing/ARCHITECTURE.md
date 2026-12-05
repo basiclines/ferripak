@@ -56,8 +56,13 @@ display plans without gameplay writes. On WASM, `visuals::Renderer::draw`
 consumes that frame, compiles the GLES2 programs, draws the 3D world and HUD,
 and applies available post-processing; native tests exercise the pure frame
 and fallback plans without creating GPU resources. `fx_audio::synth::cues(&[GameEvent]) ->
-Vec<Cue>` and `fx_audio::camera::frame(CameraMode, &GameSnapshot) ->
-CameraFrame` are pure event/snapshot consumers.
+CueBatch` provides deterministic event-to-cue mapping; `FxAudio::schedule` adds
+bounded voice, cooldown, and stinger state, and `FxAudio::update` plays its
+cues through `ferripak::audio` on WASM. `CameraRig::update(Option<CameraMode>,
+bool, &GameSnapshot) -> CameraFrame` computes camera presentation from an
+override, X-button edge, and snapshot. The shell does not yet update this rig
+or pass its frame to the renderer, so these camera modes are not connected to
+scene rendering.
 
 ## Module map
 
@@ -81,9 +86,9 @@ CameraFrame` are pure event/snapshot consumers.
 - `visuals/shaders.rs` contains GLES2-compatible shader sources.
 - `visuals/postfx.rs` selects effects and explicit lower-tier fallback.
 - `visuals/hud.rs` derives presentation data from a snapshot.
-- `visuals/renderer.rs` owns WASM resource lifecycle and dispatches drawing; `renderer/lighting.rs` checks and updates lighting programs, `renderer/water.rs` owns the checked river-reflection pass and water shader, `renderer/soft_shadows.rs` draws shader-feathered Ultra contact shadows, `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, `renderer/render_scene.rs` draws the world frame and clamped Ultra camera tracking, `renderer/render_objects.rs` draws tier-specific objects and detailed river reflections, and `renderer/render_hud.rs` draws the HUD. High and Ultra are reported active only when reflection targets and the water shader are available; Ultra also requires the metallic and soft-shadow programs.
-- `fx_audio/synth.rs` maps bounded game events to sound cues.
-- `fx_audio/camera.rs` derives camera presentation without affecting hitboxes.
+- `visuals/renderer.rs` owns WASM resource lifecycle and dispatches drawing; `renderer/lighting.rs` checks and updates lighting programs, `renderer/water.rs` owns the checked river-reflection pass and water shader, `renderer/soft_shadows.rs` draws shader-feathered Ultra contact shadows, `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, `renderer/render_scene.rs` draws the world frame and bounded Ultra courier tracking, `renderer/render_objects.rs` draws tier-specific objects and detailed river reflections, and `renderer/render_hud.rs` draws the HUD. The Ultra tracking is separate from the unwired `CameraRig` modes. High and Ultra are reported active only when reflection targets and the water shader are available; Ultra also requires the metallic and soft-shadow programs.
+- `fx_audio/synth.rs` maps bounded game events to `CueBatch` values and schedules SDK playback through `FxAudio`.
+- `fx_audio/camera.rs` derives camera presentation through `CameraRig` without affecting hitboxes; Dynamic Chase eases during hops and requests full-board framing for dock arrivals and third-stage surges, while Arcade Overhead remains fixed. The shell and renderer do not yet consume its frames.
 
 ## Constraints
 

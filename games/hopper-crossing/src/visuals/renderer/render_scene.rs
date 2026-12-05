@@ -35,6 +35,7 @@ pub(super) fn draw_world(
     camera: Camera3D,
     program: &LightingProgram,
     water: Option<WaterSurface<'_>>,
+    soft_shadow: Option<Shader>,
 ) {
     ClearBackground(color(frame.palette.sky));
     if program.valid {
@@ -61,6 +62,17 @@ pub(super) fn draw_world(
         }
     }
     draw_docks(frame, tier);
+    if tier == QualityTier::Ultra {
+        if let Some(shader) = soft_shadow {
+            if program.valid {
+                EndShaderMode();
+            }
+            super::soft_shadows::draw(frame, shader);
+            if program.valid {
+                BeginShaderMode(program.shader);
+            }
+        }
+    }
     super::render_objects::draw_objects(frame, tier);
     draw_courier(frame, tier);
     draw_sparks(frame, tier);
@@ -138,15 +150,19 @@ fn draw_lanes(frame: &SceneFrame, tier: QualityTier) {
             super::super::traffic::LaneKind::River => frame.palette.river,
             super::super::traffic::LaneKind::Destination => frame.palette.apron,
         };
-        let surface = color(surface);
         let river = lane.kind == super::super::traffic::LaneKind::River;
-        if !(tier >= QualityTier::High && river) {
+        let surface = if river && tier >= QualityTier::High && lane.submerged {
+            [12, 24, 42]
+        } else {
+            surface
+        };
+        if !(tier >= QualityTier::High && river && !lane.submerged) {
             DrawCube(
                 vec3(5.0, -0.12, f32::from(lane.row)),
                 f32::from(BOARD_COLUMNS),
                 0.12,
                 0.94,
-                surface,
+                color(surface),
             );
         }
         if lane.kind == super::super::traffic::LaneKind::Road {
@@ -223,7 +239,7 @@ fn draw_water(frame: &SceneFrame, camera: Camera3D, water: WaterSurface<'_>) {
     for lane in frame
         .lanes
         .iter()
-        .filter(|lane| lane.kind == super::super::traffic::LaneKind::River)
+        .filter(|lane| lane.kind == super::super::traffic::LaneKind::River && !lane.submerged)
     {
         DrawCube(
             vec3(5.0, super::water::WATER_PLANE_Y, f32::from(lane.row)),
@@ -239,9 +255,6 @@ fn draw_water(frame: &SceneFrame, camera: Camera3D, water: WaterSurface<'_>) {
 fn draw_courier(frame: &SceneFrame, tier: QualityTier) {
     let pose = frame.courier;
     let center = vec3(pose.x, 0.45 + pose.lift, pose.z);
-    if tier == QualityTier::Ultra {
-        super::render_objects::draw_contact_shadow(pose.x + 0.08, pose.z - 0.04, 0.58, 0.45);
-    }
     DrawCube(
         center,
         if tier >= QualityTier::Medium {

@@ -10,7 +10,7 @@ use hopper_crossing::{
         },
         shaders::{
             BLUR_FRAGMENT_GLES2, BRIGHT_FRAGMENT_GLES2, FRAGMENT_GLES2, GRADE_FRAGMENT_GLES2,
-            ULTRA_FRAGMENT_GLES2, VERTEX_GLES2, WATER_FRAGMENT_GLES2,
+            SOFT_SHADOW_FRAGMENT_GLES2, ULTRA_FRAGMENT_GLES2, VERTEX_GLES2, WATER_FRAGMENT_GLES2,
         },
     },
 };
@@ -26,6 +26,7 @@ fn shader_sources_use_the_gles2_glsl_es_100_surface() {
         FRAGMENT_GLES2,
         ULTRA_FRAGMENT_GLES2,
         WATER_FRAGMENT_GLES2,
+        SOFT_SHADOW_FRAGMENT_GLES2,
         GRADE_FRAGMENT_GLES2,
         BRIGHT_FRAGMENT_GLES2,
         BLUR_FRAGMENT_GLES2,
@@ -39,6 +40,9 @@ fn shader_sources_use_the_gles2_glsl_es_100_surface() {
     }
     assert!(FRAGMENT_GLES2.contains("precision mediump float;"));
     assert!(WATER_FRAGMENT_GLES2.contains("texture2D("));
+    assert!(WATER_FRAGMENT_GLES2.contains("reflectionTexture"));
+    assert!(WATER_FRAGMENT_GLES2.contains("pow(1.0 - max(dot(n, v)"));
+    assert!(SOFT_SHADOW_FRAGMENT_GLES2.contains("smoothstep"));
 }
 
 #[test]

@@ -112,6 +112,18 @@ void main() {
 }
 "#;
 
+pub const SOFT_SHADOW_FRAGMENT_GLES2: &str = r#"
+#version 100
+precision mediump float;
+uniform vec4 colDiffuse;
+varying vec2 fragTexCoord;
+void main() {
+    float radius = length((fragTexCoord - 0.5) * 2.0);
+    float fade = 1.0 - smoothstep(0.18, 1.0, radius);
+    gl_FragColor = vec4(colDiffuse.rgb, colDiffuse.a * fade);
+}
+"#;
+
 pub const GRADE_FRAGMENT_GLES2: &str = r#"
 #version 100
 precision mediump float;

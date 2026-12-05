@@ -14,10 +14,12 @@ mod render_hud;
 mod render_objects;
 mod render_scene;
 mod render_targets;
+mod soft_shadows;
 mod water;
 
 use lighting::{LightingProgram, rgb, set};
 use render_targets::{BloomTargets, PostTargets};
+use soft_shadows::SoftShadowProgram;
 use water::{WaterProgram, WaterSurface};
 
 unsafe extern "C" {
@@ -29,6 +31,7 @@ pub struct Renderer {
     lit: LightingProgram,
     ultra: LightingProgram,
     water: WaterProgram,
+    soft_shadows: SoftShadowProgram,
     grade: Shader,
     bright: Shader,
     blur: Shader,
@@ -44,6 +47,7 @@ impl Renderer {
         let lit = LightingProgram::new(shaders::FRAGMENT_GLES2, false);
         let ultra = LightingProgram::new(shaders::ULTRA_FRAGMENT_GLES2, true);
         let water = WaterProgram::new();
+        let soft_shadows = SoftShadowProgram::new();
         let grade = post_shader(shaders::GRADE_FRAGMENT_GLES2);
         let bright = post_shader(shaders::BRIGHT_FRAGMENT_GLES2);
         let blur = post_shader(shaders::BLUR_FRAGMENT_GLES2);
@@ -59,6 +63,7 @@ impl Renderer {
             lit,
             ultra,
             water,
+            soft_shadows,
             grade,
             bright,
             blur,
@@ -81,7 +86,7 @@ impl Renderer {
         let camera = render_scene::camera(frame, effects.active);
         BeginDrawing();
         if effects.active == QualityTier::Low {
-            render_scene::draw_world(frame, effects.active, camera, &self.lit, None);
+            render_scene::draw_world(frame, effects.active, camera, &self.lit, None, None);
         } else {
             let targets = self
                 .targets
@@ -113,6 +118,7 @@ impl Renderer {
                 camera,
                 self.program(effects.active),
                 water,
+                self.soft_shadows.valid.then_some(self.soft_shadows.shader),
             );
             EndTextureMode();
             let bloom = if effects.bloom_divisor == 4 {
@@ -148,7 +154,7 @@ impl Renderer {
                 quarter_bloom: false,
                 half_bloom: false,
                 reflection: false,
-                ultra_showcase: self.ultra.valid,
+                ultra_showcase: self.ultra.valid && self.soft_shadows.valid,
             };
         };
         let current_size = (screen_width(), screen_height());
@@ -164,8 +170,8 @@ impl Renderer {
                     .as_ref()
                     .is_some_and(BloomTargets::available),
             half_bloom: post_ready && targets.half.as_ref().is_some_and(BloomTargets::available),
-            reflection: self.water.valid && targets.reflection_available(),
-            ultra_showcase: self.ultra.valid,
+            reflection: post_ready && self.water.valid && targets.reflection_available(),
+            ultra_showcase: self.ultra.valid && self.soft_shadows.valid,
         }
     }
 
@@ -266,6 +272,7 @@ impl Drop for Renderer {
             unload_shader(self.lit.shader);
             unload_shader(self.ultra.shader);
             unload_shader(self.water.shader);
+            unload_shader(self.soft_shadows.shader);
             unload_shader(self.grade);
             unload_shader(self.bright);
             unload_shader(self.blur);

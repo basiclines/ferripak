@@ -3,6 +3,7 @@ use std::ffi::CString;
 use raylib::*;
 
 use super::{LightingProgram, QualityTier, SceneFrame, color, render_objects, set};
+use crate::gameplay::state::TICKS_PER_SECOND;
 use crate::visuals::shaders;
 
 pub(super) const WATER_PLANE_Y: f32 = -0.045;
@@ -59,7 +60,11 @@ impl WaterProgram {
             self.uniforms[1],
             &[size.0 as f32, size.1 as f32],
         );
-        set(self.shader, self.uniforms[2], &(frame.tick as f32));
+        set(
+            self.shader,
+            self.uniforms[2],
+            &(frame.tick as f32 / f32::from(TICKS_PER_SECOND)),
+        );
         set(
             self.shader,
             self.uniforms[3],

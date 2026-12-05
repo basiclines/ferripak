@@ -1,0 +1,141 @@
+use hopper_crossing::{
+    gameplay::{GameMode, GameState},
+    visuals::{
+        QualityTier,
+        meshes::GeometryStyle,
+        postfx::{EffectCapabilities, plan},
+        scene::{LaneKind, MovingMesh, SceneryKind, build_frame, build_frame_with_capabilities},
+        shaders::{
+            BLUR_FRAGMENT_GLES2, BRIGHT_FRAGMENT_GLES2, FRAGMENT_GLES2, GRADE_FRAGMENT_GLES2,
+            ULTRA_FRAGMENT_GLES2, VERTEX_GLES2, WATER_FRAGMENT_GLES2,
+        },
+    },
+};
+
+fn snapshot() -> hopper_crossing::gameplay::GameSnapshot {
+    GameState::with_seed(0x4843_5033, GameMode::Playing).snapshot()
+}
+
+#[test]
+fn shader_sources_use_the_gles2_glsl_es_100_surface() {
+    let shaders = [
+        VERTEX_GLES2,
+        FRAGMENT_GLES2,
+        ULTRA_FRAGMENT_GLES2,
+        WATER_FRAGMENT_GLES2,
+        GRADE_FRAGMENT_GLES2,
+        BRIGHT_FRAGMENT_GLES2,
+        BLUR_FRAGMENT_GLES2,
+    ];
+
+    for source in shaders {
+        assert!(source.starts_with("\n#version 100"));
+        assert!(!source.contains("#version 330"));
+        assert!(!source.contains("layout("));
+        assert!(!source.contains("texture("));
+    }
+    assert!(FRAGMENT_GLES2.contains("precision mediump float;"));
+    assert!(WATER_FRAGMENT_GLES2.contains("texture2D("));
+}
+
+#[test]
+fn all_quality_tiers_have_distinct_scene_and_postfx_plans() {
+    let snapshot = snapshot();
+    let low = build_frame(&snapshot, QualityTier::Low);
+    let medium = build_frame(&snapshot, QualityTier::Medium);
+    let high = build_frame(&snapshot, QualityTier::High);
+    let ultra = build_frame(&snapshot, QualityTier::Ultra);
+
+    assert_eq!(low.tier, QualityTier::Low);
+    assert_eq!(medium.tier, QualityTier::Medium);
+    assert_eq!(high.tier, QualityTier::High);
+    assert_eq!(ultra.tier, QualityTier::Ultra);
+    assert!(!low.effects.bloom);
+    assert_eq!(medium.effects.bloom_divisor, 4);
+    assert!(!medium.effects.reflection);
+    assert_eq!(high.effects.bloom_divisor, 2);
+    assert!(high.effects.reflection);
+    assert_eq!(ultra.meshes.courier_parts, 8);
+    assert!(ultra.effects.soft_shadows);
+    assert_eq!(low.meshes.courier_style, GeometryStyle::Faceted);
+    assert_eq!(medium.meshes.courier_style, GeometryStyle::Beveled);
+    assert_eq!(ultra.meshes.vehicle_style, GeometryStyle::Showcase);
+    assert_ne!(low.meshes, medium.meshes);
+    assert_ne!(medium.meshes, high.meshes);
+    assert_ne!(high.meshes, ultra.meshes);
+}
+
+#[test]
+fn missing_targets_fall_back_to_the_highest_supported_tier() {
+    let capabilities = EffectCapabilities {
+        quarter_bloom: true,
+        half_bloom: false,
+        reflection: false,
+        ultra_showcase: false,
+    };
+    let frame = build_frame_with_capabilities(&snapshot(), QualityTier::Ultra, capabilities);
+
+    assert_eq!(frame.requested_tier, QualityTier::Ultra);
+    assert_eq!(frame.tier, QualityTier::Medium);
+    assert_eq!(frame.hud.quality_badge, "FX MEDIUM");
+    assert_eq!(plan(QualityTier::High, false).active, QualityTier::Low);
+}
+
+#[test]
+fn scene_contains_full_board_hazards_docks_and_readable_hud() {
+    let state = GameState::with_seed(0x4843_5033, GameMode::Playing);
+    let before = state.clone();
+    let frame = build_frame(&state.snapshot(), QualityTier::High);
+
+    assert_eq!(state, before);
+    assert_eq!(frame.lanes.len(), 13);
+    assert_eq!(frame.lanes[1].kind, LaneKind::Road);
+    assert_eq!(frame.lanes[6].kind, LaneKind::Median);
+    assert_eq!(frame.lanes[7].kind, LaneKind::River);
+    assert_eq!(frame.lanes[12].kind, LaneKind::Destination);
+    assert_eq!(frame.docks.iter().filter(|dock| dock.active).count(), 1);
+    assert!((25..=45).contains(&frame.objects.len()));
+    assert!(
+        frame
+            .objects
+            .iter()
+            .any(|object| { matches!(object.kind, MovingMesh::Hauler | MovingMesh::ServiceDrone) })
+    );
+    assert!(frame.objects.iter().any(|object| {
+        matches!(
+            object.kind,
+            MovingMesh::MaintenanceSkiff | MovingMesh::IceRaft
+        )
+    }));
+    assert_eq!(frame.hud.quality_badge, "FX HIGH");
+    assert_eq!(frame.hud.lives, 3);
+    assert_eq!(frame.scenery.len(), 5);
+    assert!(
+        frame
+            .scenery
+            .iter()
+            .any(|prop| prop.kind == SceneryKind::FreightArch)
+    );
+}
+
+#[test]
+fn surge_scene_adds_icebreaker_and_warning_without_gameplay_writes() {
+    let mut state = GameState::with_seed(0x4843_5033, GameMode::Playing);
+    state.run.stage = 3;
+    state.run.timer_ticks = 600;
+    let before = state.clone();
+    let frame = build_frame(&state.snapshot(), QualityTier::Ultra);
+
+    assert_eq!(state, before);
+    assert_eq!(
+        frame.hud.warning,
+        hopper_crossing::visuals::hud::HudWarning::Surge
+    );
+    assert!(
+        frame
+            .objects
+            .iter()
+            .any(|object| object.kind == MovingMesh::Icebreaker)
+    );
+    assert_eq!(frame.palette.beacon, [255, 142, 113]);
+}

@@ -39,7 +39,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Performance snapshot](performance.md): retained measurements, not frame-rate promises.
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
 - Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
-- Hopper Crossing presentation reviewed at `db862be8ea42`: `games/hopper-crossing/src/visuals/scene.rs::{build_frame,ultra_camera_offset}`, `games/hopper-crossing/src/visuals/renderer.rs::Renderer::{draw,capabilities}`, `games/hopper-crossing/src/visuals/renderer/{render_scene.rs::camera,water.rs::WaterProgram::draw_reflection,soft_shadows.rs}`, and `games/hopper-crossing/src/visuals/postfx.rs::plan_with_capabilities` for scene composition, rendering, and quality fallback.
+- Hopper Crossing presentation reviewed at `7fa27112f3a3`: `games/hopper-crossing/src/visuals/scene.rs::{build_frame,ultra_camera_offset}`, `games/hopper-crossing/src/visuals/renderer.rs::Renderer::{draw,capabilities}`, `games/hopper-crossing/src/visuals/renderer/{lighting.rs::LightingProgram::{set_frame,set_object_emission},render_scene.rs::camera,water.rs::WaterProgram::draw_reflection,soft_shadows.rs}`, and `games/hopper-crossing/src/visuals/postfx.rs::plan_with_capabilities` for scene composition, object-scoped emission, rendering, and quality fallback.
 
 ## Rules
 

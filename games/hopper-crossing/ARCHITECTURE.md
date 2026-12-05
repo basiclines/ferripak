@@ -88,7 +88,7 @@ scene rendering.
 - `visuals/hud.rs` derives presentation data from a snapshot.
 - `visuals/renderer.rs` owns WASM resource lifecycle and dispatches drawing; `renderer/lighting.rs` checks and updates lighting programs, `renderer/water.rs` owns the checked river-reflection pass and water shader, `renderer/soft_shadows.rs` draws shader-feathered Ultra contact shadows, `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, `renderer/render_scene.rs` draws the world frame and bounded Ultra courier tracking, `renderer/render_objects.rs` draws tier-specific objects and detailed river reflections, and `renderer/render_hud.rs` draws the HUD. The Ultra tracking is separate from the unwired `CameraRig` modes. High and Ultra are reported active only when reflection targets and the water shader are available; Ultra also requires the metallic and soft-shadow programs.
 - `fx_audio/synth.rs` maps bounded game events to `CueBatch` values and schedules SDK playback through `FxAudio`.
-- `fx_audio/camera.rs` derives camera presentation through `CameraRig` without affecting hitboxes; the shell and renderer do not yet consume its frames.
+- `fx_audio/camera.rs` derives camera presentation through `CameraRig` without affecting hitboxes; Dynamic Chase eases during hops and requests full-board framing for dock arrivals and third-stage surges, while Arcade Overhead remains fixed. The shell and renderer do not yet consume its frames.
 
 ## Constraints
 

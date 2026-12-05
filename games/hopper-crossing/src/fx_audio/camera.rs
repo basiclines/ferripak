@@ -1,9 +1,14 @@
-use crate::gameplay::{GameMode, GameSnapshot};
+use crate::gameplay::{
+    GameMode, GameSnapshot,
+    entities::{CELL_Q8, DOCK_ROW},
+    stages::SURGE_DURATION_TICKS,
+};
 
 const BOARD_CENTER: [f32; 2] = [5.0, 6.0];
 const MAX_OFFSET: [f32; 2] = [0.55, 0.45];
 const SPRING: f32 = 0.18;
 const DAMPING: f32 = 0.52;
+const DOCK_WIDEN_TICKS: u8 = 30;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CameraMode {
@@ -18,6 +23,7 @@ pub struct CameraFrame {
     pub focus: [f32; 2],
     pub offset: [f32; 2],
     pub bank: f32,
+    pub wide: bool,
     pub sweep: bool,
     pub motion_enabled: bool,
 }
@@ -28,6 +34,8 @@ pub struct CameraRig {
     previous_x: bool,
     focus: [f32; 2],
     velocity: [f32; 2],
+    previous_deliveries: Option<u8>,
+    dock_widen_ticks: u8,
     initialized: bool,
 }
 
@@ -45,12 +53,29 @@ impl CameraRig {
         }
         self.previous_x = x_held;
 
-        let moving = !matches!(snapshot.mode, GameMode::Attract | GameMode::Paused);
+        let moving = matches!(snapshot.mode, GameMode::Playing | GameMode::StageClear);
         let sweep = snapshot.mode == GameMode::StageClear;
-        let target = if self.mode == CameraMode::DynamicChase && moving && !sweep {
+        if self
+            .previous_deliveries
+            .is_some_and(|previous| snapshot.deliveries > previous)
+        {
+            self.dock_widen_ticks = DOCK_WIDEN_TICKS;
+        } else {
+            self.dock_widen_ticks = self.dock_widen_ticks.saturating_sub(1);
+        }
+        self.previous_deliveries = Some(snapshot.deliveries);
+
+        let dock_approach =
+            snapshot.hop_active && snapshot.courier.hop_to_q8.1 >= DOCK_ROW * CELL_Q8;
+        let surge = snapshot.stage % 3 == 0 && snapshot.timer_ticks <= SURGE_DURATION_TICKS;
+        let wide = self.mode == CameraMode::DynamicChase
+            && (sweep || dock_approach || self.dock_widen_ticks > 0 || surge);
+        let tracking_hop =
+            self.mode == CameraMode::DynamicChase && moving && snapshot.hop_active && !wide;
+        let target = if tracking_hop {
             [
-                f32::from(snapshot.courier.position.x),
-                f32::from(snapshot.courier.position.y),
+                f32::from(snapshot.courier.current_q8.0) / f32::from(CELL_Q8),
+                f32::from(snapshot.courier.current_q8.1) / f32::from(CELL_Q8),
             ]
         } else {
             BOARD_CENTER
@@ -61,7 +86,11 @@ impl CameraRig {
         }
         self.spring_toward(target, moving);
 
-        let offset = if self.mode == CameraMode::DynamicChase && moving {
+        if self.mode == CameraMode::ArcadeOverhead {
+            self.focus = BOARD_CENTER;
+            self.velocity = [0.0; 2];
+        }
+        let offset = if self.mode == CameraMode::DynamicChase && moving && !wide {
             [
                 (self.focus[0] - BOARD_CENTER[0]).clamp(-MAX_OFFSET[0], MAX_OFFSET[0]),
                 (self.focus[1] - BOARD_CENTER[1]).clamp(-MAX_OFFSET[1], MAX_OFFSET[1]),
@@ -73,11 +102,13 @@ impl CameraRig {
             mode: self.mode,
             focus: self.focus,
             offset,
-            bank: if moving {
+            bank: if self.mode == CameraMode::DynamicChase && moving && snapshot.hop_active && !wide
+            {
                 (self.velocity[0] * 0.15).clamp(-0.1, 0.1)
             } else {
                 0.0
             },
+            wide,
             sweep,
             motion_enabled: moving,
         }

@@ -3,7 +3,10 @@ use hopper_crossing::{
         camera::{CameraMode, CameraRig},
         synth::{self, FxAudio, Wave},
     },
-    gameplay::{GameEvent, GameEventKind, GameMode, GameState},
+    gameplay::{
+        GameEvent, GameEventKind, GameMode, GameState,
+        entities::{CELL_Q8, DOCK_ROW},
+    },
 };
 
 fn event(kind: GameEventKind, tick: u32) -> GameEvent {
@@ -136,8 +139,98 @@ fn camera_toggle_override_and_motion_states_are_consistent() {
     let frame = dynamic.update(None, false, &paused);
     assert!(!frame.motion_enabled);
     assert_eq!(frame.offset, [0.0, 0.0]);
+    assert_eq!(frame.bank, 0.0);
 
     let mut clear = snapshot;
     clear.mode = GameMode::StageClear;
-    assert!(dynamic.update(None, false, &clear).sweep);
+    let frame = dynamic.update(None, false, &clear);
+    assert!(frame.sweep);
+    assert!(frame.wide);
+}
+
+#[test]
+fn dynamic_chase_tracks_hops_then_recenters_and_arcade_stays_fixed() {
+    let state = GameState::new();
+    let mut snapshot = state.snapshot();
+    snapshot.courier.position.x = 8;
+    snapshot.courier.position.y = 10;
+    snapshot.courier.current_q8 = (8 * CELL_Q8, 10 * CELL_Q8);
+
+    let mut rig = CameraRig::default();
+    let mut frame = rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    for _ in 0..40 {
+        frame = rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    }
+    assert!(frame.offset.iter().all(|offset| offset.abs() < 0.01));
+    assert_eq!(frame.bank, 0.0);
+
+    snapshot.hop_active = true;
+    for _ in 0..10 {
+        frame = rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    }
+    assert_ne!(frame.offset, [0.0, 0.0]);
+    assert_ne!(frame.bank, 0.0);
+    assert!(frame.offset.iter().all(|offset| offset.abs() <= 0.55));
+
+    snapshot.hop_active = false;
+    for _ in 0..60 {
+        rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    }
+    frame = rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    assert!(frame.offset.iter().all(|offset| offset.abs() < 0.01));
+    assert_eq!(frame.bank, 0.0);
+
+    snapshot.hop_active = true;
+    for _ in 0..10 {
+        rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    }
+    frame = rig.update(Some(CameraMode::ArcadeOverhead), false, &snapshot);
+    assert_eq!(frame.focus, [5.0, 6.0]);
+    assert_eq!(frame.offset, [0.0, 0.0]);
+    assert_eq!(frame.bank, 0.0);
+}
+
+#[test]
+fn dock_arrival_and_third_stage_surge_widen_dynamic_camera() {
+    let state = GameState::new();
+    let mut snapshot = state.snapshot();
+    let mut rig = CameraRig::default();
+    rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+
+    snapshot.courier.position.y = DOCK_ROW - 1;
+    snapshot.courier.hop_to_q8 = (5 * CELL_Q8, DOCK_ROW * CELL_Q8);
+    snapshot.hop_active = true;
+    let frame = rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    assert!(frame.wide);
+    assert_eq!(frame.offset, [0.0, 0.0]);
+
+    snapshot.courier.position.y = 0;
+    snapshot.hop_active = false;
+    snapshot.deliveries = 1;
+    assert!(
+        rig.update(Some(CameraMode::DynamicChase), false, &snapshot)
+            .wide
+    );
+    for _ in 0..29 {
+        assert!(
+            rig.update(Some(CameraMode::DynamicChase), false, &snapshot)
+                .wide
+        );
+    }
+    assert!(
+        !rig.update(Some(CameraMode::DynamicChase), false, &snapshot)
+            .wide
+    );
+
+    snapshot.stage = 3;
+    snapshot.timer_ticks = 600;
+    let frame = rig.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    assert!(frame.wide);
+    assert!(!frame.sweep);
+
+    snapshot.timer_ticks = 601;
+    assert!(
+        !rig.update(Some(CameraMode::DynamicChase), false, &snapshot)
+            .wide
+    );
 }

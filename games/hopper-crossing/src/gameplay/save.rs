@@ -107,10 +107,10 @@ pub fn encode_state(state: &GameState) -> [u8; SAVE_SIZE] {
         &mut bytes[CURRENT_START..CURRENT_START + CURRENT_SIZE],
     );
 
-    let count = usize::from(state.history_count).min(HISTORY_TICKS);
-    let oldest = (usize::from(state.history_head) + HISTORY_TICKS - count) % HISTORY_TICKS;
+    let count = usize::from(state.rewind.history_count).min(HISTORY_TICKS);
+    let oldest = (usize::from(state.rewind.history_head) + HISTORY_TICKS - count) % HISTORY_TICKS;
     for index in 0..count {
-        let record = state.history[(oldest + index) % HISTORY_TICKS];
+        let record = state.rewind.history[(oldest + index) % HISTORY_TICKS];
         let start = HISTORY_START + index * HISTORY_RECORD_SIZE;
         encode_history(record, &mut bytes[start..start + HISTORY_RECORD_SIZE]);
     }
@@ -170,29 +170,32 @@ fn decode_current(current: &[u8]) -> Result<GameState, SaveError> {
     }
 
     let mut state = GameState::with_seed(read_u32(current, 40), mode);
-    state.stage = stage;
-    state.wave = wave;
-    state.deliveries = deliveries;
-    state.target = target;
-    state.combo = combo;
-    state.timer_ticks = read_u16(current, 32);
-    state.stage_clear_ticks = read_u16(current, 34);
+    state.run.stage = stage;
+    state.run.wave = wave;
+    state.run.deliveries = deliveries;
+    state.run.target = target;
+    state.run.combo = combo;
+    state.run.timer_ticks = read_u16(current, 32);
+    state.run.stage_clear_ticks = read_u16(current, 34);
     state.tick = read_u32(current, 36);
-    state.stage_seed = read_u32(current, 40);
-    state.rng_state = read_u32(current, 44);
-    for (index, phase) in state.lane_phases.iter_mut().enumerate() {
+    state.run.stage_seed = read_u32(current, 40);
+    state.run.rng_state = read_u32(current, 44);
+    for (index, phase) in state.world.lane_phases.iter_mut().enumerate() {
         *phase = read_u16(current, 48 + index * 2);
     }
-    state.pickup_mask = read_u32(current, 68);
-    state.carrier_lane = current[72] as i8;
-    state.carrier_slot = current[73];
-    state.carrier_offset = read_u16(current, 74);
-    if !(-1..=4).contains(&state.carrier_lane) {
+    state.world.pickup_mask = read_u32(current, 68);
+    state.world.carrier_lane = current[72] as i8;
+    state.world.carrier_slot = current[73];
+    state.world.carrier_offset = read_u16(current, 74);
+    if !(-1..=4).contains(&state.world.carrier_lane) {
         return Err(SaveError::InvalidState);
     }
-    state.committed_lives = read_u32(current, 76);
-    state.reward_ledger.copy_from_slice(&current[80..128]);
-    state.held_input = read_u16(current, 26);
+    state.rewind.committed_lives = read_u32(current, 76);
+    state
+        .rewind
+        .reward_ledger
+        .copy_from_slice(&current[80..128]);
+    state.world.held_input = read_u16(current, 26);
     state.score = read_u32(current, 28);
     state.courier = Courier {
         position: GridPosition::from_q8(read_i16(current, 8), read_i16(current, 10)),
@@ -217,7 +220,7 @@ fn decode_current(current: &[u8]) -> Result<GameState, SaveError> {
 }
 
 fn decode_history_section(state: &mut GameState, bytes: &[u8]) -> Result<(), SaveError> {
-    state.history = [HistoryRecord::default(); HISTORY_TICKS];
+    state.rewind.history = [HistoryRecord::default(); HISTORY_TICKS];
     let head = read_u16(bytes, HISTORY_META_START);
     let count = usize::from(read_u16(bytes, HISTORY_META_START + 2));
     if count > HISTORY_TICKS || head != (count % HISTORY_TICKS) as u16 {
@@ -227,7 +230,7 @@ fn decode_history_section(state: &mut GameState, bytes: &[u8]) -> Result<(), Sav
         let start = HISTORY_START + index * HISTORY_RECORD_SIZE;
         let record_bytes = &bytes[start..start + HISTORY_RECORD_SIZE];
         if index < count {
-            state.history[index] = decode_history(record_bytes)?;
+            state.rewind.history[index] = decode_history(record_bytes)?;
         } else if record_bytes.iter().any(|byte| *byte != 0) {
             return Err(SaveError::NonzeroReservedBytes);
         }
@@ -238,19 +241,19 @@ fn decode_history_section(state: &mut GameState, bytes: &[u8]) -> Result<(), Sav
     {
         return Err(SaveError::NonzeroReservedBytes);
     }
-    state.history_count = count as u16;
-    state.history_head = head;
+    state.rewind.history_count = count as u16;
+    state.rewind.history_head = head;
     Ok(())
 }
 
 fn encode_current(state: &GameState, current: &mut [u8]) {
     current[0] = state.mode as u8;
-    current[1] = state.stage;
-    current[2] = state.wave;
-    current[3] = state.deliveries;
-    current[4] = state.target;
+    current[1] = state.run.stage;
+    current[2] = state.run.wave;
+    current[3] = state.run.deliveries;
+    current[4] = state.run.target;
     current[5] = state.courier.lives;
-    current[6] = state.combo;
+    current[6] = state.run.combo;
     current[7] = state.courier.rewind_charges;
     write_i16(current, 8, state.courier.current_q8.0);
     write_i16(current, 10, state.courier.current_q8.1);
@@ -264,22 +267,22 @@ fn encode_current(state: &GameState, current: &mut [u8]) {
     current[23] = u8::from(state.courier.hopping());
     current[24] = state.courier.landing_grace;
     current[25] = state.courier.lethal_grace;
-    write_u16(current, 26, state.held_input);
+    write_u16(current, 26, state.world.held_input);
     write_u32(current, 28, state.score);
-    write_u16(current, 32, state.timer_ticks);
-    write_u16(current, 34, state.stage_clear_ticks);
+    write_u16(current, 32, state.run.timer_ticks);
+    write_u16(current, 34, state.run.stage_clear_ticks);
     write_u32(current, 36, state.tick);
-    write_u32(current, 40, state.stage_seed);
-    write_u32(current, 44, state.rng_state);
-    for (index, phase) in state.lane_phases.iter().enumerate() {
+    write_u32(current, 40, state.run.stage_seed);
+    write_u32(current, 44, state.run.rng_state);
+    for (index, phase) in state.world.lane_phases.iter().enumerate() {
         write_u16(current, 48 + index * 2, *phase);
     }
-    write_u32(current, 68, state.pickup_mask);
-    current[72] = state.carrier_lane as u8;
-    current[73] = state.carrier_slot;
-    write_u16(current, 74, state.carrier_offset);
-    write_u32(current, 76, state.committed_lives);
-    current[80..128].copy_from_slice(&state.reward_ledger);
+    write_u32(current, 68, state.world.pickup_mask);
+    current[72] = state.world.carrier_lane as u8;
+    current[73] = state.world.carrier_slot;
+    write_u16(current, 74, state.world.carrier_offset);
+    write_u32(current, 76, state.rewind.committed_lives);
+    current[80..128].copy_from_slice(&state.rewind.reward_ledger);
 }
 
 fn encode_history(record: HistoryRecord, bytes: &mut [u8]) {

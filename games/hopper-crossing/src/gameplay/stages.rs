@@ -45,9 +45,9 @@ impl LaneProfile {
 }
 
 pub fn initialize(state: &mut GameState) {
-    state.rng_state = state.stage_seed.max(1);
-    for index in 0..state.lane_phases.len() {
-        state.lane_phases[index] = random_next(state) as u16;
+    state.run.rng_state = state.run.stage_seed.max(1);
+    for index in 0..state.world.lane_phases.len() {
+        state.world.lane_phases[index] = random_next(state) as u16;
     }
 }
 
@@ -64,19 +64,19 @@ pub const fn dock_x(target: u8) -> i16 {
 }
 
 pub fn road_speed_q16(state: &GameState, lane: u8) -> i32 {
-    LaneProfile::new(LaneKind::Road, lane).speed_q16(state.wave)
+    LaneProfile::new(LaneKind::Road, lane).speed_q16(state.run.wave)
 }
 
 pub fn river_speed_q16(state: &GameState, lane: u8) -> i32 {
-    LaneProfile::new(LaneKind::River, lane).speed_q16(state.wave)
+    LaneProfile::new(LaneKind::River, lane).speed_q16(state.run.wave)
 }
 
 pub fn traffic_count(state: &GameState, lane: u8) -> u8 {
-    3 + (mix(state.stage_seed ^ u32::from(lane) * 0x27d4_eb2d) % 3) as u8
+    3 + (mix(state.run.stage_seed ^ u32::from(lane) * 0x27d4_eb2d) % 3) as u8
 }
 
 pub fn carrier_count(state: &GameState, lane: u8) -> u8 {
-    2 + (mix(state.stage_seed.rotate_left(7) ^ u32::from(lane) * 0x1656_67b1) % 3) as u8
+    2 + (mix(state.run.stage_seed.rotate_left(7) ^ u32::from(lane) * 0x1656_67b1) % 3) as u8
 }
 
 pub fn traffic_x_q8(state: &GameState, lane: u8, slot: u8, tick: u32) -> i32 {
@@ -112,7 +112,7 @@ fn moving_x_q8(
     speed_q16: i32,
     direction: i32,
 ) -> i32 {
-    let phase = i64::from(state.lane_phases[usize::from(phase_index)]);
+    let phase = i64::from(state.world.lane_phases[usize::from(phase_index)]);
     let phase_x = phase * BOARD_WIDTH_Q8 / 65_536;
     let spacing = BOARD_WIDTH_Q8 / i64::from(count);
     let velocity =
@@ -122,33 +122,33 @@ fn moving_x_q8(
 }
 
 pub fn submerged_lane(state: &GameState) -> u8 {
-    (mix(state.stage_seed.rotate_left(13)) % 5) as u8
+    (mix(state.run.stage_seed.rotate_left(13)) % 5) as u8
 }
 
 pub fn lane_is_submerged(state: &GameState, lane: u8, tick: u32) -> bool {
-    let phase = (tick + u32::from(state.lane_phases[usize::from(lane + 5)])) % 240;
+    let phase = (tick + u32::from(state.world.lane_phases[usize::from(lane + 5)])) % 240;
     lane == submerged_lane(state) && (30..120).contains(&phase)
 }
 
 pub fn lane_is_telegraphing(state: &GameState, lane: u8, tick: u32) -> bool {
-    let phase = (tick + u32::from(state.lane_phases[usize::from(lane + 5)])) % 240;
+    let phase = (tick + u32::from(state.world.lane_phases[usize::from(lane + 5)])) % 240;
     lane == submerged_lane(state) && phase < 30
 }
 
 pub fn surge_active(state: &GameState) -> bool {
-    state.stage % 3 == 0 && state.timer_ticks <= 600
+    state.run.stage % 3 == 0 && state.run.timer_ticks <= 600
 }
 
 pub fn surge_lane(state: &GameState) -> u8 {
-    (mix(state.stage_seed ^ 0x1ceb_4a7e) % 5) as u8
+    (mix(state.run.stage_seed ^ 0x1ceb_4a7e) % 5) as u8
 }
 
 pub fn icebreaker_x_q8(state: &GameState) -> i32 {
-    let elapsed = 600_u32.saturating_sub(u32::from(state.timer_ticks));
+    let elapsed = 600_u32.saturating_sub(u32::from(state.run.timer_ticks));
     let progress = elapsed.min(600) as i64;
     let travel = BOARD_WIDTH_Q8 + 666;
     let offset = travel * progress / 600;
-    if mix(state.stage_seed) & 1 == 0 {
+    if mix(state.run.stage_seed) & 1 == 0 {
         (-333 + offset) as i32
     } else {
         (BOARD_WIDTH_Q8 + 333 - offset) as i32
@@ -182,7 +182,7 @@ pub fn spark_position_at(id: u8, seed: u32, tick: u32) -> (i16, i16) {
 }
 
 pub fn carrier_length_q8(state: &GameState, lane: u8, slot: u8) -> i32 {
-    435 + (mix(state.stage_seed ^ u32::from(lane) * 31 + u32::from(slot) * 131) % 232) as i32
+    435 + (mix(state.run.stage_seed ^ u32::from(lane) * 31 + u32::from(slot) * 131) % 232) as i32
 }
 
 pub const fn vehicle_length_q8(lane: u8, slot: u8) -> i32 {
@@ -193,14 +193,14 @@ pub fn claim_reward(state: &mut GameState, reward_id: u16) -> bool {
     let byte = usize::from(reward_id / 8);
     let bit = reward_id % 8;
     let mask = 1 << bit;
-    let was_new = state.reward_ledger[byte] & mask == 0;
-    state.reward_ledger[byte] |= mask;
+    let was_new = state.rewind.reward_ledger[byte] & mask == 0;
+    state.rewind.reward_ledger[byte] |= mask;
     was_new
 }
 
 pub fn random_next(state: &mut GameState) -> u32 {
-    state.rng_state = mix(state.rng_state);
-    state.rng_state
+    state.run.rng_state = mix(state.run.rng_state);
+    state.run.rng_state
 }
 
 fn mix(mut value: u32) -> u32 {

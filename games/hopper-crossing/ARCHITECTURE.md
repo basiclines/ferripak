@@ -57,9 +57,9 @@ CameraFrame` are pure event/snapshot consumers.
 
 ## Module map
 
-- `gameplay/state.rs` owns modes, transitions, and immutable snapshots.
+- `gameplay/state.rs` owns modes, transitions, and immutable snapshots; `GameState` groups stage/run progress, world motion, and rewind history into separate domain structs.
 - `gameplay/entities.rs` owns grid coordinates and simulation entities.
-- `gameplay/rules.rs` owns fixed-step input, scoring, rewind, and mode transitions.
+- `gameplay/rules.rs` owns fixed-step dispatch and mode transitions; `gameplay/rules/active.rs`, `progression.rs`, and `history.rs` separate tick phases, progression, and rewind history.
 - `gameplay/physics.rs` owns swept fixed-point collisions, carrier support/riding, and pickups.
 - `gameplay/stages.rs` owns lane profiles and deterministic wave scaling.
 - `gameplay/bot.rs` emits ordinary input intents for attract play.

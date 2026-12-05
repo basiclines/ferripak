@@ -30,7 +30,7 @@ impl HopperCrossing {
     fn persist_best_score(&self) {
         let record = save::PersistentRecord {
             best_score: self.state.best_score,
-            wave: u16::from(self.state.wave),
+            wave: u16::from(self.state.run.wave),
         };
         ferripak::save::write(&record.encode());
     }

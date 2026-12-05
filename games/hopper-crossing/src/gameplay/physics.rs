@@ -70,12 +70,12 @@ fn interpolate(from: i16, to: i16, sample: i32) -> i16 {
 pub(crate) fn update_carrier(state: &mut GameState, position: (i16, i16)) -> bool {
     let row = i32::from(position.1).div_euclid(i32::from(CELL_Q8));
     if !(i32::from(FIRST_RIVER_ROW)..=i32::from(LAST_RIVER_ROW)).contains(&row) {
-        state.carrier_lane = -1;
+        state.world.carrier_lane = -1;
         return true;
     }
     let lane = (row - i32::from(FIRST_RIVER_ROW)) as u8;
     if stages::lane_is_submerged(state, lane, state.tick) {
-        state.carrier_lane = -1;
+        state.world.carrier_lane = -1;
         return false;
     }
     for slot in 0..stages::carrier_count(state, lane) {
@@ -91,13 +91,13 @@ pub(crate) fn update_carrier(state: &mut GameState, position: (i16, i16)) -> boo
         if !carry_with_carrier(state, lane, slot, carrier_x, position) {
             return false;
         }
-        state.carrier_lane = lane as i8;
-        state.carrier_slot = slot;
-        state.carrier_offset = (i32::from(state.courier.current_q8.0) - carrier_x)
+        state.world.carrier_lane = lane as i8;
+        state.world.carrier_slot = slot;
+        state.world.carrier_offset = (i32::from(state.courier.current_q8.0) - carrier_x)
             .rem_euclid(BOARD_COLUMNS as i32 * 256) as u16;
         return true;
     }
-    state.carrier_lane = -1;
+    state.world.carrier_lane = -1;
     false
 }
 
@@ -108,7 +108,10 @@ fn carry_with_carrier(
     carrier_x: i32,
     position: (i16, i16),
 ) -> bool {
-    if state.courier.hopping() || state.carrier_lane != lane as i8 || state.carrier_slot != slot {
+    if state.courier.hopping()
+        || state.world.carrier_lane != lane as i8
+        || state.world.carrier_slot != slot
+    {
         return true;
     }
     let previous = stages::carrier_x_q8(state, lane, slot, state.tick.saturating_sub(1));
@@ -119,12 +122,12 @@ fn carry_with_carrier(
     } else if delta < -board_width / 2 {
         delta += board_width;
     }
-    if state.held_input & 1 != 0 {
+    if state.world.held_input & 1 != 0 {
         delta = delta * 35 / 100;
     }
     let carried_x = i32::from(position.0) + delta;
     if !(0..board_width).contains(&carried_x) {
-        state.carrier_lane = -1;
+        state.world.carrier_lane = -1;
         return false;
     }
     state.courier.current_q8.0 = carried_x as i16;
@@ -140,16 +143,16 @@ pub(crate) fn collect_sparks(
 ) {
     for id in 0..SPARK_COUNT {
         let mask = 1_u32 << id;
-        if state.pickup_mask & mask != 0 {
+        if state.world.pickup_mask & mask != 0 {
             continue;
         }
-        let (x, y) = stages::spark_position_at(id, state.stage_seed, state.tick);
+        let (x, y) = stages::spark_position_at(id, state.run.stage_seed, state.tick);
         if (i32::from(position.0) - i32::from(x * CELL_Q8)).abs() > PLAYER_RADIUS_Q8
             || (i32::from(position.1) - i32::from(y * CELL_Q8)).abs() > PLAYER_RADIUS_Q8
         {
             continue;
         }
-        state.pickup_mask |= mask;
+        state.world.pickup_mask |= mask;
         if stages::claim_reward(state, u16::from(id)) {
             if !attract {
                 state.score = state.score.saturating_add(50);
@@ -205,7 +208,7 @@ pub(crate) fn detect_near_misses(
 fn reward_claimed(state: &GameState, reward_id: u16) -> bool {
     let byte = usize::from(reward_id / 8);
     let bit = reward_id % 8;
-    state.reward_ledger[byte] & (1 << bit) != 0
+    state.rewind.reward_ledger[byte] & (1 << bit) != 0
 }
 
 pub fn path_is_safe(snapshot: &GameSnapshot, direction: super::entities::Direction) -> bool {
@@ -275,13 +278,13 @@ fn position_hits_road(state: &GameState, position: (i16, i16), tick: u32) -> boo
 fn snapshot_state(snapshot: &GameSnapshot) -> GameState {
     let mut state = GameState::with_seed(snapshot.stage_seed, snapshot.mode);
     state.tick = snapshot.tick;
-    state.stage = snapshot.stage;
-    state.wave = snapshot.wave;
-    state.target = snapshot.target;
-    state.deliveries = snapshot.deliveries;
-    state.timer_ticks = snapshot.timer_ticks;
-    state.lane_phases = snapshot.lane_phases;
-    state.pickup_mask = snapshot.pickup_mask;
+    state.run.stage = snapshot.stage;
+    state.run.wave = snapshot.wave;
+    state.run.target = snapshot.target;
+    state.run.deliveries = snapshot.deliveries;
+    state.run.timer_ticks = snapshot.timer_ticks;
+    state.world.lane_phases = snapshot.lane_phases;
+    state.world.pickup_mask = snapshot.pickup_mask;
     state.courier = snapshot.courier;
     state
 }

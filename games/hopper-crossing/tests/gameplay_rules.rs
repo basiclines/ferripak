@@ -47,7 +47,7 @@ fn clean_hop_combos_pay_milestones_without_adding_idle_score() {
     for _ in 0..3 {
         rules::step(&mut state, InputFrame::default());
     }
-    assert_eq!(state.combo, 5);
+    assert_eq!(state.run.combo, 5);
     assert_eq!(score_after_five, 100);
     assert_eq!(state.score, score_after_five);
 }
@@ -80,7 +80,7 @@ fn newest_buffered_direction_is_used_after_the_current_hop() {
 #[test]
 fn pause_freezes_the_simulation_tick_and_stage_timer() {
     let mut state = GameState::new();
-    let timer = state.timer_ticks;
+    let timer = state.run.timer_ticks;
     rules::step(
         &mut state,
         InputFrame {
@@ -90,7 +90,7 @@ fn pause_freezes_the_simulation_tick_and_stage_timer() {
     );
     assert_eq!(state.mode, GameMode::Paused);
     assert_eq!(state.tick, 0);
-    assert_eq!(state.timer_ticks, timer);
+    assert_eq!(state.run.timer_ticks, timer);
 
     rules::step(&mut state, InputFrame::default());
     assert_eq!(state.tick, 0);
@@ -125,8 +125,8 @@ fn boundary_attempt_enters_lethal_grace_instead_of_wrapping() {
 #[test]
 fn delivery_advances_target_and_third_delivery_clears_the_stage() {
     let mut state = GameState::new();
-    state.deliveries = 2;
-    let target_x = stages::dock_x(state.target);
+    state.run.deliveries = 2;
+    let target_x = stages::dock_x(state.run.target);
     state.courier.position = GridPosition::new(target_x, 11);
     state.courier.current_q8 = (target_x * 256, 11 * 256);
     state.courier.hop_from_q8 = state.courier.current_q8;
@@ -145,7 +145,7 @@ fn delivery_advances_target_and_third_delivery_clears_the_stage() {
             .any(|event| event.kind == GameEventKind::StageClear)
     );
     assert_eq!(state.mode, GameMode::StageClear);
-    assert_eq!(state.deliveries, 3);
+    assert_eq!(state.run.deliveries, 3);
     assert_eq!(state.courier.lives, 2);
     assert_eq!(state.courier.rewind_charges, 6);
     assert!(state.score >= 100);
@@ -153,9 +153,9 @@ fn delivery_advances_target_and_third_delivery_clears_the_stage() {
         rules::step(&mut state, InputFrame::default());
     }
     assert_eq!(state.mode, GameMode::Playing);
-    assert_eq!(state.stage, 2);
-    assert_eq!(state.wave, 2);
-    assert_eq!(state.timer_ticks, 4_500);
+    assert_eq!(state.run.stage, 2);
+    assert_eq!(state.run.wave, 2);
+    assert_eq!(state.run.timer_ticks, 4_500);
 }
 
 #[test]
@@ -193,9 +193,9 @@ fn committed_last_life_enters_game_over_and_start_keeps_the_best_score() {
 #[test]
 fn every_third_stage_starts_a_deterministic_ten_second_surge() {
     let mut state = GameState::new();
-    state.stage = 3;
-    state.wave = 3;
-    state.timer_ticks = 601;
+    state.run.stage = 3;
+    state.run.wave = 3;
+    state.run.timer_ticks = 601;
 
     let events = rules::step(&mut state, InputFrame::default());
     assert!(stages::surge_active(&state));
@@ -217,5 +217,5 @@ fn title_and_attract_modes_are_deterministic_and_non_recording() {
     assert_eq!(state.mode, GameMode::Attract);
     assert_eq!(state.score, 0);
     assert_eq!(state.courier.lives, 3);
-    assert_eq!(state.timer_ticks, 4_500);
+    assert_eq!(state.run.timer_ticks, 4_500);
 }

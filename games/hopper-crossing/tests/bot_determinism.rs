@@ -66,10 +66,10 @@ fn run_demo() -> DemoResult {
         let row = state.courier.position.y;
         result.road_rows |= (1..=5).contains(&row);
         result.river_rows |= (7..=11).contains(&row);
-        if state.carrier_lane >= 0 && state.carrier_lane != last_carrier {
+        if state.world.carrier_lane >= 0 && state.world.carrier_lane != last_carrier {
             result.carrier_transfers += 1;
         }
-        last_carrier = state.carrier_lane;
+        last_carrier = state.world.carrier_lane;
     }
     result.final_mode = state.mode;
     result.final_score = state.score;

@@ -68,7 +68,7 @@ fn rewind_restores_the_exact_120_tick_snapshot_and_spends_fuel_once() {
     for _ in 0..120 {
         rules::step(&mut state, InputFrame::default());
     }
-    assert_eq!(state.history_count, 120);
+    assert_eq!(state.rewind.history_count, 120);
     assert_eq!(state.tick, 120);
     let events = rules::step(
         &mut state,
@@ -83,9 +83,9 @@ fn rewind_restores_the_exact_120_tick_snapshot_and_spends_fuel_once() {
             .any(|event| event.kind == hopper_crossing::gameplay::GameEventKind::Rewind)
     );
     assert_eq!(state.tick, 0);
-    assert_eq!(state.timer_ticks, 4_500);
+    assert_eq!(state.run.timer_ticks, 4_500);
     assert_eq!(state.courier.rewind_charges, 3);
-    assert_eq!(state.history_count, 0);
+    assert_eq!(state.rewind.history_count, 0);
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn rewind_is_unavailable_until_the_history_ring_is_full() {
     );
     assert_eq!(state.tick, 120);
     assert_eq!(state.courier.rewind_charges, 6);
-    assert_eq!(state.history_count, 120);
+    assert_eq!(state.rewind.history_count, 120);
 }
 
 #[test]

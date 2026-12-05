@@ -99,12 +99,7 @@ pub struct GameSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GameState {
-    pub tick: u32,
-    pub mode: GameMode,
-    pub courier: Courier,
-    pub score: u32,
-    pub best_score: u32,
+pub struct RunProgress {
     pub stage: u8,
     pub wave: u8,
     pub deliveries: u8,
@@ -114,17 +109,37 @@ pub struct GameState {
     pub stage_clear_ticks: u16,
     pub stage_seed: u32,
     pub rng_state: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldState {
     pub lane_phases: [u16; 10],
     pub pickup_mask: u32,
     pub carrier_lane: i8,
     pub carrier_slot: u8,
     pub carrier_offset: u16,
+    pub held_input: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RewindState {
     pub committed_lives: u32,
     pub reward_ledger: [u8; 48],
-    pub held_input: u16,
     pub history: [HistoryRecord; HISTORY_TICKS],
     pub history_head: u16,
     pub history_count: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GameState {
+    pub tick: u32,
+    pub mode: GameMode,
+    pub courier: Courier,
+    pub score: u32,
+    pub best_score: u32,
+    pub run: RunProgress,
+    pub world: WorldState,
+    pub rewind: RewindState,
 }
 
 impl GameState {
@@ -134,7 +149,7 @@ impl GameState {
 
     pub fn new_title() -> Self {
         let mut state = Self::with_seed(ATTRACT_SEED, GameMode::Title);
-        state.timer_ticks = 300;
+        state.run.timer_ticks = 300;
         state
     }
 
@@ -152,26 +167,32 @@ impl GameState {
             courier: Courier::new(GridPosition::new(5, 0)),
             score: 0,
             best_score: 0,
-            stage: 1,
-            wave: 1,
-            deliveries: 0,
-            target: (stage_seed % 3) as u8,
-            combo: 0,
-            timer_ticks: STAGE_TICKS as u16,
-            stage_clear_ticks: 0,
-            stage_seed,
-            rng_state: stage_seed,
-            lane_phases: [0; 10],
-            pickup_mask: 0,
-            carrier_lane: -1,
-            carrier_slot: 0,
-            carrier_offset: 0,
-            committed_lives: 0,
-            reward_ledger: [0; 48],
-            held_input: 0,
-            history: [HistoryRecord::default(); HISTORY_TICKS],
-            history_head: 0,
-            history_count: 0,
+            run: RunProgress {
+                stage: 1,
+                wave: 1,
+                deliveries: 0,
+                target: (stage_seed % 3) as u8,
+                combo: 0,
+                timer_ticks: STAGE_TICKS as u16,
+                stage_clear_ticks: 0,
+                stage_seed,
+                rng_state: stage_seed,
+            },
+            world: WorldState {
+                lane_phases: [0; 10],
+                pickup_mask: 0,
+                carrier_lane: -1,
+                carrier_slot: 0,
+                carrier_offset: 0,
+                held_input: 0,
+            },
+            rewind: RewindState {
+                committed_lives: 0,
+                reward_ledger: [0; 48],
+                history: [HistoryRecord::default(); HISTORY_TICKS],
+                history_head: 0,
+                history_count: 0,
+            },
         };
         super::stages::initialize(&mut state);
         state
@@ -183,23 +204,23 @@ impl GameState {
             mode: self.mode,
             courier: self.courier,
             score: self.score,
-            stage_ticks: STAGE_TICKS.saturating_sub(u32::from(self.timer_ticks)),
-            stage: self.stage,
-            wave: self.wave,
-            deliveries: self.deliveries,
-            target: self.target,
-            timer_ticks: self.timer_ticks,
-            stage_seed: self.stage_seed,
-            lane_phases: self.lane_phases,
-            pickup_mask: self.pickup_mask,
+            stage_ticks: STAGE_TICKS.saturating_sub(u32::from(self.run.timer_ticks)),
+            stage: self.run.stage,
+            wave: self.run.wave,
+            deliveries: self.run.deliveries,
+            target: self.run.target,
+            timer_ticks: self.run.timer_ticks,
+            stage_seed: self.run.stage_seed,
+            lane_phases: self.world.lane_phases,
+            pickup_mask: self.world.pickup_mask,
             hop_active: self.courier.hopping(),
         }
     }
 
     pub fn clear_history(&mut self) {
-        self.history = [HistoryRecord::default(); HISTORY_TICKS];
-        self.history_head = 0;
-        self.history_count = 0;
+        self.rewind.history = [HistoryRecord::default(); HISTORY_TICKS];
+        self.rewind.history_head = 0;
+        self.rewind.history_count = 0;
     }
 }
 

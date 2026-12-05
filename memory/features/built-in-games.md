@@ -40,6 +40,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
 - Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 - Hopper Crossing presentation reviewed at `7fa27112f3a3`: `games/hopper-crossing/src/visuals/scene.rs::{build_frame,ultra_camera_offset}`, `games/hopper-crossing/src/visuals/renderer.rs::Renderer::{draw,capabilities}`, `games/hopper-crossing/src/visuals/renderer/{lighting.rs::LightingProgram::{set_frame,set_object_emission},render_scene.rs::camera,water.rs::WaterProgram::draw_reflection,soft_shadows.rs}`, and `games/hopper-crossing/src/visuals/postfx.rs::plan_with_capabilities` for scene composition, object-scoped emission, rendering, and quality fallback.
+- Hopper Crossing sound and camera calculations reviewed at `0084b9027658808fa1c531b40fd698ec4a70701f`: `games/hopper-crossing/src/fx_audio/{synth.rs,camera.rs}`, `src/lib.rs`, and `tests/audio_camera.rs`. The camera rig is not connected to rendering, so no Hopper Crossing camera switch is exposed.
 
 ## Rules
 
@@ -70,9 +71,9 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - **Are the games installed with the core?** No. Package and install the cartridges separately.
 - **Why are there two Slipstream games?** They share racing logic but offer the original stacked-sprite look and an upgraded modeled-3D look.
 - **Does every game have Ultra graphics?** No. Snake FX, Prism Breaker and Hopper Crossing expose game-specific Ultra presets; supported Core Options remain game-specific as described in [Native games](native-games.md).
-- **What does Prism Breaker sound like?** Its gameplay events schedule bounded sine and noise cues through the SDK's 48 kHz audio path. It has no recorded soundtrack.
+- **What do Prism Breaker and Hopper Crossing sound like?** Gameplay events schedule synthesized cues through the SDK's 48 kHz audio path. Neither game uses a recorded soundtrack.
+- **Can I switch Hopper Crossing cameras?** Not yet. Its camera rig calculations are not connected to scene rendering.
 - **Can I keep Prism Breaker's camera still?** Yes. R3 disables shake and camera flourishes. The Core Camera Mode option takes precedence over X.
-- **Does Hopper Crossing use recorded sounds?** No. Its gameplay events schedule short synthesized cues through the Ferripak SDK audio path.
 
 ## Acceptance criteria
 

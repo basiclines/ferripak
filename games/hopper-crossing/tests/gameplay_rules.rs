@@ -159,6 +159,36 @@ fn delivery_advances_target_and_third_delivery_clears_the_stage() {
 }
 
 #[test]
+fn seeded_stage_delivers_to_each_dock_once() {
+    let mut state = GameState::with_seed(0xAC25_568C, GameMode::Playing);
+    let mut visited = [false; 3];
+
+    for delivery in 0..3 {
+        let target = state.run.target;
+        assert!(
+            !visited[target as usize],
+            "dock {target} was selected twice"
+        );
+        visited[target as usize] = true;
+
+        let x = stages::dock_x(target);
+        state.courier.position = GridPosition::new(x, 11);
+        state.courier.current_q8 = (x * 256, 11 * 256);
+        state.courier.hop_from_q8 = state.courier.current_q8;
+        let events = hop(&mut state, Direction::North);
+        assert!(
+            events
+                .iter()
+                .any(|event| event.kind == GameEventKind::Delivery)
+        );
+        assert_eq!(state.run.deliveries, delivery + 1);
+    }
+
+    assert_eq!(visited, [true; 3]);
+    assert_eq!(state.mode, GameMode::StageClear);
+}
+
+#[test]
 fn committed_last_life_enters_game_over_and_start_keeps_the_best_score() {
     let mut state = GameState::new();
     state.best_score = 500;

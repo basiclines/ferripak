@@ -33,7 +33,9 @@ pub(super) fn attempt_delivery(state: &mut GameState, events: &mut Vec<GameEvent
         return;
     }
     state.run.deliveries = state.run.deliveries.saturating_add(1);
-    state.run.target = next_target(state);
+    if state.run.deliveries < 3 {
+        state.run.target = next_target(state);
+    }
     state.score = state
         .score
         .saturating_add(100 + u32::from(state.run.timer_ticks / 60) * 2);
@@ -56,12 +58,12 @@ pub(super) fn attempt_delivery(state: &mut GameState, events: &mut Vec<GameEvent
 }
 
 fn next_target(state: &mut GameState) -> u8 {
-    let candidate = (stages::random_next(state) % 3) as u8;
-    if candidate == state.run.target {
-        (state.run.target + 1) % 3
-    } else {
-        candidate
+    let first_target = (state.run.stage_seed % 3) as u8;
+    let mut candidate = (stages::random_next(state) % 3) as u8;
+    while candidate == first_target || candidate == state.run.target {
+        candidate = (candidate + 1) % 3;
     }
+    candidate
 }
 
 pub(super) fn update_stage_clear(state: &mut GameState, events: &mut Vec<GameEvent>) {

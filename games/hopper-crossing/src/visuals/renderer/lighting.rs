@@ -107,7 +107,7 @@ impl LightingProgram {
             set(self.shader, self.uniforms[3], &rgb(frame.palette.horizon));
             set(self.shader, self.uniforms[4], &0.78_f32);
             set(self.shader, self.uniforms[5], &0.28_f32);
-            set(self.shader, self.uniforms[6], &rgb(frame.palette.beacon));
+            set(self.shader, self.uniforms[6], &[0.0_f32; 3]);
             return;
         }
         set(self.shader, self.uniforms[0], &direction);
@@ -145,6 +145,13 @@ impl LightingProgram {
             let color = light.map_or([0.0; 3], |_| rgb(frame.palette.beacon));
             set(self.shader, self.uniforms[6 + index], &position);
             set(self.shader, self.uniforms[10 + index], &color);
+        }
+    }
+
+    pub(super) fn set_object_emission(&self, color: [u8; 3], emissive: bool) {
+        if self.ultra && self.valid {
+            let emission = if emissive { rgb(color) } else { [0.0; 3] };
+            set(self.shader, self.uniforms[6], &emission);
         }
     }
 }

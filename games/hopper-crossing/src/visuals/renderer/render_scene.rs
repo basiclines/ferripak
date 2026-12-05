@@ -73,7 +73,7 @@ pub(super) fn draw_world(
             }
         }
     }
-    super::render_objects::draw_objects(frame, tier);
+    super::render_objects::draw_objects(frame, tier, program);
     draw_courier(frame, tier);
     draw_sparks(frame, tier);
     EndMode3D();

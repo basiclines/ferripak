@@ -1,14 +1,16 @@
 use raylib::*;
 
 use super::super::traffic::{MovingMesh, MovingObject};
-use super::{QualityTier, SceneFrame, color};
+use super::{LightingProgram, QualityTier, SceneFrame, color};
 
-pub(super) fn draw_objects(frame: &SceneFrame, tier: QualityTier) {
+pub(super) fn draw_objects(frame: &SceneFrame, tier: QualityTier, lighting: &LightingProgram) {
     for object in &frame.objects {
         if !object.submerged {
+            lighting.set_object_emission(frame.palette.beacon, object.emissive);
             draw_object(frame, object, tier);
         }
     }
+    lighting.set_object_emission(frame.palette.beacon, false);
 }
 
 fn draw_object(frame: &SceneFrame, object: &MovingObject, tier: QualityTier) {
@@ -46,14 +48,16 @@ fn draw_object(frame: &SceneFrame, object: &MovingObject, tier: QualityTier) {
     }
 }
 
-pub(super) fn draw_reflections(frame: &SceneFrame, tier: QualityTier) {
+pub(super) fn draw_reflections(frame: &SceneFrame, tier: QualityTier, lighting: &LightingProgram) {
     for object in frame
         .objects
         .iter()
         .filter(|object| (7..=11).contains(&object.lane) && !object.submerged)
     {
+        lighting.set_object_emission(frame.palette.beacon, object.emissive);
         draw_object(frame, object, tier);
     }
+    lighting.set_object_emission(frame.palette.beacon, false);
 }
 
 fn draw_medium_details(

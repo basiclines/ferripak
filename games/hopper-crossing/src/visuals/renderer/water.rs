@@ -91,7 +91,7 @@ impl WaterProgram {
         rlPushMatrix();
         rlTranslatef(0.0, WATER_PLANE_Y * 2.0, 0.0);
         rlScalef(1.0, -1.0, 1.0);
-        render_objects::draw_reflections(frame, tier);
+        render_objects::draw_reflections(frame, tier, lighting);
         rlPopMatrix();
         rlEnableBackfaceCulling();
         EndMode3D();

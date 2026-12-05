@@ -4,7 +4,7 @@ use crate::gameplay::physics::{
     FRIENDLY_BOLT_SPEED_Q8, PLAYER_ACCELERATION_Q16, PLAYER_MAX_SPEED_Q16, RAIL_LIMIT_Q8,
     formation_speed_q16, interceptor_x_q8,
 };
-use crate::gameplay::rules::{INTERCEPTOR_Z_Q8, InputFrame};
+use crate::gameplay::rules::{self, INTERCEPTOR_Z_Q8, InputFrame};
 use crate::gameplay::stages::QA_BOT_SEED;
 use crate::gameplay::state::{ENEMY_CAPACITY, GameSnapshot, GameState, MAX_BEAM_CHARGE, Polarity};
 
@@ -16,6 +16,8 @@ const BOT_PHASE_CYCLE_FIRST_TICK: u32 = 1;
 const BOT_MOVEMENT_VELOCITY_GAIN: i32 = 32;
 const BOT_DEPTH_PRIORITY_DIVISOR: i32 = 8;
 const THREAT_LOOKAHEAD_TICKS: i32 = 2 * THREAT_WINDOW_TICKS;
+pub const ATTRACT_LOOP_TICKS: u16 = 30 * 60;
+pub const ATTRACT_SEED: u32 = QA_BOT_SEED;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QaBot {
@@ -26,6 +28,70 @@ pub struct QaBot {
 impl Default for QaBot {
     fn default() -> Self {
         Self::new(QA_BOT_SEED)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttractDemo {
+    snapshot: GameSnapshot,
+    bot: QaBot,
+    elapsed_ticks: u16,
+}
+
+impl Default for AttractDemo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AttractDemo {
+    pub fn new() -> Self {
+        let mut demo = Self {
+            snapshot: GameSnapshot::new_run(0),
+            bot: QaBot::new(ATTRACT_SEED),
+            elapsed_ticks: 0,
+        };
+        demo.snapshot.recording = false;
+        demo
+    }
+
+    pub fn snapshot(&self) -> &GameSnapshot {
+        &self.snapshot
+    }
+
+    pub const fn elapsed_ticks(&self) -> u16 {
+        self.elapsed_ticks
+    }
+
+    pub fn presentation_snapshot(&self) -> GameSnapshot {
+        let mut snapshot = self.snapshot;
+        snapshot.state = GameState::Title;
+        snapshot
+    }
+
+    pub fn advance(&mut self) -> crate::gameplay::GameEvents {
+        let input = self.bot.next_input(&self.snapshot);
+        let mut events = rules::advance(&mut self.snapshot, input);
+        self.elapsed_ticks += 1;
+        if self.snapshot.state == GameState::GameOver {
+            events.clear();
+            self.restart_simulation();
+        }
+        if self.elapsed_ticks == ATTRACT_LOOP_TICKS {
+            self.reset();
+        }
+        events
+    }
+
+    pub fn reset(&mut self) {
+        self.elapsed_ticks = 0;
+        self.restart_simulation();
+    }
+
+    fn restart_simulation(&mut self) {
+        self.snapshot = GameSnapshot::new_run(0);
+        self.snapshot.recording = false;
+        self.bot = QaBot::new(ATTRACT_SEED);
     }
 }
 

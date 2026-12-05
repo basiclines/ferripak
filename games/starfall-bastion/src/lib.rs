@@ -5,6 +5,7 @@ pub mod visuals;
 #[cfg(target_arch = "wasm32")]
 struct StarfallBastion {
     snapshot: gameplay::GameSnapshot,
+    attract: gameplay::bot::AttractDemo,
     events: gameplay::GameEvents,
     visuals: visuals::Visuals,
     audio: fx_audio::synth::FxAudio,
@@ -24,6 +25,7 @@ impl ferripak::Game for StarfallBastion {
         let snapshot = gameplay::GameSnapshot::default();
         Self {
             snapshot,
+            attract: gameplay::bot::AttractDemo::new(),
             events: gameplay::GameEvents::default(),
             visuals: visuals::Visuals::new(),
             audio: fx_audio::synth::FxAudio::new(),
@@ -69,17 +71,26 @@ impl ferripak::Game for StarfallBastion {
             },
             &mut self.events,
         );
+        if self.snapshot.state == gameplay::GameState::Title {
+            self.attract.advance();
+        }
         self.audio.dispatch_frame(
             self.events.as_slice(),
             ui_changed,
             &previous_snapshot,
             &self.snapshot,
         );
-        self.visuals.draw(&self.snapshot, self.quality);
+        let presentation = if self.snapshot.state == gameplay::GameState::Title {
+            self.attract.presentation_snapshot()
+        } else {
+            self.snapshot
+        };
+        self.visuals.draw(&presentation, self.quality);
     }
 
     fn reset(&mut self) -> bool {
         self.snapshot = gameplay::GameSnapshot::default();
+        self.attract.reset();
         self.held_buttons = ferripak::buttons(0);
         self.audio = fx_audio::synth::FxAudio::new();
         self.visuals.reset();
@@ -95,6 +106,7 @@ impl ferripak::Game for StarfallBastion {
             return false;
         };
         self.snapshot = snapshot;
+        self.attract.reset();
         self.held_buttons = ferripak::buttons(0);
         self.audio = fx_audio::synth::FxAudio::new();
         self.visuals.reset();

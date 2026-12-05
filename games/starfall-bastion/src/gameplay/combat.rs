@@ -218,12 +218,8 @@ fn resolve_beam_impact(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     }
     if kills > 0 {
         let points = BEAM_KILL_REWARD_POINTS;
-        snapshot.progression.score = snapshot.progression.score.saturating_add(points);
-        snapshot.progression.best_score = snapshot
-            .progression
-            .best_score
-            .max(snapshot.progression.score);
-        events.push(event(snapshot, GameEventKind::BeamKilled, points));
+        let awarded = snapshot.award_score(points);
+        events.push(event(snapshot, GameEventKind::BeamKilled, awarded));
     }
 }
 
@@ -244,12 +240,8 @@ fn award_kill(
     }
     snapshot.combat.combo_age = 0;
     let points = base_points.saturating_mul(u32::from(snapshot.combat.combo_multiplier));
-    snapshot.progression.score = snapshot.progression.score.saturating_add(points);
-    snapshot.progression.best_score = snapshot
-        .progression
-        .best_score
-        .max(snapshot.progression.score);
-    events.push(event(snapshot, kind, points));
+    let awarded = snapshot.award_score(points);
+    events.push(event(snapshot, kind, awarded));
 }
 
 fn damage_interceptor(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
@@ -265,10 +257,12 @@ fn damage_interceptor(snapshot: &mut GameSnapshot, events: &mut GameEvents) {
     ));
     if snapshot.progression.lives == 0 {
         snapshot.state = GameState::GameOver;
-        snapshot.progression.best_score = snapshot
-            .progression
-            .best_score
-            .max(snapshot.progression.score);
+        if snapshot.recording {
+            snapshot.progression.best_score = snapshot
+                .progression
+                .best_score
+                .max(snapshot.progression.score);
+        }
         events.push(event(
             snapshot,
             GameEventKind::GameOver,

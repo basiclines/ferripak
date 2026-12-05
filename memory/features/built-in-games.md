@@ -16,7 +16,7 @@ Package and install a cartridge using [DEVELOPMENT](../../DEVELOPMENT.md#make-an
 | **Slipstream 3D** | [`games/slipstream-3d`](../../games/slipstream-3d/) | The same race rules with Blender-modeled craft and landmarks, elevated tracks, metallic lighting, animated ocean, exhaust trails and bloom presets |
 | **Snake 3D FX** | [`games/snake-fx`](../../games/snake-fx/) | 3D Snake with lighting, fog, bloom, floor reflection and particles, plus a desktop Ultra scene; the best score survives reloads |
 | **Prism Breaker 3D** | [`games/prism-breaker`](../../games/prism-breaker/) | A 3D crystal-court brick breaker with a magnetic paddle, split-orb Prism Cores, stage palettes, synthesized collision and stage cues, and four presentation presets |
-| **Starfall Bastion 3D** | [`games/starfall-bastion`](../../games/starfall-bastion/) | A 3D trench-defense shooter prototype with a destructible bastion, Solar/Void color shifts, an architectural arena, four FX tiers and synthesized event cues |
+| **Starfall Bastion 3D** | [`games/starfall-bastion`](../../games/starfall-bastion/) | A 3D trench-defense shooter prototype with a deterministic 30-second Title demo, destructible bastion, Solar/Void color shifts, four FX tiers and synthesized event cues |
 | **WASM Cube** | [`games/wasm-cube-ferripak`](../../games/wasm-cube-ferripak/) | A small SDK example: a lit, spinning cube that moves and pulses |
 
 ### RetroPad controls
@@ -50,6 +50,8 @@ Play
   Both Slipstream renderers -> share race rules and driving controls
   Select -> use the game-specific camera or effects action listed above
   Starfall Bastion A/B/L/R/Y/Start -> fire, confirm, change polarity, fire a charged Mega-Beam, or pause/resume/restart
+  Starfall Bastion Title -> loop a deterministic 30-second attract demo; A or Start begins a fresh recordable run
+  Starfall Bastion reset -> return to Title and restart the attract demo
   Starfall Bastion Select -> cycle FX; an unavailable tier falls back and the HUD names the active tier
   Starfall Bastion camera -> fixed renderer view; camera-rig modes are not exposed because the renderer does not yet accept a camera pose
   Prism Breaker X -> switch between Arcade and Dynamic camera unless the Core Camera Mode option overrides it
@@ -81,6 +83,7 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - Platform notes distinguish demonstrated Pi behavior from the narrower experimental Mac proof.
 - During Prism Breaker play, impacts, Prism splits, combos and stage transitions produce synthesized sound through the 48 kHz SDK path.
 - During Starfall Bastion play, player shots, impacts, polarity changes, beams and clears produce synthesized sound through the 48 kHz SDK path.
+- Starfall Bastion's Title runs a deterministic 30-second attract demo; A or Start begins a fresh recordable run, and reset returns to Title.
 - Starfall Bastion keeps its fixed renderer view; no camera-mode control is presented until camera poses can be applied by the renderer.
 - In Prism Breaker, X changes the camera when Core Camera Mode is set to Game Default; a selected Core camera mode overrides X, and R3 removes camera shake and sweeps.
 - Prism Breaker's Low preset keeps the arena unobstructed with smaller effect budgets; Medium adds quarter-resolution bloom over an opaque, non-reflective floor, High adds half-resolution bloom and a crisp reflected copy of the prisms, paddle, orb and court rails on a translucent floor, and Ultra adds detailed showcase models. Unavailable post-processing falls back to a lower preset and is identified on the HUD.

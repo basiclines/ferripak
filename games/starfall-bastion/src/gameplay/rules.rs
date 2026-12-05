@@ -280,12 +280,8 @@ fn finish_wave_if_cleared(snapshot: &mut GameSnapshot, events: &mut GameEvents) 
     };
     let bonus = snapshot.shield_integrity() * SHIELD_CLEAR_BONUS_PER_INTEGRITY
         + u32::from(snapshot.progression.lives) * LIFE_CLEAR_BONUS_POINTS;
-    snapshot.progression.score = snapshot.progression.score.saturating_add(bonus);
-    snapshot.progression.best_score = snapshot
-        .progression
-        .best_score
-        .max(snapshot.progression.score);
-    events.push(event(snapshot, GameEventKind::WaveCleared, bonus));
+    let awarded = snapshot.award_score(bonus);
+    events.push(event(snapshot, GameEventKind::WaveCleared, awarded));
     if is_leader {
         repair_shield(snapshot, LEADER_CLEAR_SHIELD_REPAIR_POINTS);
         events.push(event(

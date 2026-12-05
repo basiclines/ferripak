@@ -17,6 +17,7 @@ struct HopperCrossing {
     bot: AttractDriver,
     quality: visuals::QualityTier,
     last_core_quality: Option<Quality>,
+    renderer: visuals::Renderer,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -57,6 +58,7 @@ impl ferripak::Game for HopperCrossing {
             bot: AttractDriver::new(),
             quality: quality_tier(core_quality),
             last_core_quality: core_quality,
+            renderer: visuals::Renderer::new(),
         }
     }
 
@@ -94,7 +96,8 @@ impl ferripak::Game for HopperCrossing {
             }
         }
         let snapshot = self.state.snapshot();
-        let _frame = visuals::scene::build_frame(&snapshot, self.quality);
+        let frame = visuals::scene::build_frame(&snapshot, self.quality);
+        self.renderer.draw(&frame);
         let _cues = fx_audio::synth::cues(&events);
     }
 

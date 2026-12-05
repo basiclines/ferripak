@@ -4,7 +4,10 @@ use hopper_crossing::{
         QualityTier,
         meshes::GeometryStyle,
         postfx::{EffectCapabilities, plan},
-        scene::{LaneKind, MovingMesh, SceneryKind, build_frame, build_frame_with_capabilities},
+        scene::{
+            CourierPose, LaneKind, MovingMesh, SceneryKind, build_frame,
+            build_frame_with_capabilities, ultra_camera_offset,
+        },
         shaders::{
             BLUR_FRAGMENT_GLES2, BRIGHT_FRAGMENT_GLES2, FRAGMENT_GLES2, GRADE_FRAGMENT_GLES2,
             ULTRA_FRAGMENT_GLES2, VERTEX_GLES2, WATER_FRAGMENT_GLES2,
@@ -79,6 +82,39 @@ fn missing_targets_fall_back_to_the_highest_supported_tier() {
     assert_eq!(frame.tier, QualityTier::Medium);
     assert_eq!(frame.hud.quality_badge, "FX MEDIUM");
     assert_eq!(plan(QualityTier::High, false).active, QualityTier::Low);
+
+    let no_reflection = EffectCapabilities {
+        quarter_bloom: true,
+        half_bloom: true,
+        reflection: false,
+        ultra_showcase: true,
+    };
+    assert_eq!(
+        build_frame_with_capabilities(&snapshot(), QualityTier::High, no_reflection).tier,
+        QualityTier::Medium
+    );
+}
+
+#[test]
+fn ultra_camera_tracks_the_courier_within_whole_board_bounds() {
+    assert_eq!(
+        ultra_camera_offset(CourierPose {
+            x: 10.0,
+            z: 12.0,
+            lift: 0.0,
+            hopping: false,
+        }),
+        [0.55, 0.45]
+    );
+    assert_eq!(
+        ultra_camera_offset(CourierPose {
+            x: 0.0,
+            z: 0.0,
+            lift: 0.0,
+            hopping: false,
+        }),
+        [-0.55, -0.45]
+    );
 }
 
 #[test]

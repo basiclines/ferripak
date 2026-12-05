@@ -2,19 +2,24 @@ use raylib::*;
 
 use crate::gameplay::entities::BOARD_COLUMNS;
 
-use super::{LightingProgram, QualityTier, SceneFrame, color};
+use super::{LightingProgram, QualityTier, SceneFrame, color, water::WaterSurface};
 
 const UP: Vector3 = vec3(0.0, 1.0, 0.0);
 
-pub(super) fn camera(tier: QualityTier) -> Camera3D {
+pub(super) fn camera(frame: &SceneFrame, tier: QualityTier) -> Camera3D {
     let height = if tier == QualityTier::Ultra {
         15.0
     } else {
         13.0
     };
+    let offset = if tier == QualityTier::Ultra {
+        super::super::scene::ultra_camera_offset(frame.courier)
+    } else {
+        [0.0, 0.0]
+    };
     Camera3D {
-        position: vec3(5.0, height, 17.8),
-        target: vec3(5.0, 0.0, 6.0),
+        position: vec3(5.0 + offset[0], height, 17.8 + offset[1]),
+        target: vec3(5.0 + offset[0], 0.0, 6.0 + offset[1]),
         up: UP,
         fovy: if tier == QualityTier::Ultra {
             38.0
@@ -29,10 +34,11 @@ pub(super) fn draw_world(
     tier: QualityTier,
     camera: Camera3D,
     program: &LightingProgram,
+    water: Option<WaterSurface<'_>>,
 ) {
     ClearBackground(color(frame.palette.sky));
     if program.valid {
-        program.set_frame(frame, camera, tier);
+        program.set_frame(frame, camera, tier, false);
         BeginShaderMode(program.shader);
     }
     BeginMode3D(camera);
@@ -45,10 +51,16 @@ pub(super) fn draw_world(
     );
     draw_scenery(frame);
     draw_lanes(frame, tier);
-    draw_docks(frame, tier);
-    if tier >= QualityTier::High {
-        draw_reflections(frame);
+    if let Some(water) = water {
+        if program.valid {
+            EndShaderMode();
+        }
+        draw_water(frame, camera, water);
+        if program.valid {
+            BeginShaderMode(program.shader);
+        }
     }
+    draw_docks(frame, tier);
     super::render_objects::draw_objects(frame, tier);
     draw_courier(frame, tier);
     draw_sparks(frame, tier);
@@ -127,19 +139,16 @@ fn draw_lanes(frame: &SceneFrame, tier: QualityTier) {
             super::super::traffic::LaneKind::Destination => frame.palette.apron,
         };
         let surface = color(surface);
-        let surface =
-            if tier >= QualityTier::High && lane.kind == super::super::traffic::LaneKind::River {
-                Color { a: 185, ..surface }
-            } else {
-                surface
-            };
-        DrawCube(
-            vec3(5.0, -0.12, f32::from(lane.row)),
-            f32::from(BOARD_COLUMNS),
-            0.12,
-            0.94,
-            surface,
-        );
+        let river = lane.kind == super::super::traffic::LaneKind::River;
+        if !(tier >= QualityTier::High && river) {
+            DrawCube(
+                vec3(5.0, -0.12, f32::from(lane.row)),
+                f32::from(BOARD_COLUMNS),
+                0.12,
+                0.94,
+                surface,
+            );
+        }
         if lane.kind == super::super::traffic::LaneKind::Road {
             let marking = color(frame.palette.horizon);
             for x in 1..10 {
@@ -206,45 +215,32 @@ fn draw_docks(frame: &SceneFrame, tier: QualityTier) {
     }
 }
 
-fn draw_reflections(frame: &SceneFrame) {
-    rlDisableBackfaceCulling();
-    rlPushMatrix();
-    rlScalef(1.0, -1.0, 1.0);
-    for object in frame
-        .objects
+fn draw_water(frame: &SceneFrame, camera: Camera3D, water: WaterSurface<'_>) {
+    water
+        .program
+        .prepare(frame, camera, water.reflection, water.size);
+    BeginShaderMode(water.program.shader);
+    for lane in frame
+        .lanes
         .iter()
-        .filter(|object| object.lane >= 7 && object.lane <= 11 && !object.submerged)
+        .filter(|lane| lane.kind == super::super::traffic::LaneKind::River)
     {
-        let tint = Color {
-            a: 104,
-            ..color(frame.palette.beacon)
-        };
         DrawCube(
-            vec3(object.x, 0.02, object.z),
-            object.width,
-            0.28,
-            0.54,
-            tint,
+            vec3(5.0, super::water::WATER_PLANE_Y, f32::from(lane.row)),
+            f32::from(BOARD_COLUMNS),
+            0.018,
+            0.94,
+            color(frame.palette.river),
         );
     }
-    rlPopMatrix();
-    rlEnableBackfaceCulling();
+    EndShaderMode();
 }
 
 fn draw_courier(frame: &SceneFrame, tier: QualityTier) {
     let pose = frame.courier;
     let center = vec3(pose.x, 0.45 + pose.lift, pose.z);
     if tier == QualityTier::Ultra {
-        DrawCube(
-            vec3(pose.x + 0.08, 0.08, pose.z - 0.04),
-            0.9,
-            0.08,
-            0.82,
-            Color {
-                a: 150,
-                ..Color::BLACK
-            },
-        );
+        super::render_objects::draw_contact_shadow(pose.x + 0.08, pose.z - 0.04, 0.58, 0.45);
     }
     DrawCube(
         center,

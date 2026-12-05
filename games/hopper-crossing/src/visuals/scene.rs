@@ -99,6 +99,13 @@ fn courier_pose(snapshot: &GameSnapshot) -> CourierPose {
     }
 }
 
+pub fn ultra_camera_offset(courier: CourierPose) -> [f32; 2] {
+    [
+        ((courier.x - 5.0) * 0.12).clamp(-0.55, 0.55),
+        ((courier.z - 6.0) * 0.08).clamp(-0.45, 0.45),
+    ]
+}
+
 fn dock_frames(snapshot: &GameSnapshot) -> [DockFrame; 3] {
     [1_i16, 5, 9].map(|x| DockFrame {
         x,

@@ -9,143 +9,26 @@ use super::{
     shaders,
 };
 
+mod lighting;
 mod render_hud;
 mod render_objects;
 mod render_scene;
 mod render_targets;
+mod water;
 
+use lighting::{LightingProgram, rgb, set};
 use render_targets::{BloomTargets, PostTargets};
+use water::{WaterProgram, WaterSurface};
 
 unsafe extern "C" {
     #[link_name = "UnloadShader"]
     fn unload_shader(shader: Shader);
 }
 
-struct LightingProgram {
-    shader: Shader,
-    uniforms: [i32; 14],
-    valid: bool,
-    ultra: bool,
-}
-
-impl LightingProgram {
-    fn new(fragment: &str, ultra: bool) -> Self {
-        let vertex = CString::new(shaders::VERTEX_GLES2).expect("shader source has no NUL");
-        let fragment = CString::new(fragment).expect("shader source has no NUL");
-        let shader = LoadShaderFromMemory(Some(vertex.as_c_str()), fragment.as_c_str());
-        let names = if ultra {
-            [
-                c"eyePosition",
-                c"keyDirection",
-                c"keyColor",
-                c"environmentColor",
-                c"metalness",
-                c"roughness",
-                c"emissive",
-                c"",
-                c"",
-                c"",
-                c"",
-                c"",
-                c"",
-                c"",
-            ]
-        } else {
-            [
-                c"directionalLight",
-                c"keyLight",
-                c"ambient",
-                c"emissive",
-                c"fogColor",
-                c"fogRange",
-                c"pointLight0",
-                c"pointLight1",
-                c"pointLight2",
-                c"pointLight3",
-                c"pointColor0",
-                c"pointColor1",
-                c"pointColor2",
-                c"pointColor3",
-            ]
-        };
-        let uniforms = names.map(|name| {
-            if name.to_bytes().is_empty() {
-                -1
-            } else {
-                GetShaderLocation(shader, name)
-            }
-        });
-        Self {
-            shader,
-            valid: uniforms
-                .iter()
-                .take(if ultra { 7 } else { uniforms.len() })
-                .all(|location| *location >= 0),
-            uniforms,
-            ultra,
-        }
-    }
-
-    fn set_frame(&self, frame: &SceneFrame, camera: Camera3D, tier: QualityTier) {
-        if !self.valid {
-            return;
-        }
-        if self.ultra {
-            set(
-                self.shader,
-                self.uniforms[0],
-                &[camera.position.x, camera.position.y, camera.position.z],
-            );
-            set(self.shader, self.uniforms[1], &frame.lighting.directional);
-            set(
-                self.shader,
-                self.uniforms[2],
-                &rgb(frame.lighting.key_color),
-            );
-            set(self.shader, self.uniforms[3], &rgb(frame.palette.horizon));
-            set(self.shader, self.uniforms[4], &0.78_f32);
-            set(self.shader, self.uniforms[5], &0.28_f32);
-            set(self.shader, self.uniforms[6], &rgb(frame.palette.beacon));
-            return;
-        }
-        set(self.shader, self.uniforms[0], &frame.lighting.directional);
-        set(
-            self.shader,
-            self.uniforms[1],
-            &rgb(frame.lighting.key_color),
-        );
-        set(self.shader, self.uniforms[2], &frame.lighting.ambient);
-        set(self.shader, self.uniforms[3], &[0.0_f32; 3]);
-        set(self.shader, self.uniforms[4], &rgb(frame.palette.sky));
-        set(
-            self.shader,
-            self.uniforms[5],
-            &[frame.lighting.fog_near, frame.lighting.fog_far],
-        );
-
-        for index in 0..4 {
-            let light = (tier >= QualityTier::High && index < frame.lighting.point_lights as usize)
-                .then(|| {
-                    frame
-                        .objects
-                        .iter()
-                        .filter(|object| object.emissive && !object.submerged)
-                        .nth(index)
-                })
-                .flatten();
-            let position = light.map_or([0.0, 0.0, 0.0, 0.0], |object| {
-                [object.x, 0.55, object.z, 3.2]
-            });
-            let color = light.map_or([0.0; 3], |_| rgb(frame.palette.beacon));
-            set(self.shader, self.uniforms[6 + index], &position);
-            set(self.shader, self.uniforms[10 + index], &color);
-        }
-    }
-}
-
 pub struct Renderer {
     lit: LightingProgram,
     ultra: LightingProgram,
+    water: WaterProgram,
     grade: Shader,
     bright: Shader,
     blur: Shader,
@@ -160,6 +43,7 @@ impl Renderer {
     pub fn new() -> Self {
         let lit = LightingProgram::new(shaders::FRAGMENT_GLES2, false);
         let ultra = LightingProgram::new(shaders::ULTRA_FRAGMENT_GLES2, true);
+        let water = WaterProgram::new();
         let grade = post_shader(shaders::GRADE_FRAGMENT_GLES2);
         let bright = post_shader(shaders::BRIGHT_FRAGMENT_GLES2);
         let blur = post_shader(shaders::BLUR_FRAGMENT_GLES2);
@@ -174,6 +58,7 @@ impl Renderer {
         Self {
             lit,
             ultra,
+            water,
             grade,
             bright,
             blur,
@@ -193,17 +78,42 @@ impl Renderer {
         }
         let capabilities = self.capabilities();
         let effects = postfx::plan_with_capabilities(frame.requested_tier, capabilities);
-        let camera = render_scene::camera(effects.active);
+        let camera = render_scene::camera(frame, effects.active);
         BeginDrawing();
         if effects.active == QualityTier::Low {
-            render_scene::draw_world(frame, effects.active, camera, &self.lit);
+            render_scene::draw_world(frame, effects.active, camera, &self.lit, None);
         } else {
             let targets = self
                 .targets
                 .as_ref()
                 .expect("post-processing tier requires checked render targets");
+            let water = if effects.active >= QualityTier::High {
+                let reflection = targets
+                    .reflection
+                    .expect("reflection tier requires its checked render target");
+                self.water.draw_reflection(
+                    reflection,
+                    frame,
+                    effects.active,
+                    camera,
+                    self.program(effects.active),
+                );
+                Some(WaterSurface {
+                    program: &self.water,
+                    reflection: reflection.texture,
+                    size: targets.size,
+                })
+            } else {
+                None
+            };
             BeginTextureMode(targets.scene);
-            render_scene::draw_world(frame, effects.active, camera, self.program(effects.active));
+            render_scene::draw_world(
+                frame,
+                effects.active,
+                camera,
+                self.program(effects.active),
+                water,
+            );
             EndTextureMode();
             let bloom = if effects.bloom_divisor == 4 {
                 targets.quarter.as_ref()
@@ -237,7 +147,7 @@ impl Renderer {
             return EffectCapabilities {
                 quarter_bloom: false,
                 half_bloom: false,
-                reflection: true,
+                reflection: false,
                 ultra_showcase: self.ultra.valid,
             };
         };
@@ -254,7 +164,7 @@ impl Renderer {
                     .as_ref()
                     .is_some_and(BloomTargets::available),
             half_bloom: post_ready && targets.half.as_ref().is_some_and(BloomTargets::available),
-            reflection: true,
+            reflection: self.water.valid && targets.reflection_available(),
             ultra_showcase: self.ultra.valid,
         }
     }
@@ -355,6 +265,7 @@ impl Drop for Renderer {
         unsafe {
             unload_shader(self.lit.shader);
             unload_shader(self.ultra.shader);
+            unload_shader(self.water.shader);
             unload_shader(self.grade);
             unload_shader(self.bright);
             unload_shader(self.blur);
@@ -394,16 +305,6 @@ fn blit(source: Texture, width: i32, height: i32, tint: Color) {
         height: height as f32,
     };
     DrawTexturePro(source, from, to, Vector2::default(), 0.0, tint);
-}
-
-fn set<T: UniformValue>(shader: Shader, location: i32, value: &T) {
-    if location >= 0 {
-        SetShaderValue(shader, location, value);
-    }
-}
-
-fn rgb(color: [u8; 3]) -> [f32; 3] {
-    color.map(|channel| f32::from(channel) / 255.0)
 }
 
 pub(super) fn color(value: [u8; 3]) -> Color {

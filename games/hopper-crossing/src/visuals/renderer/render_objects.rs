@@ -29,7 +29,7 @@ fn draw_object(frame: &SceneFrame, object: &MovingObject, tier: QualityTier) {
     let y = if river { 0.3 } else { 0.34 };
 
     if tier == QualityTier::Ultra {
-        draw_shadow(object, length);
+        draw_contact_shadow(object.x, object.z, length * 0.65, 0.52);
     }
     DrawCube(
         vec3(object.x, y, object.z),
@@ -49,17 +49,57 @@ fn draw_object(frame: &SceneFrame, object: &MovingObject, tier: QualityTier) {
     }
 }
 
-fn draw_shadow(object: &MovingObject, length: f32) {
-    DrawCube(
-        vec3(object.x, 0.08, object.z),
-        length * 1.05,
-        0.08,
-        0.82,
-        Color {
-            a: 115,
-            ..Color::BLACK
-        },
-    );
+pub(super) fn draw_contact_shadow(x: f32, z: f32, radius_x: f32, radius_z: f32) {
+    for (scale, opacity) in [(1.0, 14), (0.78, 18), (0.58, 24), (0.38, 30)] {
+        rlPushMatrix();
+        rlTranslatef(x, super::water::WATER_PLANE_Y, z);
+        rlScalef(radius_x * scale * 2.0, 1.0, radius_z * scale * 2.0);
+        DrawCylinder(
+            vec3(0.0, 0.0, 0.0),
+            0.5,
+            0.5,
+            0.008,
+            16,
+            Color {
+                a: opacity,
+                ..Color::BLACK
+            },
+        );
+        rlPopMatrix();
+    }
+}
+
+pub(super) fn draw_reflections(frame: &SceneFrame, tier: QualityTier) {
+    for object in frame
+        .objects
+        .iter()
+        .filter(|object| (7..=11).contains(&object.lane) && !object.submerged)
+    {
+        let body = if object.emissive {
+            frame.palette.beacon
+        } else {
+            frame.palette.bank
+        };
+        let height = if tier >= QualityTier::Ultra {
+            0.62
+        } else {
+            0.44
+        };
+        DrawCube(
+            vec3(object.x, 0.3, object.z),
+            object.width,
+            height,
+            0.48,
+            color(body),
+        );
+        if object.emissive {
+            DrawSphere(
+                vec3(object.x, 0.58, object.z),
+                0.12,
+                color(frame.palette.beacon),
+            );
+        }
+    }
 }
 
 fn draw_medium_details(

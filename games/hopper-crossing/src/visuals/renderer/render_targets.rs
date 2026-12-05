@@ -35,6 +35,7 @@ pub(super) struct PostTargets {
     pub(super) scene: RenderTexture,
     pub(super) quarter: Option<BloomTargets>,
     pub(super) half: Option<BloomTargets>,
+    pub(super) reflection: Option<RenderTexture>,
     pub(super) size: (i32, i32),
 }
 
@@ -46,6 +47,7 @@ impl PostTargets {
                 .then(|| BloomTargets::new(size.0 / 4, size.1 / 4)),
             half: (requested >= QualityTier::High)
                 .then(|| BloomTargets::new(size.0 / 2, size.1 / 2)),
+            reflection: (requested >= QualityTier::High).then(|| target(size.0 / 2, size.1 / 2)),
             size,
         }
     }
@@ -59,12 +61,18 @@ impl PostTargets {
             || self.half.as_ref().is_some_and(BloomTargets::available)
     }
 
+    pub(super) fn reflection_available(&self) -> bool {
+        self.reflection
+            .is_some_and(|target| target.id != 0 && target.texture.id != 0)
+    }
+
     pub(super) fn supports(&self, requested: QualityTier) -> bool {
         match requested {
             QualityTier::Low => true,
             QualityTier::Medium => self.quarter.as_ref().is_some_and(BloomTargets::available),
             QualityTier::High | QualityTier::Ultra => {
                 self.half.as_ref().is_some_and(BloomTargets::available)
+                    && self.reflection_available()
             }
         }
     }
@@ -76,6 +84,9 @@ impl PostTargets {
         }
         if let Some(half) = &self.half {
             half.unload();
+        }
+        if let Some(reflection) = self.reflection {
+            UnloadRenderTexture(reflection);
         }
     }
 }

@@ -1,21 +1,185 @@
-use hopper_crossing::gameplay::save::{SAVE_SIZE, SaveError, SaveRecord};
+use hopper_crossing::gameplay::{
+    Direction, GameState, InputFrame, rules,
+    save::{
+        PERSISTENT_SIZE, PersistentRecord, SAVE_SIZE, SaveError, SaveRecord, decode_state,
+        load_state, save_state,
+    },
+};
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & (0_u32.wrapping_sub(crc & 1)));
+        }
+    }
+    !crc
+}
+
+fn refresh_crc(bytes: &mut [u8]) {
+    let crc = crc32(&bytes[16..]);
+    bytes[12..16].copy_from_slice(&crc.to_le_bytes());
+}
 
 #[test]
-fn persistent_record_round_trips_in_the_researched_envelope() {
+fn game_state_round_trips_fixed_width_history_and_future_simulation() {
+    let mut control = GameState::new();
+    control.best_score = 4_000;
+    control.courier.rewind_charges = 6;
+    for tick in 0..75 {
+        rules::step(
+            &mut control,
+            InputFrame {
+                hop: (tick % 12 == 0).then_some(Direction::North),
+                ..InputFrame::default()
+            },
+        );
+    }
+    let bytes = save_state(&control);
+    assert_eq!(bytes.len(), SAVE_SIZE);
+    assert_eq!(&bytes[..4], b"HCP3");
+    let mut restored = GameState::new();
+    restored.best_score = 4_000;
+    load_state(&mut restored, &bytes).unwrap();
+    assert_eq!(save_state(&restored), bytes);
+
+    for tick in 0..1_800 {
+        let frame = InputFrame {
+            hop: (tick % 17 == 0).then_some(match tick % 4 {
+                0 => Direction::North,
+                1 => Direction::East,
+                2 => Direction::South,
+                _ => Direction::West,
+            }),
+            ..InputFrame::default()
+        };
+        rules::step(&mut control, frame);
+        rules::step(&mut restored, frame);
+    }
+    assert_eq!(save_state(&control), save_state(&restored));
+    assert_eq!(restored.best_score, 4_000);
+}
+
+#[test]
+fn rewind_restores_the_exact_120_tick_snapshot_and_spends_fuel_once() {
+    let mut state = GameState::new();
+    state.courier.rewind_charges = 6;
+    for _ in 0..120 {
+        rules::step(&mut state, InputFrame::default());
+    }
+    assert_eq!(state.history_count, 120);
+    assert_eq!(state.tick, 120);
+    let events = rules::step(
+        &mut state,
+        InputFrame {
+            rewind: true,
+            ..InputFrame::default()
+        },
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event.kind == hopper_crossing::gameplay::GameEventKind::Rewind)
+    );
+    assert_eq!(state.tick, 0);
+    assert_eq!(state.timer_ticks, 4_500);
+    assert_eq!(state.courier.rewind_charges, 3);
+    assert_eq!(state.history_count, 0);
+}
+
+#[test]
+fn rewind_is_unavailable_until_the_history_ring_is_full() {
+    let mut state = GameState::new();
+    state.courier.rewind_charges = 6;
+    for _ in 0..119 {
+        rules::step(&mut state, InputFrame::default());
+    }
+    let events = rules::step(
+        &mut state,
+        InputFrame {
+            rewind: true,
+            ..InputFrame::default()
+        },
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|event| event.kind == hopper_crossing::gameplay::GameEventKind::Rewind)
+    );
+    assert_eq!(state.tick, 120);
+    assert_eq!(state.courier.rewind_charges, 6);
+    assert_eq!(state.history_count, 120);
+}
+
+#[test]
+fn invalid_loads_are_rejected_without_mutating_the_live_state() {
+    let valid = save_state(&GameState::new());
+    let mut live = GameState::new();
+    live.score = 987;
+
+    let mut malformed = valid.to_vec();
+    malformed[0] = b'X';
+    assert_eq!(
+        load_state(&mut live, &malformed),
+        Err(SaveError::InvalidMagic)
+    );
+    assert_eq!(live.score, 987);
+
+    let mut malformed = valid.to_vec();
+    malformed[4] = 2;
+    refresh_crc(&mut malformed);
+    assert_eq!(decode_state(&malformed), Err(SaveError::UnsupportedVersion));
+
+    let mut malformed = valid.to_vec();
+    malformed[28] ^= 0x80;
+    assert_eq!(decode_state(&malformed), Err(SaveError::InvalidChecksum));
+
+    let mut malformed = valid.to_vec();
+    malformed[16] = 99;
+    refresh_crc(&mut malformed);
+    assert_eq!(decode_state(&malformed), Err(SaveError::InvalidState));
+
+    let mut malformed = valid.to_vec();
+    malformed[7_870] = 1;
+    refresh_crc(&mut malformed);
+    assert_eq!(
+        decode_state(&malformed),
+        Err(SaveError::NonzeroReservedBytes)
+    );
+
+    assert_eq!(
+        decode_state(&valid[..SAVE_SIZE - 1]),
+        Err(SaveError::InvalidLength)
+    );
+}
+
+#[test]
+fn save_ram_record_has_a_bounded_validated_encoding() {
+    let record = PersistentRecord {
+        best_score: 67_890,
+        wave: 4,
+    };
+    let bytes = record.encode();
+    assert_eq!(bytes.len(), PERSISTENT_SIZE);
+    assert_eq!(PersistentRecord::decode(&bytes), Ok(record));
+
+    let mut corrupted = bytes;
+    corrupted[8] ^= 1;
+    assert_eq!(
+        PersistentRecord::decode(&corrupted),
+        Err(SaveError::InvalidChecksum)
+    );
+}
+
+#[test]
+fn legacy_score_record_codec_remains_compatible() {
     let record = SaveRecord {
         score: 12_345,
         best_score: 67_890,
         wave: 4,
     };
     let bytes = record.encode();
-
     assert_eq!(bytes.len(), SAVE_SIZE);
     assert_eq!(SaveRecord::decode(&bytes), Ok(record));
-
-    let mut malformed = bytes;
-    malformed[16] ^= 1;
-    assert_eq!(
-        SaveRecord::decode(&malformed),
-        Err(SaveError::InvalidChecksum)
-    );
 }

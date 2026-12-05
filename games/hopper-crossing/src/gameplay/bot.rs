@@ -1,35 +1,56 @@
 use super::{
     Direction,
-    rules::InputFrame,
+    rules::{self, InputFrame},
+    stages,
     state::{GameMode, GameSnapshot},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct AttractDriver {
-    decisions: u32,
-}
+pub struct AttractDriver;
 
 impl AttractDriver {
     pub const fn new() -> Self {
-        Self { decisions: 0 }
+        Self
     }
 
-    pub fn intent(&mut self, snapshot: &GameSnapshot) -> InputFrame {
-        if snapshot.mode != GameMode::Attract || snapshot.tick % 10 != 0 {
+    pub fn intent(&self, snapshot: &GameSnapshot) -> InputFrame {
+        if snapshot.mode != GameMode::Attract || snapshot.hop_active {
             return InputFrame::default();
         }
 
-        self.decisions = self.decisions.wrapping_add(1);
-        let hop = if snapshot.courier.position.y < 8 {
+        let position = snapshot.courier.position;
+        let desired = if position.y < 12 {
             Direction::North
-        } else if self.decisions % 2 == 0 {
+        } else if position.x < stages::dock_x(snapshot.target) {
             Direction::East
-        } else {
+        } else if position.x > stages::dock_x(snapshot.target) {
             Direction::West
+        } else {
+            Direction::South
         };
-        InputFrame {
-            hop: Some(hop),
-            ..InputFrame::default()
+        if rules::path_is_safe(snapshot, desired) || snapshot.tick % 18 == 0 {
+            return InputFrame {
+                hop: Some(desired),
+                ..InputFrame::default()
+            };
         }
+
+        let alternatives = [
+            Direction::West,
+            Direction::East,
+            Direction::North,
+            Direction::South,
+        ];
+        let offset = (snapshot.tick as usize / 18) % alternatives.len();
+        for index in 0..alternatives.len() {
+            let candidate = alternatives[(index + offset) % alternatives.len()];
+            if candidate != desired && rules::path_is_safe(snapshot, candidate) {
+                return InputFrame {
+                    hop: Some(candidate),
+                    ..InputFrame::default()
+                };
+            }
+        }
+        InputFrame::default()
     }
 }

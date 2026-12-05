@@ -59,7 +59,8 @@ CameraFrame` are pure event/snapshot consumers.
 
 - `gameplay/state.rs` owns modes, transitions, and immutable snapshots.
 - `gameplay/entities.rs` owns grid coordinates and simulation entities.
-- `gameplay/rules.rs` owns fixed-step input and rule transitions.
+- `gameplay/rules.rs` owns fixed-step input, scoring, rewind, and mode transitions.
+- `gameplay/physics.rs` owns swept fixed-point collisions, carrier support/riding, and pickups.
 - `gameplay/stages.rs` owns lane profiles and deterministic wave scaling.
 - `gameplay/bot.rs` emits ordinary input intents for attract play.
 - `gameplay/save.rs` owns the versioned persistent-data envelope and validation.

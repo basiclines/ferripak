@@ -10,6 +10,7 @@ use super::{
 };
 
 mod render_hud;
+mod render_objects;
 mod render_scene;
 mod render_targets;
 

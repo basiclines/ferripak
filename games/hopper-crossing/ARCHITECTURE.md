@@ -81,7 +81,7 @@ CameraFrame` are pure event/snapshot consumers.
 - `visuals/shaders.rs` contains GLES2-compatible shader sources.
 - `visuals/postfx.rs` selects effects and explicit lower-tier fallback.
 - `visuals/hud.rs` derives presentation data from a snapshot.
-- `visuals/renderer.rs` owns WASM shaders and dispatches drawing; `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, while `renderer/render_scene.rs` and `renderer/render_hud.rs` own world and HUD drawing.
+- `visuals/renderer.rs` owns WASM shaders and dispatches drawing; `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, `renderer/render_scene.rs` draws the world frame, `renderer/render_objects.rs` draws tier-specific moving-object details, and `renderer/render_hud.rs` draws the HUD.
 - `fx_audio/synth.rs` maps bounded game events to sound cues.
 - `fx_audio/camera.rs` derives camera presentation without affecting hitboxes.
 

@@ -49,7 +49,7 @@ pub(super) fn draw_world(
     if tier >= QualityTier::High {
         draw_reflections(frame);
     }
-    draw_objects(frame, tier);
+    super::render_objects::draw_objects(frame, tier);
     draw_courier(frame, tier);
     draw_sparks(frame, tier);
     EndMode3D();
@@ -229,117 +229,6 @@ fn draw_reflections(frame: &SceneFrame) {
     }
     rlPopMatrix();
     rlEnableBackfaceCulling();
-}
-
-fn draw_objects(frame: &SceneFrame, tier: QualityTier) {
-    for object in &frame.objects {
-        let river = object.lane >= 7 && object.lane <= 11;
-        if object.submerged {
-            continue;
-        }
-        let mut body = if river {
-            frame.palette.bank
-        } else {
-            [190, 202, 207]
-        };
-        if object.emissive || object.kind == super::super::traffic::MovingMesh::Icebreaker {
-            body = frame.palette.beacon;
-        }
-        let length = object.width;
-        let height = if tier >= QualityTier::Ultra {
-            0.62
-        } else {
-            0.44
-        };
-        let y = if river { 0.3 } else { 0.34 };
-        if tier == QualityTier::Ultra {
-            DrawCube(
-                vec3(object.x, 0.08, object.z),
-                length * 1.05,
-                0.08,
-                0.82,
-                Color {
-                    a: 115,
-                    ..Color::BLACK
-                },
-            );
-        }
-        DrawCube(
-            vec3(object.x, y, object.z),
-            length,
-            height,
-            0.48,
-            color(body),
-        );
-        if tier >= QualityTier::Medium {
-            DrawCube(
-                vec3(object.x, y + height * 0.54, object.z),
-                length * 0.72,
-                height * 0.42,
-                0.34,
-                color(if river {
-                    frame.palette.horizon
-                } else {
-                    [84, 125, 147]
-                }),
-            );
-            DrawCube(
-                vec3(object.x, y + height * 0.2, object.z - 0.27),
-                length * 0.34,
-                0.07,
-                0.035,
-                color(frame.palette.beacon),
-            );
-        }
-        if tier >= QualityTier::Ultra {
-            for side in [-1.0, 1.0] {
-                DrawCube(
-                    vec3(
-                        object.x + side * length * 0.28,
-                        y + height * 0.02,
-                        object.z + 0.24,
-                    ),
-                    length * 0.28,
-                    0.09,
-                    0.08,
-                    color(frame.palette.beacon),
-                );
-            }
-            DrawCube(
-                vec3(object.x, y + height * 0.88, object.z),
-                length * 0.3,
-                0.04,
-                0.18,
-                Color::hex(0xe4f7ff),
-            );
-            DrawCube(
-                vec3(object.x - length * 0.3, y + height * 0.12, object.z),
-                length * 0.16,
-                0.16,
-                0.42,
-                Color::hex(0x637b8a),
-            );
-        }
-        if tier >= QualityTier::High && object.emissive {
-            DrawSphere(
-                vec3(object.x, y + 0.42, object.z),
-                0.12,
-                color(frame.palette.beacon),
-            );
-        }
-        if object.kind == super::super::traffic::MovingMesh::ServiceDrone
-            && tier >= QualityTier::Ultra
-        {
-            DrawCylinder(
-                vec3(object.x, y + 0.42, object.z),
-                0.24,
-                0.16,
-                0.12,
-                8,
-                color(frame.palette.beacon),
-            );
-        }
-    }
 }
 
 fn draw_courier(frame: &SceneFrame, tier: QualityTier) {

@@ -85,12 +85,13 @@ fn time_expired(state: &mut GameState, attract: bool, events: &mut Vec<GameEvent
 }
 
 fn emit_environment_events(state: &GameState, attract: bool, events: &mut Vec<GameEvent>) {
-    if !attract && state.run.stage % 3 == 0 && state.run.timer_ticks == 600 {
+    if !attract && state.run.stage % 3 == 0 && state.run.timer_ticks == stages::SURGE_DURATION_TICKS
+    {
         events.push(GameEvent::new(GameEventKind::SurgeStart, state.tick));
     }
     let lane = stages::submerged_lane(state);
     let phase = state.tick + u32::from(state.world.lane_phases[usize::from(lane + 5)]);
-    if !attract && phase % 240 == 0 {
+    if !attract && phase % stages::TIDE_CYCLE_TICKS == 0 {
         events.push(GameEvent::new(GameEventKind::SubmergeTelegraph, state.tick));
     }
 }

@@ -1,6 +1,8 @@
 use crate::gameplay::{
     GameSnapshot,
     entities::{BOARD_ROWS, CELL_Q8, DOCK_ROW},
+    rules::HOP_TICKS,
+    stages::StageView,
 };
 
 use super::{
@@ -13,6 +15,8 @@ use super::{
 
 pub use super::environment::{LightingFrame, SceneryKind, SceneryProp, WorldPalette};
 pub use super::traffic::{LaneFrame, LaneKind, MovingMesh, MovingObject};
+
+const COURIER_HOP_ARC_HEIGHT: f32 = 0.22;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CourierPose {
@@ -77,7 +81,7 @@ pub fn build_frame_with_capabilities(
 }
 fn courier_pose(snapshot: &GameSnapshot) -> CourierPose {
     let courier = snapshot.courier;
-    let progress = (f32::from(courier.hop_elapsed) / 10.0).clamp(0.0, 1.0);
+    let progress = (f32::from(courier.hop_elapsed) / f32::from(HOP_TICKS)).clamp(0.0, 1.0);
     let eased = progress * progress * (3.0 - 2.0 * progress);
     let from = courier.hop_from_q8;
     let to = courier.hop_to_q8;
@@ -87,7 +91,7 @@ fn courier_pose(snapshot: &GameSnapshot) -> CourierPose {
         x: x / f32::from(CELL_Q8),
         z: z / f32::from(CELL_Q8),
         lift: if courier.hopping() {
-            (progress * std::f32::consts::PI).sin() * 0.22
+            (progress * std::f32::consts::PI).sin() * COURIER_HOP_ARC_HEIGHT
         } else {
             0.0
         },
@@ -114,7 +118,7 @@ fn warning_for_courier(
         .saturating_add(1)
         .clamp(0, DOCK_ROW);
     let next = &lanes[row as usize];
-    if snapshot.stage % 3 == 0 && snapshot.timer_ticks <= 600 {
+    if StageView::from(snapshot).surge_active() {
         return HudWarning::Surge;
     }
     if next.kind == LaneKind::River && next.submerged {

@@ -2,7 +2,7 @@ use super::{
     super::{
         entities::{Courier, GridPosition, START_ROW},
         stages,
-        state::{GameMode, GameState},
+        state::{GameMode, GameState, TICKS_PER_SECOND},
     },
     GameEvent, GameEventKind, MAX_CHARGE_UNITS,
 };
@@ -38,7 +38,7 @@ pub(super) fn attempt_delivery(state: &mut GameState, events: &mut Vec<GameEvent
     }
     state.score = state
         .score
-        .saturating_add(100 + u32::from(state.run.timer_ticks / 60) * 2);
+        .saturating_add(100 + u32::from(state.run.timer_ticks / TICKS_PER_SECOND) * 2);
     events.push(GameEvent::new(GameEventKind::Delivery, state.tick));
     let lives = state.courier.lives;
     let charges = state.courier.rewind_charges;

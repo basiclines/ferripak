@@ -44,7 +44,10 @@ pub const fn build_for(
         rewind_charges: snapshot.courier.rewind_charges,
         stage_ticks_remaining: super::super::gameplay::state::STAGE_TICKS
             .saturating_sub(snapshot.stage_ticks),
-        timer_seconds: snapshot.timer_ticks.saturating_add(59) / 60,
+        timer_seconds: snapshot
+            .timer_ticks
+            .saturating_add(super::super::gameplay::state::TICKS_PER_SECOND - 1)
+            / super::super::gameplay::state::TICKS_PER_SECOND,
         stage: snapshot.stage,
         wave: snapshot.wave,
         deliveries: snapshot.deliveries,

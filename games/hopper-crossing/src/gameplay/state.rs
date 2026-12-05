@@ -1,6 +1,7 @@
 use super::entities::{Courier, GridPosition};
 
 pub const HISTORY_TICKS: usize = 120;
+pub const TICKS_PER_SECOND: u16 = 60;
 pub const STAGE_TICKS: u32 = 4_500;
 pub const ATTRACT_TICKS: u16 = 1_800;
 pub const ATTRACT_SEED: u32 = 0x4843_5033;

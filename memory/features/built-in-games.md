@@ -16,7 +16,7 @@ Package and install a cartridge using [DEVELOPMENT](../../DEVELOPMENT.md#make-an
 | **Slipstream 3D** | [`games/slipstream-3d`](../../games/slipstream-3d/) | The same race rules with Blender-modeled craft and landmarks, elevated tracks, metallic lighting, animated ocean, exhaust trails and bloom presets |
 | **Snake 3D FX** | [`games/snake-fx`](../../games/snake-fx/) | 3D Snake with lighting, fog, bloom, floor reflection and particles, plus a desktop Ultra scene; the best score survives reloads |
 | **Prism Breaker 3D** | [`games/prism-breaker`](../../games/prism-breaker/) | A 3D crystal-court brick breaker with a magnetic paddle, split-orb Prism Cores, stage palettes, synthesized collision and stage cues, and four presentation presets |
-| **Hopper Crossing 3D** | [`games/hopper-crossing`](../../games/hopper-crossing/) | Deterministic 60 Hz cargo-pod crossings through seeded traffic and cryogenic rivers, with beacon deliveries, drifting charge sparks, rewind fuel and an autoplay attract loop |
+| **Hopper Crossing 3D** | [`games/hopper-crossing`](../../games/hopper-crossing/) | A rendered 3D freight-lane diorama with a hopping cargo pod, seeded traffic, cryogenic rivers, beacon deliveries, rewind fuel and an autoplay attract loop |
 | **WASM Cube** | [`games/wasm-cube-ferripak`](../../games/wasm-cube-ferripak/) | A small SDK example: a lit, spinning cube that moves and pulses |
 
 ### RetroPad controls
@@ -50,6 +50,7 @@ Play
   Both Slipstream renderers -> share race rules and driving controls
   Select -> use the game-specific camera or effects action listed above
   Hopper Crossing -> complete three beacon deliveries to clear a stage; safely land on a river carrier, collect sparks to refill rewind fuel, and use the seeded attract driver to preview play
+  Hopper Crossing FX -> Low draws directly with lighting and fog; Medium adds quarter-resolution bloom and grading; High adds half-resolution bloom, moving highlights and river reflections; Ultra adds metallic lighting, extra model detail and contact shadows
   Prism Breaker X -> switch between Arcade and Dynamic camera unless the Core Camera Mode option overrides it
   Prism Breaker R3 -> toggle camera shake and other reduced-motion movement
   Snake best score -> persist through RetroArch save RAM
@@ -66,7 +67,7 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 
 - **Are the games installed with the core?** No. Package and install the cartridges separately.
 - **Why are there two Slipstream games?** They share racing logic but offer the original stacked-sprite look and an upgraded modeled-3D look.
-- **Does every game have Ultra graphics?** No. Snake FX and Prism Breaker expose game-specific Ultra presets; supported Core Options remain game-specific as described in [Native games](native-games.md).
+- **Does every game have Ultra graphics?** No. Snake FX, Prism Breaker and Hopper Crossing expose game-specific Ultra presets; supported Core Options remain game-specific as described in [Native games](native-games.md).
 - **What does Prism Breaker sound like?** Its gameplay events schedule bounded sine and noise cues through the SDK's 48 kHz audio path. It has no recorded soundtrack.
 - **Can I keep Prism Breaker's camera still?** Yes. R3 disables shake and camera flourishes. The Core Camera Mode option takes precedence over X.
 
@@ -79,3 +80,4 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - During Prism Breaker play, impacts, Prism splits, combos and stage transitions produce synthesized sound through the 48 kHz SDK path.
 - In Prism Breaker, X changes the camera when Core Camera Mode is set to Game Default; a selected Core camera mode overrides X, and R3 removes camera shake and sweeps.
 - Prism Breaker's Low preset keeps the arena unobstructed with smaller effect budgets; Medium adds quarter-resolution bloom over an opaque, non-reflective floor, High adds half-resolution bloom and a crisp reflected copy of the prisms, paddle, orb and court rails on a translucent floor, and Ultra adds detailed showcase models. Unavailable post-processing falls back to a lower preset and is identified on the HUD.
+- Hopper Crossing draws its immutable scene frame in the WASM game loop. Its four FX tiers use direct Low rendering, quarter-resolution Medium bloom, High river reflections with half-resolution bloom, and an Ultra metallic showcase; failed shader or target checks lower the active tier and report requested and active tiers on the HUD.

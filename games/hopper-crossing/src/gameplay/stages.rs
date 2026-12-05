@@ -6,8 +6,12 @@ use super::{
 const ROAD_SPEEDS_MILLI: [u32; 5] = [1_250, 1_550, 1_850, 1_400, 2_100];
 const RIVER_SPEEDS_MILLI: [u32; 5] = [550, 720, 880, 620, 960];
 const Q16_ONE: u64 = 65_536;
-const TICKS_PER_SECOND: u64 = 60;
+const TICKS_PER_SECOND: u64 = super::state::TICKS_PER_SECOND as u64;
 const BOARD_WIDTH_Q8: i64 = BOARD_COLUMNS as i64 * CELL_Q8 as i64;
+pub const TIDE_CYCLE_TICKS: u32 = 240;
+pub const TIDE_TELEGRAPH_TICKS: u32 = 30;
+pub const TIDE_SUBMERGED_TICKS: u32 = 90;
+pub const SURGE_DURATION_TICKS: u16 = 600;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaneKind {
@@ -97,16 +101,17 @@ impl StageView<'_> {
 
     pub fn lane_is_submerged(self, lane: u8, tick: u32) -> bool {
         let phase = self.tide_phase(lane, tick);
-        lane == self.submerged_lane() && (30..120).contains(&phase)
+        lane == self.submerged_lane()
+            && (TIDE_TELEGRAPH_TICKS..TIDE_TELEGRAPH_TICKS + TIDE_SUBMERGED_TICKS).contains(&phase)
     }
 
     pub fn lane_is_telegraphing(self, lane: u8, tick: u32) -> bool {
         let phase = self.tide_phase(lane, tick);
-        lane == self.submerged_lane() && phase < 30
+        lane == self.submerged_lane() && phase < TIDE_TELEGRAPH_TICKS
     }
 
     pub fn surge_active(self) -> bool {
-        self.stage % 3 == 0 && self.timer_ticks <= 600
+        self.stage % 3 == 0 && self.timer_ticks <= SURGE_DURATION_TICKS
     }
 
     pub fn surge_lane(self) -> u8 {
@@ -114,10 +119,11 @@ impl StageView<'_> {
     }
 
     pub fn icebreaker_x_q8(self) -> i32 {
-        let elapsed = 600_u32.saturating_sub(u32::from(self.timer_ticks));
-        let progress = elapsed.min(600) as i64;
+        let duration = u32::from(SURGE_DURATION_TICKS);
+        let elapsed = duration.saturating_sub(u32::from(self.timer_ticks));
+        let progress = elapsed.min(duration) as i64;
         let travel = BOARD_WIDTH_Q8 + 666;
-        let offset = travel * progress / 600;
+        let offset = travel * progress / i64::from(SURGE_DURATION_TICKS);
         if mix(self.stage_seed) & 1 == 0 {
             (-333 + offset) as i32
         } else {
@@ -130,7 +136,7 @@ impl StageView<'_> {
     }
 
     fn tide_phase(self, lane: u8, tick: u32) -> u32 {
-        (tick + u32::from(self.lane_phases[usize::from(lane + 5)])) % 240
+        (tick + u32::from(self.lane_phases[usize::from(lane + 5)])) % TIDE_CYCLE_TICKS
     }
 }
 

@@ -10,7 +10,7 @@ the boundaries below.
 | Domain | Owned paths | Responsibility |
 | --- | --- | --- |
 | Gameplay | `src/gameplay/*`, `tests/gameplay_*.rs`, `tests/bot_*.rs`, `tests/save_*.rs` | Deterministic state, entities, fixed-tick rules, stages, attract intents, and save data; `stages::StageView` projects shared lane rules read-only from state or snapshot |
-| Visual Artist | `src/visuals/*` | Read-only presentation of `&GameSnapshot`; `scene.rs` composes frames, `traffic.rs` builds lane and moving-object frames through `stages::StageView`, and `environment.rs` defines palettes, scenery, and lighting |
+| Visual Artist | `src/visuals/*` | Read-only presentation of `&GameSnapshot`; `scene.rs` composes frames, `traffic.rs` builds lane and moving-object frames through `stages::StageView`, and `environment.rs` defines palettes, scenery, and lighting; the WASM-only renderer draws the scene and HUD |
 | Sound and FX | `src/fx_audio/*`, `tests/audio_*.rs` | Pure gameplay-event-to-cue mapping and camera presentation; feature-copy entry in `memory/features/built-in-games.md` |
 | Cartridge shell | `src/lib.rs` | SDK lifecycle, input bridge, and dispatch to the domain modules |
 
@@ -52,17 +52,22 @@ the tier on a SELECT rising edge. A missing quality override selects High.
 `visuals::scene::build_frame(&GameSnapshot, QualityTier) -> SceneFrame` is the
 read-only presentation boundary. `visuals::hud::build(&GameSnapshot) ->
 HudFrame` and `visuals::postfx::plan(QualityTier, bool) -> EffectPlan` derive
-display plans without gameplay writes. `fx_audio::synth::cues(&[GameEvent]) ->
+display plans without gameplay writes. On WASM, `visuals::Renderer::draw`
+consumes that frame, compiles the GLES2 programs, draws the 3D world and HUD,
+and applies available post-processing; native tests exercise the pure frame
+and fallback plans without creating GPU resources. `fx_audio::synth::cues(&[GameEvent]) ->
 Vec<Cue>` and `fx_audio::camera::frame(CameraMode, &GameSnapshot) ->
 CameraFrame` are pure event/snapshot consumers.
 
 ## Module map
 
 - `gameplay/state.rs` owns modes, transitions, and immutable snapshots; `GameState` groups stage/run progress, world motion, and rewind history, while history records group courier, run, and world data.
+- `gameplay/state.rs` owns the shared fixed simulation tick-rate constant.
 - `gameplay/entities.rs` owns grid coordinates and simulation entities.
 - `gameplay/rules.rs` owns fixed-step dispatch and mode transitions; `gameplay/rules/active.rs`, `progression.rs`, and `history.rs` separate tick phases, progression, and rewind history.
 - `gameplay/physics.rs` owns swept fixed-point collisions, carrier support/riding, and pickups.
 - `gameplay/stages.rs` owns lane profiles and deterministic wave scaling.
+- `gameplay/stages.rs` owns named tide-cycle, telegraph, submerge, and surge durations consumed by both gameplay and presentation.
 - `gameplay/stages::StageView` exposes the same deterministic traffic, carrier,
   tide, and surge calculations to visuals from immutable state or snapshot data.
 - `gameplay/bot.rs` emits ordinary input intents for attract play.
@@ -76,6 +81,7 @@ CameraFrame` are pure event/snapshot consumers.
 - `visuals/shaders.rs` contains GLES2-compatible shader sources.
 - `visuals/postfx.rs` selects effects and explicit lower-tier fallback.
 - `visuals/hud.rs` derives presentation data from a snapshot.
+- `visuals/renderer.rs` owns WASM shaders and dispatches drawing; `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, while `renderer/render_scene.rs` and `renderer/render_hud.rs` own world and HUD drawing.
 - `fx_audio/synth.rs` maps bounded game events to sound cues.
 - `fx_audio/camera.rs` derives camera presentation without affecting hitboxes.
 
@@ -94,8 +100,8 @@ CameraFrame` are pure event/snapshot consumers.
   fall back to the next lower quality tier, with direct-lit Low requiring no
   post-processing targets. Recreate size-dependent targets only after the
   replacement is ready, then release the old handles; release all remaining
-  visual resources on scene teardown/reset. The current visual modules allocate
-  no GPU resources, so these are implementation contracts for that lane.
+  visual resources on scene teardown. The runtime HUD reports the active tier
+  and, after a fallback, the requested tier as well.
 - Preserve the 120-tick rewind horizon, 4,500-tick stage duration, lane speed
   constants, and the 7,872-byte `HCP3` save envelope.
 

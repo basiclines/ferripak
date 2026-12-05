@@ -1,25 +1,143 @@
 use hopper_crossing::{
     fx_audio::{
-        camera::{self, CameraMode},
-        synth,
+        camera::{CameraMode, CameraRig},
+        synth::{self, FxAudio, Wave},
     },
-    gameplay::{Direction, GameEvent, GameEventKind, GameState},
+    gameplay::{GameEvent, GameEventKind, GameMode, GameState},
 };
 
+fn event(kind: GameEventKind, tick: u32) -> GameEvent {
+    GameEvent { kind, tick }
+}
+
 #[test]
-fn event_and_snapshot_consumers_remain_read_only() {
+fn event_cues_are_deterministic_bounded_and_cover_gameplay_feedback() {
+    let mappings = [
+        (GameEventKind::Hop, true),
+        (GameEventKind::Paused, true),
+        (GameEventKind::Resumed, true),
+        (GameEventKind::Collision, true),
+        (GameEventKind::LifeLost, true),
+        (GameEventKind::Respawn, false),
+        (GameEventKind::GameOver, true),
+        (GameEventKind::NearMiss, true),
+        (GameEventKind::Spark, true),
+        (GameEventKind::DeliveryAttempt, false),
+        (GameEventKind::Delivery, true),
+        (GameEventKind::StageClear, true),
+        (GameEventKind::StageStart, true),
+        (GameEventKind::SubmergeTelegraph, true),
+        (GameEventKind::SurgeStart, true),
+        (GameEventKind::Rewind, true),
+        (GameEventKind::AttractFinished, true),
+    ];
+
+    for (tick, (kind, audible)) in mappings.into_iter().enumerate() {
+        let event = event(kind, tick as u32);
+        let first = synth::cues(&[event]);
+        let second = synth::cues(&[event]);
+        assert_eq!(first, second, "{kind:?} maps deterministically");
+        assert_eq!(!first.is_empty(), audible, "{kind:?} sound mapping");
+        assert!(first.len() <= 2);
+        assert!(first.iter().all(|cue| {
+            cue.duration_ms <= 240
+                && cue.duration_ms > 0
+                && cue.volume > 0.0
+                && cue.volume <= 0.10
+                && (cue.wave == Wave::Noise || cue.from_hz > 0)
+        }));
+    }
+
+    let collision = synth::cues(&[event(GameEventKind::Collision, 10)]);
+    assert_eq!(collision.len(), 2);
+    assert_eq!(
+        collision.iter().map(|cue| cue.wave).collect::<Vec<_>>(),
+        [Wave::Sine, Wave::Noise]
+    );
+}
+
+#[test]
+fn audio_scheduler_throttles_repeats_and_bounds_voice_budget() {
+    let mut audio = FxAudio::default();
+    assert_eq!(
+        audio
+            .schedule(&[event(GameEventKind::NearMiss, 1)], false)
+            .len(),
+        1
+    );
+    assert!(
+        audio
+            .schedule(&[event(GameEventKind::NearMiss, 2)], false)
+            .is_empty()
+    );
+    assert_eq!(
+        audio
+            .schedule(&[event(GameEventKind::NearMiss, 9)], false)
+            .len(),
+        1
+    );
+
+    for tick in 10..20 {
+        let batch = audio.schedule(&[event(GameEventKind::Collision, tick)], false);
+        assert!(batch.len() <= 2);
+        assert!(audio.active_voices() <= 8);
+        assert!(audio.tracked_gain() <= 0.65);
+    }
+}
+
+#[test]
+fn delivery_stinger_arpeggiates_over_three_updates() {
+    let mut audio = FxAudio::default();
+    let first = audio.schedule(&[event(GameEventKind::Delivery, 4)], false);
+    assert_eq!(first.iter().next().unwrap().from_hz, 523);
+    audio.schedule(&[], false);
+    audio.schedule(&[], false);
+    let second = audio.schedule(&[], false);
+    assert_eq!(second.iter().next().unwrap().from_hz, 659);
+    audio.schedule(&[], false);
+    audio.schedule(&[], false);
+    let third = audio.schedule(&[], false);
+    assert_eq!(third.iter().next().unwrap().from_hz, 784);
+}
+
+#[test]
+fn camera_toggle_override_and_motion_states_are_consistent() {
     let state = GameState::new();
     let snapshot = state.snapshot();
-    let event = GameEvent {
-        kind: GameEventKind::Hop,
-        tick: 1,
-    };
-
-    assert_eq!(synth::cues(&[event])[0].frequency_hz, 180);
+    let mut rig = CameraRig::default();
     assert_eq!(
-        camera::frame(CameraMode::DynamicChase, &snapshot).focus,
-        snapshot.courier.position
+        rig.update(None, false, &snapshot).mode,
+        CameraMode::ArcadeOverhead
     );
-    assert_ne!(Direction::North.delta(), Direction::South.delta());
-    assert_eq!(state.snapshot(), snapshot);
+    assert_eq!(
+        rig.update(None, true, &snapshot).mode,
+        CameraMode::DynamicChase
+    );
+    assert_eq!(
+        rig.update(None, true, &snapshot).mode,
+        CameraMode::DynamicChase
+    );
+    assert_eq!(
+        rig.update(Some(CameraMode::ArcadeOverhead), true, &snapshot)
+            .mode,
+        CameraMode::ArcadeOverhead
+    );
+
+    let mut dynamic = CameraRig::default();
+    let mut frame = dynamic.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    for _ in 0..40 {
+        frame = dynamic.update(Some(CameraMode::DynamicChase), false, &snapshot);
+    }
+    assert!(frame.offset.iter().all(|offset| offset.abs() <= 0.55));
+    assert!(frame.bank.abs() <= 0.1);
+
+    let mut paused = snapshot;
+    paused.mode = GameMode::Paused;
+    let frame = dynamic.update(None, false, &paused);
+    assert!(!frame.motion_enabled);
+    assert_eq!(frame.offset, [0.0, 0.0]);
+
+    let mut clear = snapshot;
+    clear.mode = GameMode::StageClear;
+    assert!(dynamic.update(None, false, &clear).sweep);
 }

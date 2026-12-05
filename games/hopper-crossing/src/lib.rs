@@ -17,6 +17,7 @@ struct HopperCrossing {
     bot: AttractDriver,
     quality: visuals::QualityTier,
     last_core_quality: Option<Quality>,
+    audio: fx_audio::synth::FxAudio,
     renderer: visuals::Renderer,
 }
 
@@ -58,22 +59,28 @@ impl ferripak::Game for HopperCrossing {
             bot: AttractDriver::new(),
             quality: quality_tier(core_quality),
             last_core_quality: core_quality,
+            audio: fx_audio::synth::FxAudio::default(),
             renderer: visuals::Renderer::new(),
         }
     }
 
     fn update(&mut self) {
+        let mut quality_changed = false;
         let core_quality = ferripak::quality();
         if core_quality != self.last_core_quality {
             self.quality = quality_tier(core_quality);
             self.last_core_quality = core_quality;
+            quality_changed = true;
         }
+        let buttons = ferripak::buttons(0);
         let sampled = self.input.sample(RetroPadState {
-            buttons: ferripak::buttons(0),
+            buttons,
             left_stick: ferripak::stick_left(0),
         });
         if sampled.select_pressed {
-            self.quality = next_quality(self.quality);
+            let next = next_quality(self.quality);
+            quality_changed |= next != self.quality;
+            self.quality = next;
         }
 
         let frame = if self.state.mode == GameMode::Attract {
@@ -98,7 +105,7 @@ impl ferripak::Game for HopperCrossing {
         let snapshot = self.state.snapshot();
         let frame = visuals::scene::build_frame(&snapshot, self.quality);
         self.renderer.draw(&frame);
-        let _cues = fx_audio::synth::cues(&events);
+        self.audio.update(&events, quality_changed);
     }
 
     fn reset(&mut self) -> bool {
@@ -106,6 +113,7 @@ impl ferripak::Game for HopperCrossing {
         self.state = GameState::new_title();
         self.state.best_score = best_score;
         self.input = InputBridge::default();
+        self.audio = fx_audio::synth::FxAudio::default();
         true
     }
 
@@ -118,6 +126,7 @@ impl ferripak::Game for HopperCrossing {
             return false;
         }
         self.input = InputBridge::default();
+        self.audio = fx_audio::synth::FxAudio::default();
         true
     }
 }

@@ -10,7 +10,7 @@ the boundaries below.
 | Domain | Owned paths | Responsibility |
 | --- | --- | --- |
 | Gameplay | `src/gameplay/*`, `tests/gameplay_*.rs`, `tests/bot_*.rs`, `tests/save_*.rs` | Deterministic state, entities, fixed-tick rules, stages, attract intents, and save data |
-| Visual Artist | `src/visuals/*` | Read-only presentation of `&GameSnapshot`, generated geometry, shaders, effects, and HUD |
+| Visual Artist | `src/visuals/*` | Read-only presentation of `&GameSnapshot`; `scene.rs` composes frames, `traffic.rs` builds lane and moving-object frames, and `environment.rs` defines palettes, scenery, and lighting |
 | Sound and FX | `src/fx_audio/*`, `tests/audio_*.rs` | Pure gameplay-event-to-cue mapping and camera presentation; feature-copy entry in `memory/features/built-in-games.md` |
 | Cartridge shell | `src/lib.rs` | SDK lifecycle, input bridge, and dispatch to the domain modules |
 
@@ -67,7 +67,9 @@ CameraFrame` are pure event/snapshot consumers.
 - `gameplay/save.rs` owns the versioned persistent-data envelope and validation.
 - `input.rs` owns host-independent button edges, stick deadzone/thresholds,
   direction selection, and successful-hop axis history.
-- `visuals/scene.rs` composes a read-only scene frame.
+- `visuals/scene.rs` composes a read-only scene frame from presentation data.
+- `visuals/traffic.rs` owns lane frames and deterministic moving-object presentation.
+- `visuals/environment.rs` owns stage palettes, scenery, and lighting definitions.
 - `visuals/meshes.rs` describes shared and tier-specific geometry.
 - `visuals/shaders.rs` contains GLES2-compatible shader sources.
 - `visuals/postfx.rs` selects effects and explicit lower-tier fallback.

@@ -1,5 +1,5 @@
 use hopper_crossing::{
-    gameplay::{GameMode, GameState},
+    gameplay::{GameMode, GameState, stages},
     visuals::{
         QualityTier,
         meshes::GeometryStyle,
@@ -138,4 +138,101 @@ fn surge_scene_adds_icebreaker_and_warning_without_gameplay_writes() {
             .any(|object| object.kind == MovingMesh::Icebreaker)
     );
     assert_eq!(frame.palette.beacon, [255, 142, 113]);
+}
+
+#[test]
+fn rendered_traffic_and_hazards_match_gameplay_stage_rules() {
+    for seed in [0x4843_5033, 0x1357_9bdf, 0xfedc_ba98] {
+        for wave in [1, 2, 5] {
+            for stage_number in [1, 3] {
+                for tick in [0, 29, 30, 119, 120, 239, 600] {
+                    let mut state = GameState::with_seed(seed, GameMode::Playing);
+                    state.run.wave = wave;
+                    state.run.stage = stage_number;
+                    state.run.timer_ticks = if stage_number == 3 { 600 } else { 4_500 };
+                    state.tick = tick;
+                    let snapshot = state.snapshot();
+                    let frame = build_frame(&snapshot, QualityTier::Low);
+
+                    for lane in 0..5_u8 {
+                        let road_row = lane + 1;
+                        let vehicles: Vec<_> = frame
+                            .objects
+                            .iter()
+                            .filter(|object| object.lane == road_row)
+                            .collect();
+                        assert_eq!(
+                            vehicles.len(),
+                            usize::from(stages::traffic_count(&state, lane))
+                        );
+                        for (slot, object) in vehicles.into_iter().enumerate() {
+                            let slot = slot as u8;
+                            assert_eq!(
+                                (object.x * 256.0).round() as i32,
+                                stages::traffic_x_q8(&state, lane, slot, tick)
+                            );
+                            assert_eq!(
+                                (object.width * 256.0).round() as i32,
+                                stages::vehicle_length_q8(lane, slot)
+                            );
+                        }
+
+                        let river_row = lane + 7;
+                        let carriers: Vec<_> = frame
+                            .objects
+                            .iter()
+                            .filter(|object| {
+                                object.lane == river_row && object.kind != MovingMesh::Icebreaker
+                            })
+                            .collect();
+                        assert_eq!(
+                            carriers.len(),
+                            usize::from(stages::carrier_count(&state, lane))
+                        );
+                        for (slot, object) in carriers.into_iter().enumerate() {
+                            let slot = slot as u8;
+                            assert_eq!(
+                                (object.x * 256.0).round() as i32,
+                                stages::carrier_x_q8(&state, lane, slot, tick)
+                            );
+                            assert_eq!(
+                                (object.width * 256.0).round() as i32,
+                                stages::carrier_length_q8(&state, lane, slot)
+                            );
+                            assert_eq!(
+                                object.submerged,
+                                stages::lane_is_submerged(&state, lane, tick)
+                            );
+                            assert_eq!(
+                                object.emissive,
+                                stages::lane_is_telegraphing(&state, lane, tick)
+                            );
+                        }
+                        assert_eq!(
+                            frame.lanes[usize::from(river_row)].submerged,
+                            stages::lane_is_submerged(&state, lane, tick)
+                        );
+                        assert_eq!(
+                            frame.lanes[usize::from(river_row)].warning,
+                            stages::lane_is_telegraphing(&state, lane, tick)
+                        );
+                    }
+
+                    let icebreakers: Vec<_> = frame
+                        .objects
+                        .iter()
+                        .filter(|object| object.kind == MovingMesh::Icebreaker)
+                        .collect();
+                    assert_eq!(icebreakers.len(), usize::from(stages::surge_active(&state)));
+                    if let Some(icebreaker) = icebreakers.first() {
+                        assert_eq!(
+                            (icebreaker.x * 256.0).round() as i32,
+                            stages::icebreaker_x_q8(&state)
+                        );
+                        assert_eq!(icebreaker.lane, stages::surge_lane(&state) + 7);
+                    }
+                }
+            }
+        }
+    }
 }

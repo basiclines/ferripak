@@ -9,8 +9,8 @@ the boundaries below.
 
 | Domain | Owned paths | Responsibility |
 | --- | --- | --- |
-| Gameplay | `src/gameplay/*`, `tests/gameplay_*.rs`, `tests/bot_*.rs`, `tests/save_*.rs` | Deterministic state, entities, fixed-tick rules, stages, attract intents, and save data |
-| Visual Artist | `src/visuals/*` | Read-only presentation of `&GameSnapshot`; `scene.rs` composes frames, `traffic.rs` builds lane and moving-object frames, and `environment.rs` defines palettes, scenery, and lighting |
+| Gameplay | `src/gameplay/*`, `tests/gameplay_*.rs`, `tests/bot_*.rs`, `tests/save_*.rs` | Deterministic state, entities, fixed-tick rules, stages, attract intents, and save data; `stages::StageView` projects shared lane rules read-only from state or snapshot |
+| Visual Artist | `src/visuals/*` | Read-only presentation of `&GameSnapshot`; `scene.rs` composes frames, `traffic.rs` builds lane and moving-object frames through `stages::StageView`, and `environment.rs` defines palettes, scenery, and lighting |
 | Sound and FX | `src/fx_audio/*`, `tests/audio_*.rs` | Pure gameplay-event-to-cue mapping and camera presentation; feature-copy entry in `memory/features/built-in-games.md` |
 | Cartridge shell | `src/lib.rs` | SDK lifecycle, input bridge, and dispatch to the domain modules |
 
@@ -63,6 +63,8 @@ CameraFrame` are pure event/snapshot consumers.
 - `gameplay/rules.rs` owns fixed-step dispatch and mode transitions; `gameplay/rules/active.rs`, `progression.rs`, and `history.rs` separate tick phases, progression, and rewind history.
 - `gameplay/physics.rs` owns swept fixed-point collisions, carrier support/riding, and pickups.
 - `gameplay/stages.rs` owns lane profiles and deterministic wave scaling.
+- `gameplay/stages::StageView` exposes the same deterministic traffic, carrier,
+  tide, and surge calculations to visuals from immutable state or snapshot data.
 - `gameplay/bot.rs` emits ordinary input intents for attract play.
 - `gameplay/save.rs` owns the versioned persistent-data envelope and validation.
 - `input.rs` owns host-independent button edges, stick deadzone/thresholds,

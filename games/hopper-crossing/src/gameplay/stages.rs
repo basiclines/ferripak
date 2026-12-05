@@ -1,6 +1,6 @@
 use super::{
     entities::{BOARD_COLUMNS, CELL_Q8, Direction, FIRST_RIVER_ROW, FIRST_ROAD_ROW},
-    state::GameState,
+    state::{GameSnapshot, GameState},
 };
 
 const ROAD_SPEEDS_MILLI: [u32; 5] = [1_250, 1_550, 1_850, 1_400, 2_100];
@@ -21,6 +21,117 @@ pub struct LaneProfile {
     pub lane: u8,
     pub base_speed_milli: u32,
     pub direction: i8,
+}
+
+#[derive(Clone, Copy)]
+pub struct StageView<'a> {
+    stage: u8,
+    wave: u8,
+    timer_ticks: u16,
+    stage_seed: u32,
+    lane_phases: &'a [u16; 10],
+}
+
+impl<'a> From<&'a GameState> for StageView<'a> {
+    fn from(state: &'a GameState) -> Self {
+        Self {
+            stage: state.run.stage,
+            wave: state.run.wave,
+            timer_ticks: state.run.timer_ticks,
+            stage_seed: state.run.stage_seed,
+            lane_phases: &state.world.lane_phases,
+        }
+    }
+}
+
+impl<'a> From<&'a GameSnapshot> for StageView<'a> {
+    fn from(snapshot: &'a GameSnapshot) -> Self {
+        Self {
+            stage: snapshot.stage,
+            wave: snapshot.wave,
+            timer_ticks: snapshot.timer_ticks,
+            stage_seed: snapshot.stage_seed,
+            lane_phases: &snapshot.lane_phases,
+        }
+    }
+}
+
+impl StageView<'_> {
+    pub fn traffic_count(self, lane: u8) -> u8 {
+        3 + (mix(self.stage_seed ^ u32::from(lane) * 0x27d4_eb2d) % 3) as u8
+    }
+
+    pub fn carrier_count(self, lane: u8) -> u8 {
+        2 + (mix(self.stage_seed.rotate_left(7) ^ u32::from(lane) * 0x1656_67b1) % 3) as u8
+    }
+
+    pub fn traffic_x_q8(self, lane: u8, slot: u8, tick: u32) -> i32 {
+        let profile = LaneProfile::new(LaneKind::Road, lane);
+        moving_x_q8(
+            self.lane_phases,
+            lane,
+            slot,
+            tick,
+            self.traffic_count(lane),
+            profile.speed_q16(self.wave),
+            profile.direction,
+        )
+    }
+
+    pub fn carrier_x_q8(self, lane: u8, slot: u8, tick: u32) -> i32 {
+        let profile = LaneProfile::new(LaneKind::River, lane);
+        moving_x_q8(
+            self.lane_phases,
+            lane + 5,
+            slot,
+            tick,
+            self.carrier_count(lane),
+            profile.speed_q16(self.wave),
+            profile.direction,
+        )
+    }
+
+    pub fn submerged_lane(self) -> u8 {
+        (mix(self.stage_seed.rotate_left(13)) % 5) as u8
+    }
+
+    pub fn lane_is_submerged(self, lane: u8, tick: u32) -> bool {
+        let phase = self.tide_phase(lane, tick);
+        lane == self.submerged_lane() && (30..120).contains(&phase)
+    }
+
+    pub fn lane_is_telegraphing(self, lane: u8, tick: u32) -> bool {
+        let phase = self.tide_phase(lane, tick);
+        lane == self.submerged_lane() && phase < 30
+    }
+
+    pub fn surge_active(self) -> bool {
+        self.stage % 3 == 0 && self.timer_ticks <= 600
+    }
+
+    pub fn surge_lane(self) -> u8 {
+        (mix(self.stage_seed ^ 0x1ceb_4a7e) % 5) as u8
+    }
+
+    pub fn icebreaker_x_q8(self) -> i32 {
+        let elapsed = 600_u32.saturating_sub(u32::from(self.timer_ticks));
+        let progress = elapsed.min(600) as i64;
+        let travel = BOARD_WIDTH_Q8 + 666;
+        let offset = travel * progress / 600;
+        if mix(self.stage_seed) & 1 == 0 {
+            (-333 + offset) as i32
+        } else {
+            (BOARD_WIDTH_Q8 + 333 - offset) as i32
+        }
+    }
+
+    pub fn carrier_length_q8(self, lane: u8, slot: u8) -> i32 {
+        carrier_length_q8_for_seed(self.stage_seed, lane, slot)
+    }
+
+    fn tide_phase(self, lane: u8, tick: u32) -> u32 {
+        (tick + u32::from(self.lane_phases[usize::from(lane + 5)])) % 240
+    }
 }
 
 impl LaneProfile {
@@ -72,47 +183,31 @@ pub fn river_speed_q16(state: &GameState, lane: u8) -> i32 {
 }
 
 pub fn traffic_count(state: &GameState, lane: u8) -> u8 {
-    3 + (mix(state.run.stage_seed ^ u32::from(lane) * 0x27d4_eb2d) % 3) as u8
+    StageView::from(state).traffic_count(lane)
 }
 
 pub fn carrier_count(state: &GameState, lane: u8) -> u8 {
-    2 + (mix(state.run.stage_seed.rotate_left(7) ^ u32::from(lane) * 0x1656_67b1) % 3) as u8
+    StageView::from(state).carrier_count(lane)
 }
 
 pub fn traffic_x_q8(state: &GameState, lane: u8, slot: u8, tick: u32) -> i32 {
-    moving_x_q8(
-        state,
-        lane,
-        slot,
-        tick,
-        traffic_count(state, lane),
-        road_speed_q16(state, lane),
-        if lane % 2 == 0 { 1 } else { -1 },
-    )
+    StageView::from(state).traffic_x_q8(lane, slot, tick)
 }
 
 pub fn carrier_x_q8(state: &GameState, lane: u8, slot: u8, tick: u32) -> i32 {
-    moving_x_q8(
-        state,
-        lane + 5,
-        slot,
-        tick,
-        carrier_count(state, lane),
-        river_speed_q16(state, lane),
-        if lane % 2 == 0 { 1 } else { -1 },
-    )
+    StageView::from(state).carrier_x_q8(lane, slot, tick)
 }
 
 fn moving_x_q8(
-    state: &GameState,
+    lane_phases: &[u16; 10],
     phase_index: u8,
     slot: u8,
     tick: u32,
     count: u8,
     speed_q16: i32,
-    direction: i32,
+    direction: i8,
 ) -> i32 {
-    let phase = i64::from(state.world.lane_phases[usize::from(phase_index)]);
+    let phase = i64::from(lane_phases[usize::from(phase_index)]);
     let phase_x = phase * BOARD_WIDTH_Q8 / 65_536;
     let spacing = BOARD_WIDTH_Q8 / i64::from(count);
     let velocity =
@@ -122,37 +217,27 @@ fn moving_x_q8(
 }
 
 pub fn submerged_lane(state: &GameState) -> u8 {
-    (mix(state.run.stage_seed.rotate_left(13)) % 5) as u8
+    StageView::from(state).submerged_lane()
 }
 
 pub fn lane_is_submerged(state: &GameState, lane: u8, tick: u32) -> bool {
-    let phase = (tick + u32::from(state.world.lane_phases[usize::from(lane + 5)])) % 240;
-    lane == submerged_lane(state) && (30..120).contains(&phase)
+    StageView::from(state).lane_is_submerged(lane, tick)
 }
 
 pub fn lane_is_telegraphing(state: &GameState, lane: u8, tick: u32) -> bool {
-    let phase = (tick + u32::from(state.world.lane_phases[usize::from(lane + 5)])) % 240;
-    lane == submerged_lane(state) && phase < 30
+    StageView::from(state).lane_is_telegraphing(lane, tick)
 }
 
 pub fn surge_active(state: &GameState) -> bool {
-    state.run.stage % 3 == 0 && state.run.timer_ticks <= 600
+    StageView::from(state).surge_active()
 }
 
 pub fn surge_lane(state: &GameState) -> u8 {
-    (mix(state.run.stage_seed ^ 0x1ceb_4a7e) % 5) as u8
+    StageView::from(state).surge_lane()
 }
 
 pub fn icebreaker_x_q8(state: &GameState) -> i32 {
-    let elapsed = 600_u32.saturating_sub(u32::from(state.run.timer_ticks));
-    let progress = elapsed.min(600) as i64;
-    let travel = BOARD_WIDTH_Q8 + 666;
-    let offset = travel * progress / 600;
-    if mix(state.run.stage_seed) & 1 == 0 {
-        (-333 + offset) as i32
-    } else {
-        (BOARD_WIDTH_Q8 + 333 - offset) as i32
-    }
+    StageView::from(state).icebreaker_x_q8()
 }
 
 pub fn direction_for_lane(lane: u8, kind: LaneKind) -> Direction {
@@ -182,7 +267,11 @@ pub fn spark_position_at(id: u8, seed: u32, tick: u32) -> (i16, i16) {
 }
 
 pub fn carrier_length_q8(state: &GameState, lane: u8, slot: u8) -> i32 {
-    435 + (mix(state.run.stage_seed ^ u32::from(lane) * 31 + u32::from(slot) * 131) % 232) as i32
+    StageView::from(state).carrier_length_q8(lane, slot)
+}
+
+fn carrier_length_q8_for_seed(stage_seed: u32, lane: u8, slot: u8) -> i32 {
+    435 + (mix(stage_seed ^ u32::from(lane) * 31 + u32::from(slot) * 131) % 232) as i32
 }
 
 pub const fn vehicle_length_q8(lane: u8, slot: u8) -> i32 {

@@ -9,6 +9,7 @@ members = [
     "shared/snake-play",
     "slipstream-3d",
     "slipstream-raylib",
+    "hopper-crossing",
     "prism-breaker",
     "snake-fx",
     "wasm-cube-ferripak",

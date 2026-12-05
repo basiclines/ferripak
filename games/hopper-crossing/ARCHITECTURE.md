@@ -75,8 +75,9 @@ CameraFrame` are pure event/snapshot consumers.
 
 ## Constraints
 
-- Keep each `src/**/*.rs` file at or below 450 lines and each function at or
-  below 100 lines. Keep `src/lib.rs` at or below 180 lines.
+- Target 120-320 lines per implemented Rust file, keep each `src/**/*.rs` file
+  at or below 450 lines and each `tests/*.rs` file at or below 500 lines. Keep
+  each function at or below 100 lines and `src/lib.rs` at or below 180 lines.
 - Put all tests in `games/hopper-crossing/tests/*.rs`; do not add inline
   `#[cfg(test)]` modules under `src/`.
 - Integration tests use the native `rlib`; the cartridge macro, SDK host entry

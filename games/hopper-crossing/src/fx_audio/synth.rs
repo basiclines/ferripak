@@ -18,6 +18,7 @@ pub fn cues(events: &[GameEvent]) -> Vec<Cue> {
                 frequency_hz: 330,
                 duration_ms: 60,
             }),
+            _ => None,
         })
         .collect()
 }

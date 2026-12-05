@@ -1,3 +1,14 @@
+use super::{
+    entities::{BOARD_COLUMNS, CELL_Q8, Direction, FIRST_RIVER_ROW, FIRST_ROAD_ROW},
+    state::GameState,
+};
+
+const ROAD_SPEEDS_MILLI: [u32; 5] = [1_250, 1_550, 1_850, 1_400, 2_100];
+const RIVER_SPEEDS_MILLI: [u32; 5] = [550, 720, 880, 620, 960];
+const Q16_ONE: u64 = 65_536;
+const TICKS_PER_SECOND: u64 = 60;
+const BOARD_WIDTH_Q8: i64 = BOARD_COLUMNS as i64 * CELL_Q8 as i64;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaneKind {
     Road,
@@ -12,27 +23,197 @@ pub struct LaneProfile {
     pub direction: i8,
 }
 
-const ROAD_SPEEDS: [u32; 5] = [1_250, 1_550, 1_850, 1_400, 2_100];
-const RIVER_SPEEDS: [u32; 5] = [550, 720, 880, 620, 960];
-
 impl LaneProfile {
     pub const fn new(kind: LaneKind, lane: u8) -> Self {
         let speeds = match kind {
-            LaneKind::Road => ROAD_SPEEDS,
-            LaneKind::River => RIVER_SPEEDS,
+            LaneKind::Road => ROAD_SPEEDS_MILLI,
+            LaneKind::River => RIVER_SPEEDS_MILLI,
         };
-        let index = lane as usize % speeds.len();
         Self {
             kind,
             lane,
-            base_speed_milli: speeds[index],
+            base_speed_milli: speeds[lane as usize % 5],
             direction: if lane % 2 == 0 { 1 } else { -1 },
         }
     }
 
     pub fn speed_q16(self, wave: u8) -> i32 {
         let multiplier = (100 + 12 * u32::from(wave.saturating_sub(1))).min(160);
-        let scaled = u64::from(self.base_speed_milli) * u64::from(multiplier) * 65_536;
+        let scaled = u64::from(self.base_speed_milli) * u64::from(multiplier) * Q16_ONE;
         ((scaled + 50_000) / 100_000) as i32
+    }
+}
+
+pub fn initialize(state: &mut GameState) {
+    state.run.rng_state = state.run.stage_seed.max(1);
+    for index in 0..state.world.lane_phases.len() {
+        state.world.lane_phases[index] = random_next(state) as u16;
+    }
+}
+
+pub fn next_seed(seed: u32, stage: u8) -> u32 {
+    mix(seed ^ u32::from(stage).wrapping_mul(0x85eb_ca6b)).max(1)
+}
+
+pub const fn dock_x(target: u8) -> i16 {
+    match target % 3 {
+        0 => 1,
+        1 => 5,
+        _ => 9,
+    }
+}
+
+pub fn road_speed_q16(state: &GameState, lane: u8) -> i32 {
+    LaneProfile::new(LaneKind::Road, lane).speed_q16(state.run.wave)
+}
+
+pub fn river_speed_q16(state: &GameState, lane: u8) -> i32 {
+    LaneProfile::new(LaneKind::River, lane).speed_q16(state.run.wave)
+}
+
+pub fn traffic_count(state: &GameState, lane: u8) -> u8 {
+    3 + (mix(state.run.stage_seed ^ u32::from(lane) * 0x27d4_eb2d) % 3) as u8
+}
+
+pub fn carrier_count(state: &GameState, lane: u8) -> u8 {
+    2 + (mix(state.run.stage_seed.rotate_left(7) ^ u32::from(lane) * 0x1656_67b1) % 3) as u8
+}
+
+pub fn traffic_x_q8(state: &GameState, lane: u8, slot: u8, tick: u32) -> i32 {
+    moving_x_q8(
+        state,
+        lane,
+        slot,
+        tick,
+        traffic_count(state, lane),
+        road_speed_q16(state, lane),
+        if lane % 2 == 0 { 1 } else { -1 },
+    )
+}
+
+pub fn carrier_x_q8(state: &GameState, lane: u8, slot: u8, tick: u32) -> i32 {
+    moving_x_q8(
+        state,
+        lane + 5,
+        slot,
+        tick,
+        carrier_count(state, lane),
+        river_speed_q16(state, lane),
+        if lane % 2 == 0 { 1 } else { -1 },
+    )
+}
+
+fn moving_x_q8(
+    state: &GameState,
+    phase_index: u8,
+    slot: u8,
+    tick: u32,
+    count: u8,
+    speed_q16: i32,
+    direction: i32,
+) -> i32 {
+    let phase = i64::from(state.world.lane_phases[usize::from(phase_index)]);
+    let phase_x = phase * BOARD_WIDTH_Q8 / 65_536;
+    let spacing = BOARD_WIDTH_Q8 / i64::from(count);
+    let velocity =
+        i64::from(speed_q16) * i64::from(tick) * 256 / (Q16_ONE as i64 * TICKS_PER_SECOND as i64);
+    (phase_x + spacing * i64::from(slot) + velocity * i64::from(direction))
+        .rem_euclid(BOARD_WIDTH_Q8) as i32
+}
+
+pub fn submerged_lane(state: &GameState) -> u8 {
+    (mix(state.run.stage_seed.rotate_left(13)) % 5) as u8
+}
+
+pub fn lane_is_submerged(state: &GameState, lane: u8, tick: u32) -> bool {
+    let phase = (tick + u32::from(state.world.lane_phases[usize::from(lane + 5)])) % 240;
+    lane == submerged_lane(state) && (30..120).contains(&phase)
+}
+
+pub fn lane_is_telegraphing(state: &GameState, lane: u8, tick: u32) -> bool {
+    let phase = (tick + u32::from(state.world.lane_phases[usize::from(lane + 5)])) % 240;
+    lane == submerged_lane(state) && phase < 30
+}
+
+pub fn surge_active(state: &GameState) -> bool {
+    state.run.stage % 3 == 0 && state.run.timer_ticks <= 600
+}
+
+pub fn surge_lane(state: &GameState) -> u8 {
+    (mix(state.run.stage_seed ^ 0x1ceb_4a7e) % 5) as u8
+}
+
+pub fn icebreaker_x_q8(state: &GameState) -> i32 {
+    let elapsed = 600_u32.saturating_sub(u32::from(state.run.timer_ticks));
+    let progress = elapsed.min(600) as i64;
+    let travel = BOARD_WIDTH_Q8 + 666;
+    let offset = travel * progress / 600;
+    if mix(state.run.stage_seed) & 1 == 0 {
+        (-333 + offset) as i32
+    } else {
+        (BOARD_WIDTH_Q8 + 333 - offset) as i32
+    }
+}
+
+pub fn direction_for_lane(lane: u8, kind: LaneKind) -> Direction {
+    if LaneProfile::new(kind, lane).direction > 0 {
+        Direction::East
+    } else {
+        Direction::West
+    }
+}
+
+pub fn spark_position(id: u8, seed: u32) -> (i16, i16) {
+    let value = mix(seed ^ u32::from(id).wrapping_mul(0x9e37_79b9));
+    ((value % 11) as i16, (1 + ((value >> 8) % 11)) as i16)
+}
+
+pub fn spark_position_at(id: u8, seed: u32, tick: u32) -> (i16, i16) {
+    let (x, y) = spark_position(id, seed);
+    let direction = if mix(seed ^ u32::from(id)) & 1 == 0 {
+        1
+    } else {
+        -1
+    };
+    (
+        (x + direction * ((tick / 90) % 11) as i16).rem_euclid(11),
+        y,
+    )
+}
+
+pub fn carrier_length_q8(state: &GameState, lane: u8, slot: u8) -> i32 {
+    435 + (mix(state.run.stage_seed ^ u32::from(lane) * 31 + u32::from(slot) * 131) % 232) as i32
+}
+
+pub const fn vehicle_length_q8(lane: u8, slot: u8) -> i32 {
+    184 + ((slot + lane) % 4) as i32 * 79
+}
+
+pub fn claim_reward(state: &mut GameState, reward_id: u16) -> bool {
+    let byte = usize::from(reward_id / 8);
+    let bit = reward_id % 8;
+    let mask = 1 << bit;
+    let was_new = state.rewind.reward_ledger[byte] & mask == 0;
+    state.rewind.reward_ledger[byte] |= mask;
+    was_new
+}
+
+pub fn random_next(state: &mut GameState) -> u32 {
+    state.run.rng_state = mix(state.run.rng_state);
+    state.run.rng_state
+}
+
+fn mix(mut value: u32) -> u32 {
+    value ^= value >> 16;
+    value = value.wrapping_mul(0x7feb_352d);
+    value ^= value >> 15;
+    value = value.wrapping_mul(0x846c_a68b);
+    value ^ (value >> 16)
+}
+
+pub const fn lane_row(kind: LaneKind, lane: u8) -> i16 {
+    match kind {
+        LaneKind::Road => FIRST_ROAD_ROW + lane as i16,
+        LaneKind::River => FIRST_RIVER_ROW + lane as i16,
     }
 }

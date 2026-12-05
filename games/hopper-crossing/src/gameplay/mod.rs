@@ -1,5 +1,6 @@
 pub mod bot;
 pub mod entities;
+pub mod physics;
 pub mod rules;
 pub mod save;
 pub mod stages;

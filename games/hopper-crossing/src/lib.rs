@@ -6,7 +6,7 @@ pub mod visuals;
 #[cfg(target_arch = "wasm32")]
 use ferripak::{Quality, button};
 #[cfg(target_arch = "wasm32")]
-use gameplay::{GameState, rules};
+use gameplay::{AttractDriver, GameMode, GameState, rules, save};
 #[cfg(target_arch = "wasm32")]
 use input::{InputBridge, RetroPadState};
 
@@ -14,19 +14,47 @@ use input::{InputBridge, RetroPadState};
 struct HopperCrossing {
     state: GameState,
     input: InputBridge,
+    bot: AttractDriver,
     quality: visuals::QualityTier,
     last_core_quality: Option<Quality>,
 }
 
 #[cfg(target_arch = "wasm32")]
+impl HopperCrossing {
+    fn persistent_best_score() -> u32 {
+        let mut bytes = [0; save::PERSISTENT_SIZE];
+        let length = ferripak::save::read(&mut bytes);
+        save::PersistentRecord::decode(&bytes[..length]).map_or(0, |record| record.best_score)
+    }
+
+    fn persist_best_score(&self) {
+        let record = save::PersistentRecord {
+            best_score: self.state.best_score,
+            wave: u16::from(self.state.run.wave),
+        };
+        ferripak::save::write(&record.encode());
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 impl ferripak::Game for HopperCrossing {
+    const STATE_CAPACITY: usize = save::STATE_CAPACITY;
+
     fn start() -> Self {
         raylib::InitWindow();
+        ferripak::set_button_label(0, button::A, "Start / Rewind");
+        ferripak::set_button_label(0, button::B, "Brake");
+        ferripak::set_button_label(0, button::START, "Pause / Resume");
+        ferripak::set_button_label(0, button::L, "Hop Left");
+        ferripak::set_button_label(0, button::R, "Hop Right");
         ferripak::set_button_label(0, button::SELECT, "Cycle FX Quality");
         let core_quality = ferripak::quality();
+        let mut state = GameState::new_title();
+        state.best_score = Self::persistent_best_score();
         Self {
-            state: GameState::new(),
+            state,
             input: InputBridge::default(),
+            bot: AttractDriver::new(),
             quality: quality_tier(core_quality),
             last_core_quality: core_quality,
         }
@@ -38,7 +66,6 @@ impl ferripak::Game for HopperCrossing {
             self.quality = quality_tier(core_quality);
             self.last_core_quality = core_quality;
         }
-
         let sampled = self.input.sample(RetroPadState {
             buttons: ferripak::buttons(0),
             left_stick: ferripak::stick_left(0),
@@ -47,12 +74,22 @@ impl ferripak::Game for HopperCrossing {
             self.quality = next_quality(self.quality);
         }
 
-        let events = rules::step(&mut self.state, sampled.frame);
+        let frame = if self.state.mode == GameMode::Attract {
+            self.bot.intent(&self.state.snapshot())
+        } else {
+            sampled.frame
+        };
+        let previous_best = self.state.best_score;
+        let events = rules::step(&mut self.state, frame);
+        self.state.best_score = self.state.best_score.max(self.state.score);
+        if self.state.best_score > previous_best {
+            self.persist_best_score();
+        }
         if events
             .iter()
             .any(|event| event.kind == gameplay::GameEventKind::Hop)
         {
-            if let Some(direction) = sampled.frame.hop {
+            if let Some(direction) = frame.hop {
                 self.input.record_hop(direction);
             }
         }
@@ -62,7 +99,22 @@ impl ferripak::Game for HopperCrossing {
     }
 
     fn reset(&mut self) -> bool {
-        self.state = GameState::new();
+        let best_score = self.state.best_score;
+        self.state = GameState::new_title();
+        self.state.best_score = best_score;
+        self.input = InputBridge::default();
+        true
+    }
+
+    fn save_state(&self) -> Option<Vec<u8>> {
+        Some(save::save_state(&self.state).to_vec())
+    }
+
+    fn load_state(&mut self, data: &[u8]) -> bool {
+        if save::load_state(&mut self.state, data).is_err() {
+            return false;
+        }
+        self.input = InputBridge::default();
         true
     }
 }

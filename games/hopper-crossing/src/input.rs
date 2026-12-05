@@ -90,12 +90,16 @@ impl InputBridge {
             button::R => Some(Direction::East),
             _ => None,
         };
+        let confirm_edge = rising & button::A != 0;
+        let start_edge = rising & button::START != 0;
 
         CartridgeInput {
             frame: InputFrame {
                 hop: dpad_direction.or(shoulder_direction).or(analog_direction),
                 brake: pad.buttons & button::B != 0,
-                pause: rising & button::START != 0,
+                pause: start_edge,
+                start: confirm_edge || start_edge,
+                rewind: confirm_edge,
             },
             select_pressed: rising & button::SELECT != 0,
         }

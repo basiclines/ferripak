@@ -87,6 +87,18 @@ fn pause_and_select_are_edges_while_brake_is_held_state() {
 }
 
 #[test]
+fn confirm_button_starts_or_rewinds_only_on_a_fresh_press() {
+    let mut bridge = InputBridge::default();
+    let pressed = bridge.sample(buttons(button::A));
+    assert!(pressed.frame.start);
+    assert!(pressed.frame.rewind);
+
+    let held = bridge.sample(buttons(button::A));
+    assert!(!held.frame.start);
+    assert!(!held.frame.rewind);
+}
+
+#[test]
 fn diagonal_ties_default_vertical_until_a_hop_succeeds_on_an_axis() {
     let mut bridge = InputBridge::default();
     let diagonal = RetroPadState {

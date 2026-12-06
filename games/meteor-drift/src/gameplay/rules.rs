@@ -2,7 +2,7 @@ use crate::gameplay::{GameEvent, GameMode, GameSnapshot, GameState, InputFrame, 
 
 pub fn step(state: &mut GameState, input: InputFrame) -> GameSnapshot {
     state.tick = state.tick.saturating_add(1);
-    state.wave_tick = state.wave_tick.saturating_add(1);
+    state.arena.wave_tick = state.arena.wave_tick.saturating_add(1);
     if input.pause {
         if state.mode == GameMode::Paused {
             state.mode = state.pause_return_mode;

@@ -22,14 +22,14 @@ pub fn encode(state: &GameState) -> [u8; SAVE_SIZE] {
     payload[15] = state.flags;
     payload[16..20].copy_from_slice(&state.score.to_le_bytes());
     payload[20..22].copy_from_slice(&state.wave.to_le_bytes());
-    payload[22..24].copy_from_slice(&state.combo.to_le_bytes());
-    payload[24..26].copy_from_slice(&state.combo_timer.to_le_bytes());
-    payload[26..28].copy_from_slice(&state.fire_cooldown.to_le_bytes());
-    payload[28..30].copy_from_slice(&state.burst_cooldown.to_le_bytes());
-    payload[30..32].copy_from_slice(&state.burst_charge.to_le_bytes());
-    payload[32..36].copy_from_slice(&state.wave_tick.to_le_bytes());
-    payload[36..40].copy_from_slice(&state.arena_radius.to_le_bytes());
-    payload[40..44].copy_from_slice(&state.shrink_rate.to_le_bytes());
+    payload[22..24].copy_from_slice(&state.combat.combo.to_le_bytes());
+    payload[24..26].copy_from_slice(&state.combat.combo_timer.to_le_bytes());
+    payload[26..28].copy_from_slice(&state.combat.fire_cooldown.to_le_bytes());
+    payload[28..30].copy_from_slice(&state.combat.burst_cooldown.to_le_bytes());
+    payload[30..32].copy_from_slice(&state.combat.burst_charge.to_le_bytes());
+    payload[32..36].copy_from_slice(&state.arena.wave_tick.to_le_bytes());
+    payload[36..40].copy_from_slice(&state.arena.radius.to_le_bytes());
+    payload[40..44].copy_from_slice(&state.arena.shrink_rate.to_le_bytes());
     encode_skiff(&state.skiff, &mut payload[SKIFF_OFFSET..SKIFF_OFFSET + 32]);
     let checksum = crc32(payload);
     bytes[12..16].copy_from_slice(&checksum.to_le_bytes());
@@ -63,14 +63,18 @@ pub fn decode(bytes: &[u8]) -> Option<GameState> {
         flags: payload[15],
         score: u32::from_le_bytes(payload[16..20].try_into().ok()?),
         wave: u16::from_le_bytes(payload[20..22].try_into().ok()?),
-        combo: u16::from_le_bytes(payload[22..24].try_into().ok()?),
-        combo_timer: u16::from_le_bytes(payload[24..26].try_into().ok()?),
-        fire_cooldown: u16::from_le_bytes(payload[26..28].try_into().ok()?),
-        burst_cooldown: u16::from_le_bytes(payload[28..30].try_into().ok()?),
-        burst_charge: u16::from_le_bytes(payload[30..32].try_into().ok()?),
-        wave_tick: u32::from_le_bytes(payload[32..36].try_into().ok()?),
-        arena_radius: i32::from_le_bytes(payload[36..40].try_into().ok()?),
-        shrink_rate: i32::from_le_bytes(payload[40..44].try_into().ok()?),
+        combat: crate::gameplay::CombatState {
+            combo: u16::from_le_bytes(payload[22..24].try_into().ok()?),
+            combo_timer: u16::from_le_bytes(payload[24..26].try_into().ok()?),
+            fire_cooldown: u16::from_le_bytes(payload[26..28].try_into().ok()?),
+            burst_cooldown: u16::from_le_bytes(payload[28..30].try_into().ok()?),
+            burst_charge: u16::from_le_bytes(payload[30..32].try_into().ok()?),
+        },
+        arena: crate::gameplay::ArenaState {
+            wave_tick: u32::from_le_bytes(payload[32..36].try_into().ok()?),
+            radius: i32::from_le_bytes(payload[36..40].try_into().ok()?),
+            shrink_rate: i32::from_le_bytes(payload[40..44].try_into().ok()?),
+        },
         skiff: decode_skiff(&payload[SKIFF_OFFSET..SKIFF_OFFSET + 32])?,
     };
     if state.wave == 0 || state.lives > 3 || payload[96..].iter().any(|&byte| byte != 0) {

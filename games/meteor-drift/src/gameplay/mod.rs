@@ -7,4 +7,6 @@ pub mod stages;
 pub mod state;
 
 pub use entities::{GravityCore, Meteor, Shot, Skiff};
-pub use state::{GameEvent, GameMode, GameSnapshot, GameState, InputFrame};
+pub use state::{
+    ArenaState, CombatState, GameEvent, GameMode, GameSnapshot, GameState, InputFrame,
+};

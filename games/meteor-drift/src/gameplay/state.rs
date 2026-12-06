@@ -36,6 +36,44 @@ pub enum GameEvent {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CombatState {
+    pub combo: u16,
+    pub combo_timer: u16,
+    pub fire_cooldown: u16,
+    pub burst_cooldown: u16,
+    pub burst_charge: u16,
+}
+
+impl Default for CombatState {
+    fn default() -> Self {
+        Self {
+            combo: 1,
+            combo_timer: 0,
+            fire_cooldown: 0,
+            burst_cooldown: 0,
+            burst_charge: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArenaState {
+    pub wave_tick: u32,
+    pub radius: i32,
+    pub shrink_rate: i32,
+}
+
+impl Default for ArenaState {
+    fn default() -> Self {
+        Self {
+            wave_tick: 0,
+            radius: 18 << 16,
+            shrink_rate: (1 << 16) / 900,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameState {
     pub tick: u64,
     pub rng_state: u32,
@@ -45,14 +83,8 @@ pub struct GameState {
     pub flags: u8,
     pub score: u32,
     pub wave: u16,
-    pub combo: u16,
-    pub combo_timer: u16,
-    pub fire_cooldown: u16,
-    pub burst_cooldown: u16,
-    pub burst_charge: u16,
-    pub wave_tick: u32,
-    pub arena_radius: i32,
-    pub shrink_rate: i32,
+    pub combat: CombatState,
+    pub arena: ArenaState,
     pub skiff: Skiff,
 }
 
@@ -67,14 +99,8 @@ impl Default for GameState {
             flags: 0,
             score: 0,
             wave: 1,
-            combo: 1,
-            combo_timer: 0,
-            fire_cooldown: 0,
-            burst_cooldown: 0,
-            burst_charge: 0,
-            wave_tick: 0,
-            arena_radius: 18 << 16,
-            shrink_rate: (1 << 16) / 900,
+            combat: CombatState::default(),
+            arena: ArenaState::default(),
             skiff: Skiff::default(),
         }
     }

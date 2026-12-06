@@ -1,9 +1,9 @@
 use raylib::*;
 
-use crate::fx_audio::camera::{self, CameraMode};
-use crate::gameplay::{GameMode, GameSnapshot};
+use crate::fx_audio::camera;
+use crate::gameplay::GameSnapshot;
 
-use super::{CAMERA_ORTHOGRAPHIC, Renderer, Tier, UP, world};
+use super::{CAMERA_ORTHOGRAPHIC, Renderer, Tier, world};
 
 #[derive(Clone, Copy)]
 struct Pose {
@@ -11,69 +11,112 @@ struct Pose {
     target: [f32; 3],
     fovy: f32,
     perspective: bool,
+    bank: f32,
 }
 
 pub(super) struct CameraRig {
-    mode: CameraMode,
+    settings: camera::CameraSettings,
     current: Option<Pose>,
+    position_velocity: [f32; 3],
+    target_velocity: [f32; 3],
+    fovy_velocity: f32,
+    bank_velocity: f32,
+    impact: Option<(u64, u64)>,
 }
 
 impl CameraRig {
     pub(super) fn new() -> Self {
         Self {
-            mode: CameraMode::ArcadeOverhead,
+            settings: camera::CameraSettings::default(),
             current: None,
+            position_velocity: [0.0; 3],
+            target_velocity: [0.0; 3],
+            fovy_velocity: 0.0,
+            bank_velocity: 0.0,
+            impact: None,
         }
     }
 
     pub(super) fn toggle(&mut self) {
-        self.mode = match self.mode {
-            CameraMode::ArcadeOverhead => CameraMode::DynamicChase,
-            CameraMode::DynamicChase => CameraMode::ArcadeOverhead,
-        };
+        self.settings.toggle_mode();
     }
 
-    fn camera(&mut self, snapshot: &GameSnapshot, tier: Tier) -> Camera3D {
-        let mode = if snapshot.mode == GameMode::Playing {
-            self.mode
-        } else {
-            CameraMode::ArcadeOverhead
-        };
-        let plan = camera::plan(mode, &snapshot.skiff);
-        let target_x = world(plan.target.0);
-        let target_z = world(plan.target.1);
-        let look_ahead = (plan.look_ahead as f32).clamp(0.0, 1.5);
-        let heading = f32::from(snapshot.skiff.heading) / 65_536.0 * std::f32::consts::TAU;
-        let target = [
-            target_x + heading.cos() * look_ahead,
-            0.0,
-            target_z + heading.sin() * look_ahead,
-        ];
+    pub(super) fn toggle_reduced_motion(&mut self) {
+        self.settings.toggle_reduced_motion();
+    }
+
+    fn camera(
+        &mut self,
+        snapshot: &GameSnapshot,
+        tier: Tier,
+        core_mode: Option<ferripak::CameraMode>,
+    ) -> Camera3D {
+        if snapshot.events.iter().any(|event| {
+            matches!(
+                event,
+                crate::gameplay::GameEvent::MeteorHit | crate::gameplay::GameEvent::ShipLoss
+            )
+        }) {
+            self.impact = Some((snapshot.tick, snapshot.tick));
+        }
+        let impact_age = self
+            .impact
+            .map(|(tick, _)| (snapshot.tick.saturating_sub(tick).min(u64::from(u8::MAX))) as u8);
+        if impact_age.is_some_and(|age| age >= 12) {
+            self.impact = None;
+        }
+        let mode = camera::effective_mode(self.settings.selected_mode(), core_mode);
+        let reduced_motion = self.settings.reduced_motion();
+        let plan = camera::plan(
+            mode,
+            snapshot,
+            reduced_motion,
+            impact_age,
+            self.impact.map_or(snapshot.tick, |(_, seed)| seed),
+        );
+        let target_x = world(plan.target.0) * 0.25 + world(plan.look_ahead.0);
+        let target_z = world(plan.target.1) * 0.25 + world(plan.look_ahead.1);
+        let target = [target_x + plan.stage_sweep, 0.0, target_z];
+        let shake = [plan.shake.0, 0.0, plan.shake.1];
         let desired = if plan.perspective {
             Pose {
-                position: [target[0], 20.0, target[2] + 34.0],
-                target,
-                fovy: 38.0,
+                position: [target[0] + shake[0], 36.0, target[2] + 52.0 + shake[2]],
+                target: [target[0] + shake[0], target[1], target[2] + shake[2]],
+                fovy: 42.0,
                 perspective: true,
+                bank: plan.bank,
             }
         } else {
             Pose {
-                position: [0.0, 48.0, 0.0],
-                target: [0.0; 3],
+                position: [target[0] + shake[0], 48.0, target[2] + shake[2]],
+                target: [target[0] + shake[0], target[1], target[2] + shake[2]],
                 fovy: 48.0,
                 perspective: false,
+                bank: 0.0,
             }
         };
         let settle = !super::scene::camera_interpolation_enabled(
             tier.quality(),
             snapshot.mode,
             snapshot.wave_tick,
-        );
+        ) || reduced_motion;
         let pose = if settle {
+            self.position_velocity = [0.0; 3];
+            self.target_velocity = [0.0; 3];
+            self.fovy_velocity = 0.0;
+            self.bank_velocity = 0.0;
             desired
         } else if let Some(current) = self.current {
-            let amount = if tier == Tier::Ultra { 0.025 } else { 0.12 };
-            interpolate(current, desired, amount)
+            spring(
+                current,
+                desired,
+                &mut self.position_velocity,
+                &mut self.target_velocity,
+                &mut self.fovy_velocity,
+                &mut self.bank_velocity,
+                if tier == Tier::Ultra { 0.08 } else { 0.16 },
+                0.78,
+            )
         } else {
             desired
         };
@@ -82,7 +125,7 @@ impl CameraRig {
             position: vec3(pose.position[0], pose.position[1], pose.position[2]),
             target: vec3(pose.target[0], pose.target[1], pose.target[2]),
             up: if pose.perspective {
-                UP
+                vec3(pose.bank, 1.0, 0.0)
             } else {
                 vec3(0.0, 0.0, -1.0)
             },
@@ -96,13 +139,30 @@ impl CameraRig {
     }
 }
 
-fn interpolate(from: Pose, to: Pose, amount: f32) -> Pose {
-    let blend = |a: f32, b: f32| a + (b - a) * amount;
+fn spring(
+    from: Pose,
+    to: Pose,
+    position_velocity: &mut [f32; 3],
+    target_velocity: &mut [f32; 3],
+    fovy_velocity: &mut f32,
+    bank_velocity: &mut f32,
+    stiffness: f32,
+    damping: f32,
+) -> Pose {
+    let advance = |current: f32, velocity: &mut f32, desired: f32| {
+        *velocity = (*velocity + (desired - current) * stiffness) * damping;
+        current + *velocity
+    };
     Pose {
-        position: std::array::from_fn(|i| blend(from.position[i], to.position[i])),
-        target: std::array::from_fn(|i| blend(from.target[i], to.target[i])),
-        fovy: blend(from.fovy, to.fovy),
+        position: std::array::from_fn(|i| {
+            advance(from.position[i], &mut position_velocity[i], to.position[i])
+        }),
+        target: std::array::from_fn(|i| {
+            advance(from.target[i], &mut target_velocity[i], to.target[i])
+        }),
+        fovy: advance(from.fovy, fovy_velocity, to.fovy),
         perspective: to.perspective,
+        bank: advance(from.bank, bank_velocity, to.bank),
     }
 }
 
@@ -110,6 +170,6 @@ impl Renderer {
     pub(super) fn camera(&mut self, snapshot: &GameSnapshot) -> Camera3D {
         self.presentation
             .camera
-            .camera(snapshot, self.presentation.tier)
+            .camera(snapshot, self.presentation.tier, ferripak::camera_mode())
     }
 }

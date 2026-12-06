@@ -167,6 +167,7 @@ impl Renderer {
         let held_buttons = ferripak::buttons(0);
         ferripak::set_button_label(0, ferripak::button::SELECT, "Cycle FX Quality");
         ferripak::set_button_label(0, ferripak::button::Y, "Toggle Camera");
+        ferripak::set_button_label(0, ferripak::button::R3, "Reduced Motion");
         Self {
             lit,
             postfx: PostFx {
@@ -250,6 +251,9 @@ impl Renderer {
         }
         if pressed & ferripak::button::Y != 0 {
             self.presentation.camera.toggle();
+        }
+        if pressed & ferripak::button::R3 != 0 {
+            self.presentation.camera.toggle_reduced_motion();
         }
         self.presentation.held_buttons = held;
     }

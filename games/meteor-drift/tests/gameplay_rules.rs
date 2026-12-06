@@ -2,6 +2,7 @@ use meteor_drift::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot};
 use meteor_drift::gameplay::physics::{
     Q16_ONE, SHIP_SPEED_LIMIT, WORLD_HALF_EXTENT, apply_controls, move_entities,
 };
+use meteor_drift::gameplay::state::METEOR_CAPACITY;
 use meteor_drift::gameplay::{GameEvent, GameMode, GameState, InputFrame, rules, stages};
 
 fn meteor(id: u32, size: MeteorSize, x: i32, core: bool) -> Meteor {
@@ -241,6 +242,49 @@ fn shots_hit_meteors_across_the_wrapped_world_seam() {
     assert!(snapshot.events.contains(&GameEvent::MeteorHit));
     assert!(!state.entities.shots[0].active);
     assert_eq!(state.score, 170);
+}
+
+#[test]
+fn shot_resolution_is_deterministic_when_entity_slots_differ_from_id_order() {
+    fn resolve(shot_slots: [usize; 2], meteor_slots: [usize; 2]) -> (u32, u16, Vec<u32>) {
+        let mut state = GameState {
+            mode: GameMode::Playing,
+            ..GameState::default()
+        };
+        state.skiff.immunity = 90;
+        state.entities.shots[shot_slots[0]] = Shot {
+            active: true,
+            bent: true,
+            id: 1,
+            x: 4 * Q16_ONE,
+            ..Shot::default()
+        };
+        state.entities.shots[shot_slots[1]] = Shot {
+            active: true,
+            id: 2,
+            x: 4 * Q16_ONE,
+            ..Shot::default()
+        };
+        state.entities.meteors[meteor_slots[0]] = meteor(10, MeteorSize::Small, 4 * Q16_ONE, false);
+        state.entities.meteors[meteor_slots[1]] = meteor(20, MeteorSize::Small, 4 * Q16_ONE, false);
+        state.entities.meteors[METEOR_CAPACITY - 2] =
+            meteor(30, MeteorSize::Small, 12 * Q16_ONE, false);
+        state.next_entity_id = 31;
+
+        rules::step(&mut state, InputFrame::default());
+
+        let remaining_meteors = state
+            .entities
+            .meteors
+            .iter()
+            .filter(|item| item.active)
+            .map(|item| item.id)
+            .collect();
+        (state.score, state.combat.combo, remaining_meteors)
+    }
+
+    assert_eq!(resolve([0, 1], [0, 1]), resolve([31, 4], [79, 12]));
+    assert_eq!(resolve([0, 1], [0, 1]), (235, 2, vec![30]));
 }
 
 #[test]

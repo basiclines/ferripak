@@ -4,6 +4,7 @@ use crate::gameplay::physics::{
     CORE_LIFETIME, Q16_ONE, SHOT_SPEED, apply_controls, cosine, mul_q16, sine,
     wrapped_distance_squared,
 };
+use crate::gameplay::state::{METEOR_CAPACITY, SHOT_CAPACITY};
 use crate::gameplay::tuning::{
     BENT_HIT_SCORE_BONUS, BURST_BUFFER_TICKS, BURST_CHARGE_PER_LENSED_HIT, COMBO_MULTIPLIER_CAP,
     COMBO_WINDOW_TICKS, FIRE_BUFFER_TICKS, FIRE_INTERVAL_TICKS, FRAGMENT_HEADING_MAX,
@@ -95,43 +96,37 @@ fn spawn_burst(state: &mut GameState) -> bool {
 }
 
 pub(crate) fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
-    let mut meteor_ids: Vec<u32> = state
-        .entities
-        .meteors
-        .iter()
-        .filter(|meteor| meteor.active)
-        .map(|meteor| meteor.id)
-        .collect();
-    let mut shot_ids: Vec<u32> = state
-        .entities
-        .shots
-        .iter()
-        .filter(|shot| shot.active)
-        .map(|shot| shot.id)
-        .collect();
-    meteor_ids.sort_unstable();
-    shot_ids.sort_unstable();
-    for shot_id in shot_ids {
-        let Some(shot_index) = state
-            .entities
-            .shots
-            .iter()
-            .position(|shot| shot.active && shot.id == shot_id)
-        else {
+    let mut meteor_order = [(0_u32, 0_usize); METEOR_CAPACITY];
+    let mut meteor_count = 0;
+    for (index, meteor) in state.entities.meteors.iter().enumerate() {
+        if meteor.active {
+            meteor_order[meteor_count] = (meteor.id, index);
+            meteor_count += 1;
+        }
+    }
+    meteor_order[..meteor_count].sort_unstable_by_key(|&(id, _)| id);
+
+    let mut shot_order = [(0_u32, 0_usize); SHOT_CAPACITY];
+    let mut shot_count = 0;
+    for (index, shot) in state.entities.shots.iter().enumerate() {
+        if shot.active {
+            shot_order[shot_count] = (shot.id, index);
+            shot_count += 1;
+        }
+    }
+    shot_order[..shot_count].sort_unstable_by_key(|&(id, _)| id);
+
+    for &(shot_id, shot_index) in &shot_order[..shot_count] {
+        let shot = state.entities.shots[shot_index];
+        if !shot.active || shot.id != shot_id {
             continue;
-        };
-        for &meteor_id in &meteor_ids {
-            let Some(meteor_index) = state
-                .entities
-                .meteors
-                .iter()
-                .position(|meteor| meteor.active && meteor.id == meteor_id)
-            else {
+        }
+        for &(meteor_id, meteor_index) in &meteor_order[..meteor_count] {
+            let meteor = state.entities.meteors[meteor_index];
+            if !meteor.active || meteor.id != meteor_id {
                 continue;
-            };
+            }
             if shot_overlaps_meteor(state, shot_index, meteor_index) {
-                let shot = state.entities.shots[shot_index];
-                let meteor = state.entities.meteors[meteor_index];
                 state.entities.shots[shot_index].active = false;
                 state.entities.meteors[meteor_index].active = false;
                 score_hit(state, meteor.size, shot.bent);

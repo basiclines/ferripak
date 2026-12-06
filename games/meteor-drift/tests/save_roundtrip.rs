@@ -1,5 +1,5 @@
 use meteor_drift::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot};
-use meteor_drift::gameplay::physics::WORLD_HALF_EXTENT;
+use meteor_drift::gameplay::physics::{CORE_LIFETIME, Q16_ONE, WORLD_HALF_EXTENT};
 use meteor_drift::gameplay::rules;
 use meteor_drift::gameplay::save;
 use meteor_drift::gameplay::{
@@ -165,6 +165,29 @@ fn crc_valid_save_with_extreme_skiff_coordinates_steps_without_overflow() {
     let snapshot = rules::step(&mut state, InputFrame::default());
     assert!((-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT).contains(&snapshot.skiff.x));
     assert!((-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT).contains(&snapshot.skiff.y));
+}
+
+#[test]
+fn rejects_crc_valid_core_records_with_lifetime_mismatched_to_their_type() {
+    const BURST_LIFETIME: u16 = 36;
+    const BURST_RADIUS: i32 = 6 * Q16_ONE;
+    let core_record = 16 + 96 + 80 * 32 + 32 * 24 + 24;
+    let lifetime_offset = core_record + 18;
+
+    let mut regular = save::encode(&populated_state());
+    regular[lifetime_offset..lifetime_offset + 2]
+        .copy_from_slice(&(CORE_LIFETIME - 1).to_le_bytes());
+    refresh_crc(&mut regular);
+    assert_eq!(save::decode(&regular), None);
+
+    let mut burst_state = populated_state();
+    burst_state.entities.cores[1].burst = true;
+    burst_state.entities.cores[1].lifetime = BURST_LIFETIME;
+    burst_state.entities.cores[1].radius = BURST_RADIUS;
+    let mut burst = save::encode(&burst_state);
+    burst[lifetime_offset..lifetime_offset + 2].copy_from_slice(&CORE_LIFETIME.to_le_bytes());
+    refresh_crc(&mut burst);
+    assert_eq!(save::decode(&burst), None);
 }
 
 fn refresh_crc(bytes: &mut [u8]) {

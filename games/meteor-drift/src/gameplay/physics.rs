@@ -1,3 +1,4 @@
+use crate::gameplay::state::{CORE_CAPACITY, METEOR_CAPACITY, SHOT_CAPACITY};
 use crate::gameplay::{GameState, InputFrame, Skiff};
 
 pub const Q16_ONE: i32 = 1 << 16;
@@ -46,14 +47,16 @@ pub fn apply_controls(skiff: &mut Skiff, input: InputFrame) {
 }
 
 pub fn move_entities(state: &mut GameState) {
-    for meteor in ordered_meteor_indices(state) {
+    let (meteor_indices, meteor_count) = ordered_meteor_indices(state);
+    for meteor in meteor_indices[..meteor_count].iter().copied() {
         let entity = &mut state.entities.meteors[meteor];
         entity.x = wrap_world(entity.x.saturating_add(entity.vx));
         entity.y = wrap_world(entity.y.saturating_add(entity.vy));
         entity.heading = entity.heading.wrapping_add(entity.spin as u16);
         entity.age = entity.age.saturating_add(1);
     }
-    for shot_index in ordered_shot_indices(state) {
+    let (shot_indices, shot_count) = ordered_shot_indices(state);
+    for shot_index in shot_indices[..shot_count].iter().copied() {
         bend_shot(state, shot_index);
         let shot = &mut state.entities.shots[shot_index];
         shot.x = wrap_world(shot.x.saturating_add(shot.vx));
@@ -122,7 +125,8 @@ fn bend_shot(state: &mut GameState, shot_index: usize) {
     let before = magnitude(shot.vx, shot.vy);
     let mut fx = 0_i64;
     let mut fy = 0_i64;
-    for core in ordered_core_indices(state) {
+    let (core_indices, core_count) = ordered_core_indices(state);
+    for core in core_indices[..core_count].iter().copied() {
         let lens = state.entities.cores[core];
         let dx = i64::from(shortest_wrapped_delta(shot.x, lens.x));
         let dy = i64::from(shortest_wrapped_delta(shot.y, lens.y));
@@ -169,40 +173,43 @@ fn bend_shot(state: &mut GameState, shot_index: usize) {
     }
 }
 
-fn ordered_meteor_indices(state: &GameState) -> Vec<usize> {
-    let mut indices: Vec<_> = state
-        .entities
-        .meteors
-        .iter()
-        .enumerate()
-        .filter_map(|(index, item)| item.active.then_some(index))
-        .collect();
-    indices.sort_unstable_by_key(|&index| state.entities.meteors[index].id);
-    indices
+fn ordered_meteor_indices(state: &GameState) -> ([usize; METEOR_CAPACITY], usize) {
+    let mut indices = [0; METEOR_CAPACITY];
+    let mut count = 0;
+    for (index, item) in state.entities.meteors.iter().enumerate() {
+        if item.active {
+            indices[count] = index;
+            count += 1;
+        }
+    }
+    indices[..count].sort_unstable_by_key(|&index| state.entities.meteors[index].id);
+    (indices, count)
 }
 
-fn ordered_shot_indices(state: &GameState) -> Vec<usize> {
-    let mut indices: Vec<_> = state
-        .entities
-        .shots
-        .iter()
-        .enumerate()
-        .filter_map(|(index, item)| item.active.then_some(index))
-        .collect();
-    indices.sort_unstable_by_key(|&index| state.entities.shots[index].id);
-    indices
+fn ordered_shot_indices(state: &GameState) -> ([usize; SHOT_CAPACITY], usize) {
+    let mut indices = [0; SHOT_CAPACITY];
+    let mut count = 0;
+    for (index, item) in state.entities.shots.iter().enumerate() {
+        if item.active {
+            indices[count] = index;
+            count += 1;
+        }
+    }
+    indices[..count].sort_unstable_by_key(|&index| state.entities.shots[index].id);
+    (indices, count)
 }
 
-fn ordered_core_indices(state: &GameState) -> Vec<usize> {
-    let mut indices: Vec<_> = state
-        .entities
-        .cores
-        .iter()
-        .enumerate()
-        .filter_map(|(index, item)| item.active.then_some(index))
-        .collect();
-    indices.sort_unstable_by_key(|&index| state.entities.cores[index].id);
-    indices
+fn ordered_core_indices(state: &GameState) -> ([usize; CORE_CAPACITY], usize) {
+    let mut indices = [0; CORE_CAPACITY];
+    let mut count = 0;
+    for (index, item) in state.entities.cores.iter().enumerate() {
+        if item.active {
+            indices[count] = index;
+            count += 1;
+        }
+    }
+    indices[..count].sort_unstable_by_key(|&index| state.entities.cores[index].id);
+    (indices, count)
 }
 
 fn cap_velocity(vx: &mut i32, vy: &mut i32, cap: i32) {

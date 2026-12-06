@@ -6,7 +6,8 @@ use crate::gameplay::state::{
 };
 use crate::gameplay::tuning::{
     ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START, ARENA_SHRINK_RATE, GAME_OVER_RESET_HOLD_TICKS,
-    GRAVITY_BURST_CHARGE_CAP, GRAVITY_BURST_RADIUS, GRAVITY_CORE_RADIUS,
+    GRAVITY_BURST_CHARGE_CAP, GRAVITY_BURST_LIFETIME_TICKS, GRAVITY_BURST_RADIUS,
+    GRAVITY_CORE_RADIUS,
 };
 
 pub const SAVE_SIZE: usize = 8_208;
@@ -345,11 +346,15 @@ fn decode_core(bytes: &[u8]) -> Option<GravityCore> {
     } else {
         GRAVITY_CORE_RADIUS
     };
+    let expected_lifetime = if core.burst {
+        GRAVITY_BURST_LIFETIME_TICKS
+    } else {
+        CORE_LIFETIME
+    };
     (core.id != 0
-        && core.lifetime > 0
+        && core.lifetime == expected_lifetime
         && core.age < core.lifetime
-        && core.radius == expected_radius
-        && core.lifetime <= CORE_LIFETIME)
+        && core.radius == expected_radius)
         .then_some(core)
 }
 

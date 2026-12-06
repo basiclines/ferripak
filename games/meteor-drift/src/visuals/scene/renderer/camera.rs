@@ -51,7 +51,7 @@ impl CameraRig {
         ];
         let desired = if plan.perspective {
             Pose {
-                position: [target[0], 20.0, target[2] + 28.0],
+                position: [target[0], 20.0, target[2] + 34.0],
                 target,
                 fovy: 38.0,
                 perspective: true,
@@ -64,9 +64,11 @@ impl CameraRig {
                 perspective: false,
             }
         };
-        // StageClear is the documented 90-tick interval; its snapshot mode is the
-        // presentation-safe boundary for disabling the angled showcase transition.
-        let settle = snapshot.mode != GameMode::Playing;
+        let settle = !super::scene::camera_interpolation_enabled(
+            tier.quality(),
+            snapshot.mode,
+            snapshot.wave_tick,
+        );
         let pose = if settle {
             desired
         } else if let Some(current) = self.current {

@@ -253,6 +253,7 @@ impl GameState {
 pub struct GameSnapshot {
     pub tick: u64,
     pub mode: GameMode,
+    pub wave_tick: u32,
     pub score: u32,
     pub wave: u16,
     pub lives: u8,
@@ -283,6 +284,7 @@ impl GameSnapshot {
         Self {
             tick: state.tick,
             mode: state.mode,
+            wave_tick: state.arena.wave_tick,
             score: state.score,
             wave: state.wave,
             lives: state.lives,

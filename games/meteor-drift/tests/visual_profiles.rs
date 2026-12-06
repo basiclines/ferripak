@@ -2,6 +2,10 @@ use meteor_drift::visuals::{
     meshes::{self, MeteorSize},
     postfx::{self, QualityTier},
 };
+use meteor_drift::{
+    gameplay::{GameEvents, GameMode, GameSnapshot, GameState},
+    visuals::scene,
+};
 
 #[test]
 fn each_quality_tier_adds_a_distinct_presentation_step() {
@@ -95,4 +99,38 @@ fn fractured_profile_deforms_the_generated_mesh() {
 
     assert_ne!(fractured.positions, smooth.positions);
     assert_eq!(fractured.triangle_count(), smooth.triangle_count());
+}
+
+#[test]
+fn ultra_camera_interpolation_stops_during_the_final_90_wave_ticks() {
+    assert!(scene::camera_interpolation_enabled(
+        QualityTier::Ultra,
+        GameMode::Playing,
+        3_509,
+    ));
+    assert!(!scene::camera_interpolation_enabled(
+        QualityTier::Ultra,
+        GameMode::Playing,
+        3_510,
+    ));
+    assert!(scene::camera_interpolation_enabled(
+        QualityTier::High,
+        GameMode::Playing,
+        3_510,
+    ));
+    assert!(!scene::camera_interpolation_enabled(
+        QualityTier::Ultra,
+        GameMode::StageClear,
+        0,
+    ));
+
+    let mut state = GameState::default();
+    state.mode = GameMode::Playing;
+    state.arena.wave_tick = 3_510;
+    let snapshot = GameSnapshot::from_state(&state, GameEvents::default());
+    assert!(!scene::camera_interpolation_enabled(
+        QualityTier::Ultra,
+        snapshot.mode,
+        snapshot.wave_tick,
+    ));
 }

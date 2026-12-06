@@ -91,7 +91,8 @@ pub fn shortest_wrapped_delta(from: i32, to: i32) -> i32 {
 }
 
 pub fn wrap_world(value: i32) -> i32 {
-    (value + WORLD_HALF_EXTENT).rem_euclid(2 * WORLD_HALF_EXTENT) - WORLD_HALF_EXTENT
+    let half_extent = i64::from(WORLD_HALF_EXTENT);
+    ((i64::from(value) + half_extent).rem_euclid(2 * half_extent) - half_extent) as i32
 }
 
 pub fn sine(turn: u16) -> i32 {

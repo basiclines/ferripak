@@ -1,7 +1,9 @@
 use meteor_drift::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot};
+use meteor_drift::gameplay::physics::WORLD_HALF_EXTENT;
+use meteor_drift::gameplay::rules;
 use meteor_drift::gameplay::save;
 use meteor_drift::gameplay::{
-    ArenaState, BotMode, BotState, CombatState, EntityPools, GameMode, GameState, Skiff,
+    ArenaState, BotMode, BotState, CombatState, EntityPools, GameMode, GameState, InputFrame, Skiff,
 };
 
 fn populated_state() -> GameState {
@@ -146,6 +148,23 @@ fn rejects_truncated_corrupt_invalid_and_duplicate_entity_records() {
     bad_padding[16 + 4_192] = 1;
     refresh_crc(&mut bad_padding);
     assert_eq!(save::decode(&bad_padding), None);
+}
+
+#[test]
+fn crc_valid_save_with_extreme_skiff_coordinates_steps_without_overflow() {
+    let mut encoded = save::encode(&populated_state());
+    let skiff_x = 16 + 44;
+    encoded[skiff_x..skiff_x + 4].copy_from_slice(&i32::MAX.to_le_bytes());
+    encoded[skiff_x + 4..skiff_x + 8].copy_from_slice(&i32::MIN.to_le_bytes());
+    refresh_crc(&mut encoded);
+
+    let mut state = save::decode(&encoded).expect("extreme signed coordinates are valid");
+    assert_eq!(state.skiff.x, i32::MAX);
+    assert_eq!(state.skiff.y, i32::MIN);
+
+    let snapshot = rules::step(&mut state, InputFrame::default());
+    assert!((-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT).contains(&snapshot.skiff.x));
+    assert!((-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT).contains(&snapshot.skiff.y));
 }
 
 fn refresh_crc(bytes: &mut [u8]) {

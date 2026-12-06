@@ -75,14 +75,20 @@ fn stick_uses_deadzone_diagonal_tie_break_and_two_tick_rearm() {
 #[test]
 fn pause_and_select_are_edges_while_brake_is_held_state() {
     let mut bridge = InputBridge::default();
-    let start = bridge.sample(buttons(button::START | button::SELECT | button::B));
+    let start = bridge.sample(buttons(
+        button::START | button::SELECT | button::B | button::X,
+    ));
     assert!(start.frame.pause);
     assert!(start.select_pressed);
+    assert!(start.camera_toggle_pressed);
     assert!(start.frame.brake);
 
-    let held = bridge.sample(buttons(button::START | button::SELECT | button::B));
+    let held = bridge.sample(buttons(
+        button::START | button::SELECT | button::B | button::X,
+    ));
     assert!(!held.frame.pause);
     assert!(!held.select_pressed);
+    assert!(!held.camera_toggle_pressed);
     assert!(held.frame.brake);
 }
 

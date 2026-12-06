@@ -2,6 +2,8 @@ use std::ffi::CString;
 
 use raylib::*;
 
+use crate::fx_audio::camera::CameraFrame;
+
 use super::{
     QualityTier,
     postfx::{self, EffectCapabilities, EffectPlan},
@@ -75,7 +77,7 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&mut self, frame: &SceneFrame) {
+    pub fn draw(&mut self, frame: &SceneFrame, camera_frame: CameraFrame) {
         if frame.requested_tier == QualityTier::Low || !self.lit.valid || !self.postfx_ready() {
             self.release_targets();
         } else {
@@ -83,7 +85,7 @@ impl Renderer {
         }
         let capabilities = self.capabilities();
         let effects = postfx::plan_with_capabilities(frame.requested_tier, capabilities);
-        let camera = render_scene::camera(frame, effects.active);
+        let camera = render_scene::camera(effects.active, camera_frame);
         BeginDrawing();
         if effects.active == QualityTier::Low {
             render_scene::draw_world(frame, effects.active, camera, &self.lit, None, None);

@@ -1,5 +1,5 @@
 use crate::gameplay::{
-    GameMode, GameSnapshot,
+    CameraMode as GameplayCameraMode, GameMode, GameSnapshot,
     entities::{CELL_Q8, DOCK_ROW},
     stages::SURGE_DURATION_TICKS,
 };
@@ -30,12 +30,11 @@ pub struct CameraFrame {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CameraRig {
-    mode: CameraMode,
-    previous_x: bool,
     focus: [f32; 2],
     velocity: [f32; 2],
     previous_deliveries: Option<u8>,
     dock_widen_ticks: u8,
+    sweep_ticks: u16,
     initialized: bool,
 }
 
@@ -43,38 +42,38 @@ impl CameraRig {
     pub fn update(
         &mut self,
         core_override: Option<CameraMode>,
-        x_held: bool,
         snapshot: &GameSnapshot,
     ) -> CameraFrame {
-        if let Some(mode) = core_override {
-            self.mode = mode;
-        } else if x_held && !self.previous_x {
-            self.mode = toggle(self.mode);
-        }
-        self.previous_x = x_held;
+        let mode = core_override.unwrap_or_else(|| snapshot.session.camera_mode.into());
 
         let moving = matches!(
             snapshot.session.mode,
             GameMode::Playing | GameMode::StageClear
         );
-        let sweep = snapshot.session.mode == GameMode::StageClear;
-        if self
-            .previous_deliveries
-            .is_some_and(|previous| snapshot.deliveries > previous)
-        {
-            self.dock_widen_ticks = DOCK_WIDEN_TICKS;
+        let motion_enabled = mode == CameraMode::DynamicChase && moving;
+        let sweep = motion_enabled && snapshot.session.mode == GameMode::StageClear;
+        if sweep {
+            self.sweep_ticks = self.sweep_ticks.wrapping_add(1);
         } else {
-            self.dock_widen_ticks = self.dock_widen_ticks.saturating_sub(1);
+            self.sweep_ticks = 0;
         }
-        self.previous_deliveries = Some(snapshot.deliveries);
+        if motion_enabled {
+            if self
+                .previous_deliveries
+                .is_some_and(|previous| snapshot.deliveries > previous)
+            {
+                self.dock_widen_ticks = DOCK_WIDEN_TICKS;
+            } else {
+                self.dock_widen_ticks = self.dock_widen_ticks.saturating_sub(1);
+            }
+            self.previous_deliveries = Some(snapshot.deliveries);
+        }
 
         let dock_approach =
             snapshot.hop_active && snapshot.courier.hop_to_q8.1 >= DOCK_ROW * CELL_Q8;
         let surge = snapshot.stage % 3 == 0 && snapshot.timer_ticks <= SURGE_DURATION_TICKS;
-        let wide = self.mode == CameraMode::DynamicChase
-            && (sweep || dock_approach || self.dock_widen_ticks > 0 || surge);
-        let tracking_hop =
-            self.mode == CameraMode::DynamicChase && moving && snapshot.hop_active && !wide;
+        let wide = motion_enabled && (sweep || dock_approach || self.dock_widen_ticks > 0 || surge);
+        let tracking_hop = motion_enabled && snapshot.hop_active && !wide;
         let target = if tracking_hop {
             [
                 f32::from(snapshot.courier.current_q8.0) / f32::from(CELL_Q8),
@@ -87,13 +86,15 @@ impl CameraRig {
             self.focus = BOARD_CENTER;
             self.initialized = true;
         }
-        self.spring_toward(target, moving);
+        self.spring_toward(target, motion_enabled);
 
-        if self.mode == CameraMode::ArcadeOverhead {
+        if mode == CameraMode::ArcadeOverhead {
             self.focus = BOARD_CENTER;
             self.velocity = [0.0; 2];
         }
-        let offset = if self.mode == CameraMode::DynamicChase && moving && !wide {
+        let offset = if sweep {
+            [((f32::from(self.sweep_ticks) * 0.025).sin() * 0.28), 0.0]
+        } else if motion_enabled && !wide {
             [
                 (self.focus[0] - BOARD_CENTER[0]).clamp(-MAX_OFFSET[0], MAX_OFFSET[0]),
                 (self.focus[1] - BOARD_CENTER[1]).clamp(-MAX_OFFSET[1], MAX_OFFSET[1]),
@@ -102,18 +103,17 @@ impl CameraRig {
             [0.0, 0.0]
         };
         CameraFrame {
-            mode: self.mode,
+            mode,
             focus: self.focus,
             offset,
-            bank: if self.mode == CameraMode::DynamicChase && moving && snapshot.hop_active && !wide
-            {
+            bank: if tracking_hop {
                 (self.velocity[0] * 0.15).clamp(-0.1, 0.1)
             } else {
                 0.0
             },
             wide,
             sweep,
-            motion_enabled: moving,
+            motion_enabled,
         }
     }
 
@@ -127,6 +127,15 @@ impl CameraRig {
                 self.velocity[axis] = 0.0;
                 self.focus[axis] = target[axis];
             }
+        }
+    }
+}
+
+impl From<GameplayCameraMode> for CameraMode {
+    fn from(mode: GameplayCameraMode) -> Self {
+        match mode {
+            GameplayCameraMode::ArcadeOverhead => Self::ArcadeOverhead,
+            GameplayCameraMode::DynamicChase => Self::DynamicChase,
         }
     }
 }

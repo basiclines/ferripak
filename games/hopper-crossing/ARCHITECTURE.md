@@ -47,7 +47,7 @@ simulation and defines the stable domain boundary:
 
 The host-independent `input` module owns normalization and input edge state:
 `InputBridge::sample(RetroPadState) -> CartridgeInput` maps a button mask and
-normalized left-stick pair to an `InputFrame`, plus the SELECT rising edge.
+normalized left-stick pair to an `InputFrame`, plus SELECT and X rising edges.
 `InputBridge::record_hop(Direction)` updates the diagonal tie-break axis only
 after gameplay reports a successful hop. On WASM, the shell supplies
 `ferripak::buttons(0)` and `ferripak::stick_left(0)`, synchronizes the active
@@ -63,11 +63,12 @@ and applies available post-processing; native tests exercise the pure frame
 and fallback plans without creating GPU resources. `fx_audio::synth::cues(&[GameEvent]) ->
 CueBatch` provides deterministic event-to-cue mapping; `FxAudio::schedule` adds
 bounded voice, cooldown, and stinger state, and `FxAudio::update` plays its
-cues through `ferripak::audio` on WASM. `CameraRig::update(Option<CameraMode>,
-bool, &GameSnapshot) -> CameraFrame` computes camera presentation from an
-override, X-button edge, and snapshot. The shell does not yet update this rig
-or pass its frame to the renderer, so these camera modes are not connected to
-scene rendering.
+cues through `ferripak::audio` on WASM. `CameraRig::update(Option<CameraMode>, &GameSnapshot) -> CameraFrame` computes
+camera presentation from the saved gameplay camera mode, an optional Core
+Camera Mode override, and the snapshot. The shell sends the X-button rising
+edge through `rules::step_with_camera_toggle`, then passes the rig frame to the
+renderer. A Core override takes precedence without changing saved gameplay
+state.
 
 ## Module map
 
@@ -94,9 +95,9 @@ scene rendering.
 - `visuals/shaders.rs` contains GLES2-compatible shader sources.
 - `visuals/postfx.rs` selects effects and explicit lower-tier fallback.
 - `visuals/hud.rs` derives presentation data from a snapshot.
-- `visuals/renderer.rs` owns WASM resource lifecycle and dispatches drawing; `renderer/lighting.rs` checks and updates lighting programs, `renderer/water.rs` owns the checked river-reflection pass and water shader, `renderer/soft_shadows.rs` draws shader-feathered Ultra contact shadows, `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, `renderer/render_scene.rs` draws the world frame and bounded Ultra courier tracking, `renderer/render_objects.rs` draws tier-specific objects and detailed river reflections, and `renderer/render_hud.rs` draws the HUD. The Ultra tracking is separate from the unwired `CameraRig` modes. High and Ultra are reported active only when reflection targets and the water shader are available; Ultra also requires the metallic and soft-shadow programs.
+- `visuals/renderer.rs` owns WASM resource lifecycle and dispatches drawing; `renderer/lighting.rs` checks and updates lighting programs, `renderer/water.rs` owns the checked river-reflection pass and water shader, `renderer/soft_shadows.rs` draws shader-feathered Ultra contact shadows, `renderer/render_targets.rs` checks, lazily allocates and releases post-processing targets, `renderer/render_scene.rs` draws the world frame using the camera rig frame at every quality tier, `renderer/render_objects.rs` draws tier-specific objects and detailed river reflections, and `renderer/render_hud.rs` draws the HUD. High and Ultra are reported active only when reflection targets and the water shader are available; Ultra also requires the metallic and soft-shadow programs.
 - `fx_audio/synth.rs` maps bounded game events to `CueBatch` values and schedules SDK playback through `FxAudio`.
-- `fx_audio/camera.rs` derives camera presentation through `CameraRig` without affecting hitboxes; Dynamic Chase eases during hops and requests full-board framing for dock arrivals and third-stage surges, while Arcade Overhead remains fixed. The shell and renderer do not yet consume its frames.
+- `fx_audio/camera.rs` derives camera presentation through `CameraRig` without affecting hitboxes; Dynamic Chase eases and banks during hops, requests wider framing for dock arrivals and third-stage surges, and sweeps on stage clear, while Arcade Overhead remains fixed. Camera movement is disabled in Attract and Paused. The shell maps the Core Camera Mode option and the renderer consumes camera frames at every quality tier.
 
 ## Constraints
 

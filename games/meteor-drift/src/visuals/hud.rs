@@ -34,12 +34,22 @@ pub fn state(snapshot: &GameSnapshot) -> HudState {
 
 #[cfg(target_arch = "wasm32")]
 pub fn draw(snapshot: &GameSnapshot, tier: QualityTier, arena_radius: i32) {
-    use std::ffi::CString;
-
     use raylib::*;
 
     let status = state(snapshot);
     begin_virtual_2d();
+    draw_header(&status, tier);
+    draw_stats(&status);
+    draw_arena_radius(arena_radius);
+    draw_controls();
+    draw_mode_prompt(snapshot.mode);
+    end_virtual_2d();
+}
+
+#[cfg(target_arch = "wasm32")]
+fn draw_header(status: &HudState, tier: QualityTier) {
+    use raylib::*;
+
     DrawRectangle(16, 13, 2, 35, Color::hex(0x43e4d3));
     label("METEOR DRIFT", 25, 12, 18, Color::hex(0xf2f7ff));
     label(status.title, 26, 34, 8, Color::hex(0x79a5bb));
@@ -60,6 +70,11 @@ pub fn draw(snapshot: &GameSnapshot, tier: QualityTier, arena_radius: i32) {
         12,
         Color::hex(0xffffff),
     );
+}
+
+#[cfg(target_arch = "wasm32")]
+fn draw_stats(status: &HudState) {
+    use raylib::*;
 
     DrawRectangle(
         16,
@@ -111,6 +126,11 @@ pub fn draw(snapshot: &GameSnapshot, tier: QualityTier, arena_radius: i32) {
             ..Color::hex(0x58c9cd)
         },
     );
+}
+
+#[cfg(target_arch = "wasm32")]
+fn draw_arena_radius(arena_radius: i32) {
+    use raylib::*;
 
     let normalized = ((arena_radius as f32 / 65_536.0 - 12.0) / 6.0).clamp(0.0, 1.0);
     label("SAFE RADIUS", 20, 320, 8, Color::hex(0x8db3c1));
@@ -122,6 +142,12 @@ pub fn draw(snapshot: &GameSnapshot, tier: QualityTier, arena_radius: i32) {
         5,
         Color::hex(0x48dfd1),
     );
+}
+
+#[cfg(target_arch = "wasm32")]
+fn draw_controls() {
+    use raylib::*;
+
     label(
         "D-PAD / STEER    A / PULSE    B / BRAKE    X / BURST    Y / CAMERA",
         20,
@@ -130,12 +156,19 @@ pub fn draw(snapshot: &GameSnapshot, tier: QualityTier, arena_radius: i32) {
         Color::hex(0x8db3c1),
     );
     label_right("SELECT / FX", 340, 7, Color::hex(0x8db3c1));
+}
+
+#[cfg(target_arch = "wasm32")]
+fn draw_mode_prompt(mode: GameMode) {
+    use std::ffi::CString;
+
+    use raylib::*;
 
     if matches!(
-        snapshot.mode,
+        mode,
         GameMode::Attract | GameMode::Paused | GameMode::StageClear | GameMode::GameOver
     ) {
-        let prompt = match snapshot.mode {
+        let prompt = match mode {
             GameMode::Attract => "PRESS A OR START TO LAUNCH",
             GameMode::Paused => "START TO RESUME",
             GameMode::StageClear => "BELT SECURED  /  A TO ADVANCE",
@@ -172,7 +205,6 @@ pub fn draw(snapshot: &GameSnapshot, tier: QualityTier, arena_radius: i32) {
             Color::hex(0xf2f7ff),
         );
     }
-    end_virtual_2d();
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -7,7 +7,12 @@ use crate::visuals::{hud, postfx, scene, shaders};
 
 mod entities;
 mod geometry;
+mod helpers;
 mod world;
+
+use helpers::{
+    blit, color_linear, model, pass, set_emission, set_vec3, target, unload_shader, world,
+};
 
 const UP: Vector3 = vec3(0.0, 1.0, 0.0);
 const WORLD_SCALE: f32 = 1.0 / 65_536.0;
@@ -117,27 +122,39 @@ struct LitShader {
     colors: [i32; 4],
 }
 
-pub struct Renderer {
-    lit: LitShader,
+struct PostFx {
     bright: Shader,
     bright_texel: i32,
     blur: Shader,
     blur_direction: i32,
     grade: Shader,
-    postfx_valid: bool,
+    valid: bool,
+    targets: Option<Targets>,
+    size: (i32, i32),
+}
+
+struct MeshCache {
     cube: Model,
     cone: Model,
     sphere_low: Model,
     sphere_medium: Option<Model>,
     sphere_high: Option<Model>,
     sphere_ultra: Option<Model>,
-    targets: Option<Targets>,
-    size: (i32, i32),
+}
+
+struct Presentation {
     tier: Tier,
     last_core_quality: Option<Quality>,
     held_buttons: u16,
     frame: u32,
     fallback_reported: bool,
+}
+
+pub struct Renderer {
+    lit: LitShader,
+    postfx: PostFx,
+    meshes: MeshCache,
+    presentation: Presentation,
 }
 
 impl Renderer {
@@ -188,31 +205,37 @@ impl Renderer {
         ferripak::set_button_label(0, ferripak::button::SELECT, "Cycle FX Quality");
         Self {
             lit,
-            bright_texel,
-            bright,
-            blur_direction,
-            blur,
-            grade,
-            postfx_valid,
-            cube: model(GenMeshCube(1.0, 1.0, 1.0)),
-            cone: model(GenMeshCone(0.5, 1.0, 8)),
-            sphere_low: model(GenMeshSphere(0.5, 3, 5)),
-            sphere_medium: None,
-            sphere_high: None,
-            sphere_ultra: None,
-            targets: None,
-            size,
-            tier,
-            last_core_quality,
-            held_buttons,
-            frame: 0,
-            fallback_reported: false,
+            postfx: PostFx {
+                bright,
+                bright_texel,
+                blur,
+                blur_direction,
+                grade,
+                valid: postfx_valid,
+                targets: None,
+                size,
+            },
+            meshes: MeshCache {
+                cube: model(GenMeshCube(1.0, 1.0, 1.0)),
+                cone: model(GenMeshCone(0.5, 1.0, 8)),
+                sphere_low: model(GenMeshSphere(0.5, 3, 5)),
+                sphere_medium: None,
+                sphere_high: None,
+                sphere_ultra: None,
+            },
+            presentation: Presentation {
+                tier,
+                last_core_quality,
+                held_buttons,
+                frame: 0,
+                fallback_reported: false,
+            },
         }
     }
 
     pub fn reset(&mut self) {
-        self.frame = 0;
-        self.held_buttons = ferripak::buttons(0);
+        self.presentation.frame = 0;
+        self.presentation.held_buttons = ferripak::buttons(0);
     }
 
     pub fn draw(&mut self, snapshot: &GameSnapshot) {
@@ -220,99 +243,105 @@ impl Renderer {
         self.sync_resolution();
         self.prepare_tier();
         let view = scene::build(snapshot);
-        self.frame = self.frame.wrapping_add(1);
+        self.presentation.frame = self.presentation.frame.wrapping_add(1);
         BeginDrawing();
-        if self.tier == Tier::Low {
-            self.draw_world(snapshot, self.tier);
-        } else if let Some(targets) = &self.targets {
+        if self.presentation.tier == Tier::Low {
+            self.draw_world(snapshot, self.presentation.tier);
+        } else if let Some(targets) = &self.postfx.targets {
             BeginTextureMode(targets.picture);
-            self.draw_world(snapshot, self.tier);
+            self.draw_world(snapshot, self.presentation.tier);
             EndTextureMode();
             self.post_process(targets);
         }
-        hud::draw(snapshot, self.tier.quality(), view.arena_radius);
+        hud::draw(
+            snapshot,
+            self.presentation.tier.quality(),
+            view.arena_radius,
+        );
         EndDrawing();
     }
 
     fn sync_tier(&mut self) {
         let core_quality = ferripak::quality();
-        if core_quality != self.last_core_quality {
-            self.tier = core_quality.map_or(Tier::High, Tier::from_core);
-            self.last_core_quality = core_quality;
+        if core_quality != self.presentation.last_core_quality {
+            self.presentation.tier = core_quality.map_or(Tier::High, Tier::from_core);
+            self.presentation.last_core_quality = core_quality;
         }
         let held = ferripak::buttons(0);
-        if held & !self.held_buttons & ferripak::button::SELECT != 0 {
-            self.tier = self.tier.next();
+        if held & !self.presentation.held_buttons & ferripak::button::SELECT != 0 {
+            self.presentation.tier = self.presentation.tier.next();
         }
-        self.held_buttons = held;
+        self.presentation.held_buttons = held;
     }
 
     fn sync_resolution(&mut self) {
         let size = (screen_width(), screen_height());
-        if size == self.size {
+        if size == self.postfx.size {
             return;
         }
-        if let Some(targets) = self.targets.take() {
+        if let Some(targets) = self.postfx.targets.take() {
             targets.unload();
         }
-        self.size = size;
+        self.postfx.size = size;
     }
 
     fn prepare_tier(&mut self) {
-        if self.tier != Tier::Low && !self.postfx_valid {
-            self.tier = Tier::Low;
-            if !self.fallback_reported {
+        if self.presentation.tier != Tier::Low && !self.postfx.valid {
+            self.presentation.tier = Tier::Low;
+            if !self.presentation.fallback_reported {
                 ferripak::trace("Meteor Drift: post-processing shaders unavailable; using FX LOW");
-                self.fallback_reported = true;
+                self.presentation.fallback_reported = true;
             }
         }
         self.ensure_meshes();
-        while let Some(divisor) = postfx::plan(self.tier.quality()).bloom_divisor {
-            let matches_size = self.targets.as_ref().is_some_and(|targets| {
-                targets.size == self.size && targets.divisor == divisor && targets.valid()
+        while let Some(divisor) = postfx::plan(self.presentation.tier.quality()).bloom_divisor {
+            let matches_size = self.postfx.targets.as_ref().is_some_and(|targets| {
+                targets.size == self.postfx.size && targets.divisor == divisor && targets.valid()
             });
             if matches_size {
                 return;
             }
-            if let Some(targets) = self.targets.take() {
+            if let Some(targets) = self.postfx.targets.take() {
                 targets.unload();
             }
-            let targets = Targets::new(self.size, divisor);
+            let targets = Targets::new(self.postfx.size, divisor);
             if targets.valid() {
-                self.targets = Some(targets);
+                self.postfx.targets = Some(targets);
                 return;
             }
             targets.unload();
-            if !self.fallback_reported {
+            if !self.presentation.fallback_reported {
                 ferripak::trace(
                     "Meteor Drift: render targets unavailable; falling back to a lower FX tier",
                 );
-                self.fallback_reported = true;
+                self.presentation.fallback_reported = true;
             }
-            self.tier = self.tier.lower().unwrap_or(Tier::Low);
+            self.presentation.tier = self.presentation.tier.lower().unwrap_or(Tier::Low);
         }
-        if let Some(targets) = self.targets.take() {
+        if let Some(targets) = self.postfx.targets.take() {
             targets.unload();
         }
     }
 
     fn ensure_meshes(&mut self) {
-        if self.tier == Tier::Medium && self.sphere_medium.is_none() {
-            self.sphere_medium = Some(model(
+        if self.presentation.tier == Tier::Medium && self.meshes.sphere_medium.is_none() {
+            self.meshes.sphere_medium = Some(model(
                 GenMeshSphere(0.5, 4, 6),
                 self.lit.shader,
                 self.lit.valid,
             ));
         }
-        if matches!(self.tier, Tier::High | Tier::Ultra) && self.sphere_high.is_none() {
-            self.sphere_high = Some(model(
+        if matches!(self.presentation.tier, Tier::High | Tier::Ultra)
+            && self.meshes.sphere_high.is_none()
+        {
+            self.meshes.sphere_high = Some(model(
                 GenMeshSphere(0.5, 8, 12),
                 self.lit.shader,
                 self.lit.valid,
             ));
         }
-        if self.tier == Tier::Ultra && self.sphere_ultra.is_none() {
-            self.sphere_ultra = Some(model(
+        if self.presentation.tier == Tier::Ultra && self.meshes.sphere_ultra.is_none() {
+            self.meshes.sphere_ultra = Some(model(
                 GenMeshSphere(0.5, 32, 48),
                 self.lit.shader,
                 self.lit.valid,
@@ -325,30 +354,53 @@ impl Renderer {
         let width = bloom.a.texture.width.max(1);
         let height = bloom.a.texture.height.max(1);
         SetShaderValue(
-            self.bright,
-            self.bright_texel,
-            &[1.0 / self.size.0 as f32, 1.0 / self.size.1 as f32],
+            self.postfx.bright,
+            self.postfx.bright_texel,
+            &[
+                1.0 / self.postfx.size.0 as f32,
+                1.0 / self.postfx.size.1 as f32,
+            ],
         );
-        pass(bloom.a, self.bright, targets.picture.texture);
-        SetShaderValue(self.blur, self.blur_direction, &[1.0 / width as f32, 0.0]);
-        pass(bloom.b, self.blur, bloom.a.texture);
-        SetShaderValue(self.blur, self.blur_direction, &[0.0, 1.0 / height as f32]);
-        pass(bloom.a, self.blur, bloom.b.texture);
-        if postfx::plan(self.tier.quality()).lens_glow {
-            SetShaderValue(self.blur, self.blur_direction, &[2.5 / width as f32, 0.0]);
-            pass(bloom.b, self.blur, bloom.a.texture);
-            SetShaderValue(self.blur, self.blur_direction, &[0.0, 2.5 / height as f32]);
-            pass(bloom.a, self.blur, bloom.b.texture);
+        pass(bloom.a, self.postfx.bright, targets.picture.texture);
+        SetShaderValue(
+            self.postfx.blur,
+            self.postfx.blur_direction,
+            &[1.0 / width as f32, 0.0],
+        );
+        pass(bloom.b, self.postfx.blur, bloom.a.texture);
+        SetShaderValue(
+            self.postfx.blur,
+            self.postfx.blur_direction,
+            &[0.0, 1.0 / height as f32],
+        );
+        pass(bloom.a, self.postfx.blur, bloom.b.texture);
+        if postfx::plan(self.presentation.tier.quality()).lens_glow {
+            SetShaderValue(
+                self.postfx.blur,
+                self.postfx.blur_direction,
+                &[2.5 / width as f32, 0.0],
+            );
+            pass(bloom.b, self.postfx.blur, bloom.a.texture);
+            SetShaderValue(
+                self.postfx.blur,
+                self.postfx.blur_direction,
+                &[0.0, 2.5 / height as f32],
+            );
+            pass(bloom.a, self.postfx.blur, bloom.b.texture);
         }
-        BeginShaderMode(self.grade);
-        blit(targets.picture.texture, self.size, Color::WHITE);
+        BeginShaderMode(self.postfx.grade);
+        blit(targets.picture.texture, self.postfx.size, Color::WHITE);
         EndShaderMode();
         BeginBlendMode(BLEND_ADDITIVE);
         blit(
             bloom.a.texture,
-            self.size,
+            self.postfx.size,
             Color {
-                a: if self.tier == Tier::Ultra { 95 } else { 145 },
+                a: if self.presentation.tier == Tier::Ultra {
+                    95
+                } else {
+                    145
+                },
                 ..Color::WHITE
             },
         );
@@ -358,93 +410,24 @@ impl Renderer {
 
 impl Drop for Renderer {
     fn drop(&mut self) {
-        if let Some(targets) = self.targets.take() {
+        if let Some(targets) = self.postfx.targets.take() {
             targets.unload();
         }
-        UnloadModel(self.cube);
-        UnloadModel(self.cone);
-        UnloadModel(self.sphere_low);
-        if let Some(model) = self.sphere_medium.take() {
+        UnloadModel(self.meshes.cube);
+        UnloadModel(self.meshes.cone);
+        UnloadModel(self.meshes.sphere_low);
+        if let Some(model) = self.meshes.sphere_medium.take() {
             UnloadModel(model);
         }
-        if let Some(model) = self.sphere_high.take() {
+        if let Some(model) = self.meshes.sphere_high.take() {
             UnloadModel(model);
         }
-        if let Some(model) = self.sphere_ultra.take() {
+        if let Some(model) = self.meshes.sphere_ultra.take() {
             UnloadModel(model);
         }
         unload_shader(self.lit.shader);
-        unload_shader(self.bright);
-        unload_shader(self.blur);
-        unload_shader(self.grade);
+        unload_shader(self.postfx.bright);
+        unload_shader(self.postfx.blur);
+        unload_shader(self.postfx.grade);
     }
-}
-
-fn model(mesh: Mesh, shader: Shader, valid: bool) -> Model {
-    let mut model = LoadModelFromMesh(mesh);
-    if valid {
-        model.set_shader(shader);
-    }
-    model
-}
-
-fn target(width: i32, height: i32) -> RenderTexture {
-    let target = LoadRenderTexture(width.max(1), height.max(1));
-    SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
-    target
-}
-
-fn pass(target: RenderTexture, shader: Shader, source: Texture) {
-    BeginTextureMode(target);
-    BeginShaderMode(shader);
-    blit(
-        source,
-        (target.texture.width, target.texture.height),
-        Color::WHITE,
-    );
-    EndShaderMode();
-    EndTextureMode();
-}
-
-fn blit(source: Texture, size: (i32, i32), tint: Color) {
-    let from = Rectangle {
-        x: 0.0,
-        y: 0.0,
-        width: source.width as f32,
-        height: -(source.height as f32),
-    };
-    let to = Rectangle {
-        x: 0.0,
-        y: 0.0,
-        width: size.0 as f32,
-        height: size.1 as f32,
-    };
-    DrawTexturePro(source, from, to, Vector2::default(), 0.0, tint);
-}
-
-fn world(value: i32) -> f32 {
-    value as f32 * WORLD_SCALE
-}
-
-fn set_vec3(shader: Shader, location: i32, value: [f32; 3]) {
-    if location >= 0 {
-        SetShaderValue(shader, location, &value);
-    }
-}
-
-fn set_emission(shader: Shader, location: i32, value: [f32; 3]) {
-    set_vec3(shader, location, value);
-}
-
-fn color_linear(color: u32) -> [f32; 3] {
-    [16, 8, 0].map(|shift| (((color >> shift) & 255) as f32 / 255.0).powf(2.2))
-}
-
-unsafe extern "C" {
-    #[link_name = "UnloadShader"]
-    fn raylib_unload_shader(shader: Shader);
-}
-
-fn unload_shader(shader: Shader) {
-    unsafe { raylib_unload_shader(shader) }
 }

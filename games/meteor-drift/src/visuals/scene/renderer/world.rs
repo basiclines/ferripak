@@ -95,7 +95,7 @@ impl Renderer {
         for (index, (x, z)) in BEACONS.into_iter().enumerate() {
             let accent = Color::hex([0x42d8d0, 0xff7959, 0x628aff, 0xffd06a][index]);
             DrawModelEx(
-                self.cube,
+                self.meshes.cube,
                 vec3(x, 0.8, z),
                 UP,
                 0.0,
@@ -103,7 +103,7 @@ impl Renderer {
                 Color::hex(0x1b3440),
             );
             DrawModelEx(
-                self.cube,
+                self.meshes.cube,
                 vec3(x, 1.62, z),
                 UP,
                 0.0,
@@ -124,7 +124,8 @@ impl Renderer {
         };
         for index in 0..star_count {
             let angle = index as f32 / star_count as f32 * std::f32::consts::TAU;
-            let pulse = 0.65 + 0.35 * ((self.frame as f32 * 0.025 + index as f32).sin());
+            let pulse =
+                0.65 + 0.35 * ((self.presentation.frame as f32 * 0.025 + index as f32).sin());
             let color = Color {
                 a: (pulse * 175.0) as u8,
                 ..Color::hex(0x78b5c3)
@@ -166,7 +167,7 @@ impl Renderer {
         if tier == Tier::Ultra {
             for side in [-1.0f32, 1.0] {
                 DrawModelEx(
-                    self.cone,
+                    self.meshes.cone,
                     vec3(side * 22.0, 3.2, 0.0),
                     UP,
                     0.0,
@@ -192,7 +193,7 @@ impl Renderer {
         }
         set_emission(self.lit.shader, self.lit.emission, [0.004, 0.014, 0.02]);
         DrawModelEx(
-            self.cube,
+            self.meshes.cube,
             vec3(0.0, -0.09, 0.0),
             UP,
             0.0,

@@ -25,7 +25,7 @@ impl Renderer {
             let x = world(shot.x);
             let z = world(shot.y);
             DrawModelEx(
-                self.cube,
+                self.meshes.cube,
                 vec3(x, 0.22, z),
                 UP,
                 0.0,
@@ -79,7 +79,7 @@ impl Renderer {
             0x72aeb5
         };
         DrawModelEx(
-            self.cube,
+            self.meshes.cube,
             vec3(0.0, 0.0, 0.0),
             UP,
             0.0,
@@ -106,7 +106,7 @@ impl Renderer {
         );
         if tier == Tier::Ultra {
             DrawModelEx(
-                self.cube,
+                self.meshes.cube,
                 vec3(-0.2, 0.15, 0.0),
                 UP,
                 0.0,
@@ -114,7 +114,7 @@ impl Renderer {
                 Color::hex(0x182b3c),
             );
             DrawModelEx(
-                self.cube,
+                self.meshes.cube,
                 vec3(-0.65, -0.04, 0.0),
                 UP,
                 0.0,
@@ -123,7 +123,7 @@ impl Renderer {
             );
             for side in [-1.0, 1.0] {
                 DrawModelEx(
-                    self.cube,
+                    self.meshes.cube,
                     vec3(-0.17, 0.17, side * 0.17),
                     UP,
                     0.0,
@@ -144,11 +144,12 @@ impl Renderer {
         let profile = meshes::profile(size, tier.quality());
         let sphere = match tier {
             Tier::Ultra => self
+                .meshes
                 .sphere_ultra
-                .unwrap_or(self.sphere_high.unwrap_or(self.sphere_low)),
-            Tier::High => self.sphere_high.unwrap_or(self.sphere_low),
-            Tier::Medium => self.sphere_medium.unwrap_or(self.sphere_low),
-            Tier::Low => self.sphere_low,
+                .unwrap_or(self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low)),
+            Tier::High => self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low),
+            Tier::Medium => self.meshes.sphere_medium.unwrap_or(self.meshes.sphere_low),
+            Tier::Low => self.meshes.sphere_low,
         };
         let x = world(meteor.x);
         let z = world(meteor.y);
@@ -199,7 +200,7 @@ impl Renderer {
                     z + angle.sin() * radius * 1.3,
                 );
                 DrawModelEx(
-                    self.sphere_high.unwrap_or(sphere),
+                    self.meshes.sphere_high.unwrap_or(sphere),
                     at,
                     UP,
                     angle.to_degrees(),
@@ -277,7 +278,7 @@ impl Renderer {
         BeginBlendMode(BLEND_ALPHA);
         for (size, alpha) in [(1.8, 20), (1.3, 32), (0.85, 44)] {
             DrawModelEx(
-                self.sphere_high.unwrap_or(self.sphere_low),
+                self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low),
                 vec3(x, 0.045, z),
                 UP,
                 0.0,
@@ -291,7 +292,7 @@ impl Renderer {
         for meteor in snapshot.meteors.iter().filter(|meteor| meteor.anchor) {
             let at = vec3(world(meteor.x), 0.035, world(meteor.y));
             DrawModelEx(
-                self.sphere_high.unwrap_or(self.sphere_low),
+                self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low),
                 at,
                 UP,
                 0.0,

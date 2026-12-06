@@ -59,6 +59,43 @@ fn state_driven_qa_bot_replays_1800_ticks_with_gameplay_progress() {
 }
 
 #[test]
+fn qa_bot_keeps_scoring_without_game_over_through_1800_ticks() {
+    let mut state = GameState::default();
+    rules::step(
+        &mut state,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    state.bot.mode = BotMode::QualityAssurance;
+
+    let mut score_at_900 = 0;
+    for frame in 1..=1_800 {
+        rules::step(&mut state, InputFrame::default());
+        if frame == 900 {
+            score_at_900 = state.score;
+        }
+    }
+
+    assert!(
+        score_at_900 > 0,
+        "attract bot had no score at frame 900 (mode {:?}, lives {})",
+        state.mode,
+        state.lives
+    );
+    assert_ne!(
+        state.mode,
+        GameMode::GameOver,
+        "attract bot reached game-over by frame 1800"
+    );
+    assert!(
+        state.score > score_at_900,
+        "attract bot did not continue scoring after frame 900"
+    );
+}
+
+#[test]
 fn attract_mode_enters_its_deterministic_demo_after_the_title() {
     let mut state = GameState::default();
     for _ in 0..121 {

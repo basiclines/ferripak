@@ -65,6 +65,7 @@ uniform vec3 eyePosition;
 uniform vec3 keyDirection;
 uniform vec3 keyColor;
 uniform vec3 environmentColor;
+uniform float ambient;
 uniform float metalness;
 uniform float roughness;
 uniform vec3 emissive;
@@ -83,7 +84,7 @@ void main() {
     vec3 base = colDiffuse.rgb;
     vec3 f0 = mix(vec3(0.04), base, clamp(metalness, 0.0, 1.0));
     vec3 f = fresnel(max(dot(h, v), 0.0), f0);
-    vec3 direct = base * keyColor * diffuse * (1.0 - metalness) + f * keyColor * specular;
+    vec3 direct = base * (ambient + keyColor * diffuse * (1.0 - metalness)) + f * keyColor * specular;
     vec3 rim = environmentColor * fresnel(max(dot(n, v), 0.0), f0);
     gl_FragColor = vec4(direct + rim * (1.0 - roughness * 0.65) + emissive, colDiffuse.a);
 }

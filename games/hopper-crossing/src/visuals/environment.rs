@@ -131,7 +131,7 @@ pub(super) fn lighting_for(stage: u8, tier: QualityTier) -> LightingFrame {
             QualityTier::Low => 0.36,
             QualityTier::Medium => 0.32,
             QualityTier::High => 0.29,
-            QualityTier::Ultra => 0.25,
+            QualityTier::Ultra => 0.42,
         },
         directional: [-0.48, 0.82, 0.31],
         key_color: if warm {

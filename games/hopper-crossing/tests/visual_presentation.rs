@@ -46,6 +46,17 @@ fn shader_sources_use_the_gles2_glsl_es_100_surface() {
 }
 
 #[test]
+fn ultra_lighting_keeps_a_bright_diffuse_floor_for_scene_readability() {
+    let ultra = build_frame(&snapshot(), QualityTier::Ultra);
+
+    assert!(ultra.lighting.ambient >= 0.4);
+    assert!(ULTRA_FRAGMENT_GLES2.contains("uniform float ambient;"));
+    assert!(
+        ULTRA_FRAGMENT_GLES2.contains("base * (ambient + keyColor * diffuse * (1.0 - metalness))")
+    );
+}
+
+#[test]
 fn all_quality_tiers_have_distinct_scene_and_postfx_plans() {
     let snapshot = snapshot();
     let low = build_frame(&snapshot, QualityTier::Low);

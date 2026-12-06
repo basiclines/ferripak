@@ -23,10 +23,10 @@ impl LightingProgram {
                 c"keyDirection",
                 c"keyColor",
                 c"environmentColor",
+                c"ambient",
                 c"metalness",
                 c"roughness",
                 c"emissive",
-                c"",
                 c"",
                 c"",
                 c"",
@@ -63,7 +63,7 @@ impl LightingProgram {
             shader,
             valid: uniforms
                 .iter()
-                .take(if ultra { 7 } else { uniforms.len() })
+                .take(if ultra { 8 } else { uniforms.len() })
                 .all(|location| *location >= 0),
             uniforms,
             ultra,
@@ -105,9 +105,10 @@ impl LightingProgram {
                 &rgb(frame.lighting.key_color),
             );
             set(self.shader, self.uniforms[3], &rgb(frame.palette.horizon));
-            set(self.shader, self.uniforms[4], &0.78_f32);
-            set(self.shader, self.uniforms[5], &0.28_f32);
-            set(self.shader, self.uniforms[6], &[0.0_f32; 3]);
+            set(self.shader, self.uniforms[4], &frame.lighting.ambient);
+            set(self.shader, self.uniforms[5], &0.48_f32);
+            set(self.shader, self.uniforms[6], &0.4_f32);
+            set(self.shader, self.uniforms[7], &[0.0_f32; 3]);
             return;
         }
         set(self.shader, self.uniforms[0], &direction);
@@ -151,7 +152,7 @@ impl LightingProgram {
     pub(super) fn set_object_emission(&self, color: [u8; 3], emissive: bool) {
         if self.ultra && self.valid {
             let emission = if emissive { rgb(color) } else { [0.0; 3] };
-            set(self.shader, self.uniforms[6], &emission);
+            set(self.shader, self.uniforms[7], &emission);
         }
     }
 }

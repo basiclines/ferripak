@@ -2,6 +2,7 @@ use crate::gameplay::entities::Meteor;
 use crate::gameplay::physics::{
     Q16_ONE, cosine, shortest_wrapped_delta, sine, wrapped_distance_squared,
 };
+use crate::gameplay::tuning::GRAVITY_BURST_CHARGE_REQUIRED;
 use crate::gameplay::{GameState, InputFrame};
 
 const AIM_STEPS: u32 = 256;
@@ -35,7 +36,7 @@ pub fn input_for_state(state: &GameState) -> InputFrame {
         let wandering = input_for_tick(state.rng_state, state.tick);
         return InputFrame {
             fire: false,
-            gravity_burst: state.combat.burst_charge >= 100,
+            gravity_burst: state.combat.burst_charge >= GRAVITY_BURST_CHARGE_REQUIRED,
             ..wandering
         };
     };
@@ -58,7 +59,7 @@ pub fn input_for_state(state: &GameState) -> InputFrame {
         thrust: !near && !state.tick.is_multiple_of(3),
         brake: near && state.tick.is_multiple_of(4),
         fire: !state.tick.is_multiple_of(7) || turn == 0,
-        gravity_burst: state.combat.burst_charge >= 100,
+        gravity_burst: state.combat.burst_charge >= GRAVITY_BURST_CHARGE_REQUIRED,
         pause: false,
         start: false,
         select: false,

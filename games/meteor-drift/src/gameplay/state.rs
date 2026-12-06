@@ -1,4 +1,5 @@
 use crate::gameplay::entities::{GravityCore, Meteor, Shot, Skiff};
+use crate::gameplay::tuning::{ARENA_RADIUS_START, ARENA_SHRINK_RATE};
 
 pub const METEOR_CAPACITY: usize = 80;
 pub const SHOT_CAPACITY: usize = 32;
@@ -84,8 +85,8 @@ impl Default for ArenaState {
     fn default() -> Self {
         Self {
             wave_tick: 0,
-            radius: 18 << 16,
-            shrink_rate: (1 << 16) / 900,
+            radius: ARENA_RADIUS_START,
+            shrink_rate: ARENA_SHRINK_RATE,
             warned: false,
         }
     }

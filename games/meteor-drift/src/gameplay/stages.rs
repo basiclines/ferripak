@@ -1,9 +1,11 @@
 use crate::gameplay::GameState;
 use crate::gameplay::entities::{Meteor, MeteorSize};
 use crate::gameplay::physics::{Q16_ONE, cosine, mul_q16, sine, wrapped_distance_squared};
+use crate::gameplay::tuning::{
+    ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START, ARENA_SHRINK_RATE, GRAVITY_BURST_CHARGE_CAP,
+    SPIN_VARIANCE_MAX, SPIN_VARIANCE_MIN,
+};
 
-const SAFE_RADIUS_START: i32 = 18 * Q16_ONE;
-const SAFE_RADIUS_MINIMUM: i32 = 12 * Q16_ONE;
 const SPAWN_MIN_DISTANCE: i32 = (5 * Q16_ONE) / 2;
 const SPAWN_REJECT_DISTANCE: i32 = 7 * Q16_ONE;
 const SPAWN_MAX_DISTANCE: i32 = 17 * Q16_ONE;
@@ -36,14 +38,14 @@ pub(crate) fn seed_wave(state: &mut GameState) {
     }
     state.arena.wave_tick = 0;
     state.arena.warned = false;
-    state.arena.shrink_rate = Q16_ONE / 900;
+    state.arena.shrink_rate = ARENA_SHRINK_RATE;
 }
 
 pub(crate) fn start_next_wave(state: &mut GameState) {
     state.wave = state.wave.saturating_add(1).max(1);
     state.arena.radius =
-        (state.arena.radius + Q16_ONE / 2).clamp(SAFE_RADIUS_MINIMUM, SAFE_RADIUS_START);
-    state.combat.burst_charge = state.combat.burst_charge.min(100);
+        (state.arena.radius + Q16_ONE / 2).clamp(ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START);
+    state.combat.burst_charge = state.combat.burst_charge.min(GRAVITY_BURST_CHARGE_CAP);
     state.skiff.buffered_fire = 0;
     state.skiff.buffered_burst = 0;
     seed_wave(state);
@@ -87,8 +89,8 @@ fn spawn_meteor(
     };
     let speed = (state.random_range(minimum, maximum) * scale / 100) as i32;
     let speed_angle = (angle as u32 + ordinal * (TWO_PI_TURN / 7)) as u16;
-    let spin =
-        (state.random_range(8, 24) as i16) * if state.random_u32() & 1 == 0 { 1 } else { -1 };
+    let spin = (state.random_range(SPIN_VARIANCE_MIN, SPIN_VARIANCE_MAX) as i16)
+        * if state.random_u32() & 1 == 0 { 1 } else { -1 };
     let id = state.allocate_id();
     let vx = mul_q16(speed, cosine(speed_angle));
     let vy = mul_q16(speed, sine(speed_angle));

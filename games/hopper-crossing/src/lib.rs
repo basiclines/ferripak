@@ -4,7 +4,7 @@ pub mod input;
 pub mod visuals;
 
 #[cfg(target_arch = "wasm32")]
-use ferripak::{Quality, button};
+use ferripak::{CameraMode as CoreCameraMode, Quality, button};
 #[cfg(target_arch = "wasm32")]
 use gameplay::{AttractDriver, GameMode, GameState, rules, save};
 #[cfg(target_arch = "wasm32")]
@@ -18,6 +18,7 @@ struct HopperCrossing {
     quality: visuals::QualityTier,
     last_core_quality: Option<Quality>,
     audio: fx_audio::synth::FxAudio,
+    camera: fx_audio::camera::CameraRig,
     renderer: visuals::Renderer,
 }
 
@@ -49,6 +50,7 @@ impl ferripak::Game for HopperCrossing {
         ferripak::set_button_label(0, button::START, "Pause / Resume");
         ferripak::set_button_label(0, button::L, "Hop Left");
         ferripak::set_button_label(0, button::R, "Hop Right");
+        ferripak::set_button_label(0, button::X, "Toggle Camera");
         ferripak::set_button_label(0, button::SELECT, "Cycle FX Quality");
         let core_quality = ferripak::quality();
         let mut state = GameState::new_title();
@@ -60,6 +62,7 @@ impl ferripak::Game for HopperCrossing {
             quality: quality_tier(core_quality),
             last_core_quality: core_quality,
             audio: fx_audio::synth::FxAudio::default(),
+            camera: fx_audio::camera::CameraRig::default(),
             renderer: visuals::Renderer::new(),
         }
     }
@@ -89,7 +92,8 @@ impl ferripak::Game for HopperCrossing {
             sampled.frame
         };
         let previous_best = self.state.best_score;
-        let events = rules::step(&mut self.state, frame);
+        let events =
+            rules::step_with_camera_toggle(&mut self.state, frame, sampled.camera_toggle_pressed);
         self.state.best_score = self.state.best_score.max(self.state.score);
         if self.state.best_score > previous_best {
             self.persist_best_score();
@@ -104,7 +108,17 @@ impl ferripak::Game for HopperCrossing {
         }
         let snapshot = self.state.snapshot();
         let frame = visuals::scene::build_frame(&snapshot, self.quality);
-        self.renderer.draw(&frame);
+        let camera_frame = self
+            .camera
+            .update(camera_mode(ferripak::camera_mode()), &snapshot);
+        self.renderer.draw(
+            &frame,
+            visuals::CameraPresentation {
+                offset: camera_frame.offset,
+                bank: camera_frame.bank,
+                wide: camera_frame.wide,
+            },
+        );
         self.audio.update(&events, quality_changed);
     }
 
@@ -114,6 +128,7 @@ impl ferripak::Game for HopperCrossing {
         self.state.best_score = best_score;
         self.input = InputBridge::default();
         self.audio = fx_audio::synth::FxAudio::default();
+        self.camera = fx_audio::camera::CameraRig::default();
         true
     }
 
@@ -127,8 +142,17 @@ impl ferripak::Game for HopperCrossing {
         }
         self.input = InputBridge::default();
         self.audio = fx_audio::synth::FxAudio::default();
+        self.camera = fx_audio::camera::CameraRig::default();
         true
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn camera_mode(mode: Option<CoreCameraMode>) -> Option<fx_audio::camera::CameraMode> {
+    mode.map(|mode| match mode {
+        CoreCameraMode::Chase => fx_audio::camera::CameraMode::DynamicChase,
+        CoreCameraMode::Wide => fx_audio::camera::CameraMode::ArcadeOverhead,
+    })
 }
 
 #[cfg(target_arch = "wasm32")]

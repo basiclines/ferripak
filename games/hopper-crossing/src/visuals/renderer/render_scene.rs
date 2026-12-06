@@ -2,30 +2,42 @@ use raylib::*;
 
 use crate::gameplay::entities::BOARD_COLUMNS;
 
-use super::{LightingProgram, QualityTier, SceneFrame, color, water::WaterSurface};
+use super::{
+    color, water::WaterSurface, CameraPresentation, LightingProgram, QualityTier, SceneFrame,
+};
 
-const UP: Vector3 = vec3(0.0, 1.0, 0.0);
+const WIDE_CAMERA_HEIGHT_DELTA: f32 = 1.5;
+const WIDE_CAMERA_FOV_DELTA: f32 = 2.0;
 
-pub(super) fn camera(frame: &SceneFrame, tier: QualityTier) -> Camera3D {
-    let height = if tier == QualityTier::Ultra {
+pub(super) fn camera(tier: QualityTier, presentation: CameraPresentation) -> Camera3D {
+    let base_height = if tier == QualityTier::Ultra {
         15.0
     } else {
         13.0
     };
-    let offset = if tier == QualityTier::Ultra {
-        super::super::scene::ultra_camera_offset(frame.courier)
+    let base_fovy = if tier == QualityTier::Ultra {
+        38.0
     } else {
-        [0.0, 0.0]
+        42.0
     };
+    let offset = presentation.offset;
+    let height = base_height
+        + if presentation.wide {
+            WIDE_CAMERA_HEIGHT_DELTA
+        } else {
+            0.0
+        };
+    let fovy = base_fovy
+        + if presentation.wide {
+            WIDE_CAMERA_FOV_DELTA
+        } else {
+            0.0
+        };
     Camera3D {
         position: vec3(5.0 + offset[0], height, 17.8 + offset[1]),
         target: vec3(5.0 + offset[0], 0.0, 6.0 + offset[1]),
-        up: UP,
-        fovy: if tier == QualityTier::Ultra {
-            38.0
-        } else {
-            42.0
-        },
+        up: vec3(presentation.bank.sin(), presentation.bank.cos(), 0.0),
+        fovy,
         projection: CAMERA_PERSPECTIVE,
     }
 }

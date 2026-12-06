@@ -17,6 +17,7 @@ pub struct RetroPadState {
 pub struct CartridgeInput {
     pub frame: InputFrame,
     pub select_pressed: bool,
+    pub camera_toggle_pressed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +103,7 @@ impl InputBridge {
                 rewind: confirm_edge,
             },
             select_pressed: rising & button::SELECT != 0,
+            camera_toggle_pressed: rising & button::X != 0,
         }
     }
 

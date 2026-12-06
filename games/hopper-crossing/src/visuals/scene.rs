@@ -32,6 +32,13 @@ pub struct DockFrame {
     pub active: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CameraPresentation {
+    pub offset: [f32; 2],
+    pub bank: f32,
+    pub wide: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneFrame {
     pub tick: u32,

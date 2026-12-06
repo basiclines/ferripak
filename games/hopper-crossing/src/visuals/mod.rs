@@ -10,6 +10,7 @@ pub mod traffic;
 
 #[cfg(target_arch = "wasm32")]
 pub use renderer::Renderer;
+pub use scene::CameraPresentation;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum QualityTier {

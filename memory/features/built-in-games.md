@@ -28,7 +28,7 @@ Package and install a cartridge using [DEVELOPMENT](../../DEVELOPMENT.md#make-an
 | Slipstream 3D | Select cycles Low, Medium and High FX. |
 | Snake 3D FX | D-pad steers; A restarts; Select cycles Low, Medium, High and Ultra. |
 | Prism Breaker 3D | D-pad or left stick moves; A launches/catches; B enables precision; X toggles Arcade and Dynamic cameras; Y toggles the predicted path guide; R3 toggles reduced motion; Select cycles Low, Medium, High and Ultra. |
-| Hopper Crossing 3D | D-pad or left stick hops; A starts or rewinds 120 ticks; B brakes on river carriers; L/R hop sideways; Start pauses/resumes; Select cycles Low, Medium, High and Ultra. |
+| Hopper Crossing 3D | D-pad or left stick hops; A starts or rewinds 120 ticks; B brakes on river carriers; X toggles Arcade and Dynamic cameras; L/R hop sideways; Start pauses/resumes; Select cycles Low, Medium, High and Ultra. |
 | WASM Cube | D-pad moves the cube; A makes it pulse. |
 
 The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnostic, not another full game. Retired browser/WASM-4 examples and older Snake renderers are not part of this catalogue.
@@ -40,7 +40,8 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
 - Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
 - Hopper Crossing presentation reviewed at `7fa27112f3a3`: `games/hopper-crossing/src/visuals/scene.rs::{build_frame,ultra_camera_offset}`, `games/hopper-crossing/src/visuals/renderer.rs::Renderer::{draw,capabilities}`, `games/hopper-crossing/src/visuals/renderer/{lighting.rs::LightingProgram::{set_frame,set_object_emission},render_scene.rs::camera,water.rs::WaterProgram::draw_reflection,soft_shadows.rs}`, and `games/hopper-crossing/src/visuals/postfx.rs::plan_with_capabilities` for scene composition, object-scoped emission, rendering, and quality fallback.
-- Hopper Crossing sound and camera calculations reviewed at `ce5572bde9df59b38293f5947a465b3d619ccafd`: `games/hopper-crossing/src/fx_audio/{synth.rs,camera.rs}`, `src/lib.rs`, and `tests/audio_camera.rs`. The camera rig is not connected to rendering, so no Hopper Crossing camera switch is exposed.
+- Hopper Crossing sound calculations reviewed at `ce5572bde9df59b38293f5947a465b3d619ccafd`: `games/hopper-crossing/src/fx_audio/synth.rs`, `src/lib.rs`, and `tests/audio_camera.rs`.
+- Hopper Crossing camera and input wiring reviewed at `55c5e0b49789a636bb4b2e4215f9e62caeaa3bf3`: `games/hopper-crossing/src/{input.rs,lib.rs}`, `src/fx_audio/camera.rs`, `src/visuals/{scene.rs,renderer.rs,renderer/render_scene.rs}`, and `tests/{audio_camera.rs,input_bridge.rs}`. The shell translates the rig into a visuals-owned presentation contract; the mode comes from the saved gameplay snapshot unless a Core Camera Mode option overrides it.
 
 ## Rules
 
@@ -53,6 +54,8 @@ Play
   Select -> use the game-specific camera or effects action listed above
   Hopper Crossing -> complete three beacon deliveries to clear a stage; safely land on a river carrier, collect sparks to refill rewind fuel, and use the seeded attract driver to preview play
   Hopper Crossing audio -> gameplay events schedule bounded synthesized cues through the SDK audio path
+  Hopper Crossing X -> switch between Arcade Overhead and Dynamic Chase; a selected Core Camera Mode option takes precedence
+  Hopper Crossing camera motion -> Dynamic Chase eases and banks during hops, widens at docks and surges, and sweeps at stage clear; Attract and Paused stay still
   Hopper Crossing FX -> Low draws directly with lighting and fog; Medium adds quarter-resolution bloom and grading; High adds half-resolution bloom, moving highlights and river reflections; Ultra adds metallic lighting, extra model detail and contact shadows
   Prism Breaker X -> switch between Arcade and Dynamic camera unless the Core Camera Mode option overrides it
   Prism Breaker R3 -> toggle camera shake and other reduced-motion movement
@@ -72,7 +75,7 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - **Why are there two Slipstream games?** They share racing logic but offer the original stacked-sprite look and an upgraded modeled-3D look.
 - **Does every game have Ultra graphics?** No. Snake FX, Prism Breaker and Hopper Crossing expose game-specific Ultra presets; supported Core Options remain game-specific as described in [Native games](native-games.md).
 - **What do Prism Breaker and Hopper Crossing sound like?** Gameplay events schedule synthesized cues through the SDK's 48 kHz audio path. Neither game uses a recorded soundtrack.
-- **Can I switch Hopper Crossing cameras?** Not yet. Its camera rig calculations are not connected to scene rendering.
+- **Can I switch Hopper Crossing cameras?** Yes. X switches Arcade Overhead and Dynamic Chase unless Core Camera Mode selects a mode.
 - **Can I keep Prism Breaker's camera still?** Yes. R3 disables shake and camera flourishes. The Core Camera Mode option takes precedence over X.
 
 ## Acceptance criteria
@@ -84,5 +87,6 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - During Prism Breaker play, impacts, Prism splits, combos and stage transitions produce synthesized sound through the 48 kHz SDK path.
 - In Prism Breaker, X changes the camera when Core Camera Mode is set to Game Default; a selected Core camera mode overrides X, and R3 removes camera shake and sweeps.
 - Prism Breaker's Low preset keeps the arena unobstructed with smaller effect budgets; Medium adds quarter-resolution bloom over an opaque, non-reflective floor, High adds half-resolution bloom and a crisp reflected copy of the prisms, paddle, orb and court rails on a translucent floor, and Ultra adds detailed showcase models. Unavailable post-processing falls back to a lower preset and is identified on the HUD.
-- Hopper Crossing draws its immutable scene frame in the WASM game loop. Its four FX tiers use direct Low rendering, quarter-resolution Medium bloom, High river reflections with half-resolution bloom, and an Ultra metallic showcase with a bounded courier-tracking camera and soft contact shadows; failed shader or target checks lower the active tier and report requested and active tiers on the HUD.
+- Hopper Crossing draws its immutable scene frame in the WASM game loop. Its four FX tiers use direct Low rendering, quarter-resolution Medium bloom, High river reflections with half-resolution bloom, and an Ultra metallic showcase with detailed models and soft contact shadows; failed shader or target checks lower the active tier and report requested and active tiers on the HUD.
 - During Hopper Crossing play, hops, near misses, sparks, collisions, deliveries and stage hazards produce short synthesized cues. The SDK sends 48 kHz stereo audio after each game update.
+- During Hopper Crossing play, X changes the rendered camera between Arcade Overhead and Dynamic Chase when Core Camera Mode is set to Game Default. Dynamic Chase eases and banks during hops, widens around docks and surges, and remains still in Attract and Paused. Camera tracking is independent of the FX tier, while Ultra adjusts the camera's base framing.

@@ -2,6 +2,8 @@
 [workspace]
 resolver = "3"
 members = [
+    "meteor-drift",
+    "prism-breaker",
     "raylib-probe",
     "shared/slipstream-ecs",
     "shared/slipstream-play",
@@ -9,7 +11,6 @@ members = [
     "shared/snake-play",
     "slipstream-3d",
     "slipstream-raylib",
-    "prism-breaker",
     "snake-fx",
     "wasm-cube-ferripak",
 ]

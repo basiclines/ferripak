@@ -77,6 +77,19 @@ pub fn distance_squared(ax: i32, ay: i32, bx: i32, by: i32) -> i128 {
     dx * dx + dy * dy
 }
 
+pub fn wrapped_distance_squared(ax: i32, ay: i32, bx: i32, by: i32) -> i128 {
+    let dx = i128::from(shortest_wrapped_delta(ax, bx));
+    let dy = i128::from(shortest_wrapped_delta(ay, by));
+    dx * dx + dy * dy
+}
+
+pub fn shortest_wrapped_delta(from: i32, to: i32) -> i32 {
+    let half_extent = i64::from(WORLD_HALF_EXTENT);
+    let world_width = half_extent * 2;
+    (i64::from(to) - i64::from(from) + half_extent).rem_euclid(world_width) as i32
+        - WORLD_HALF_EXTENT
+}
+
 pub fn wrap_world(value: i32) -> i32 {
     (value + WORLD_HALF_EXTENT).rem_euclid(2 * WORLD_HALF_EXTENT) - WORLD_HALF_EXTENT
 }
@@ -110,8 +123,8 @@ fn bend_shot(state: &mut GameState, shot_index: usize) {
     let mut fy = 0_i64;
     for core in ordered_core_indices(state) {
         let lens = state.entities.cores[core];
-        let dx = i64::from(lens.x) - i64::from(shot.x);
-        let dy = i64::from(lens.y) - i64::from(shot.y);
+        let dx = i64::from(shortest_wrapped_delta(shot.x, lens.x));
+        let dy = i64::from(shortest_wrapped_delta(shot.y, lens.y));
         let distance = integer_sqrt((dx * dx + dy * dy) as u64) as i64;
         if distance == 0 || distance >= i64::from(lens.radius) {
             continue;

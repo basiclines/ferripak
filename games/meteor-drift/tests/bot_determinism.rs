@@ -1,4 +1,6 @@
 use meteor_drift::gameplay::bot::{input_for_state, input_for_tick};
+use meteor_drift::gameplay::entities::{Meteor, MeteorSize};
+use meteor_drift::gameplay::physics::Q16_ONE;
 use meteor_drift::gameplay::rules;
 use meteor_drift::gameplay::{BotMode, GameEvent, GameMode, GameState, InputFrame};
 
@@ -68,4 +70,57 @@ fn attract_mode_enters_its_deterministic_demo_after_the_title() {
         rules::step(&mut state, InputFrame::default());
     }
     assert!(state.score > 0);
+}
+
+#[test]
+fn bot_aims_at_the_nearest_target_across_the_wrapped_seam() {
+    let mut state = GameState {
+        mode: GameMode::Playing,
+        ..GameState::default()
+    };
+    state.skiff.x = 23 * Q16_ONE;
+    state.entities.meteors[0] = Meteor {
+        active: true,
+        size: MeteorSize::Small,
+        id: 1,
+        x: -23 * Q16_ONE,
+        ..Meteor::default()
+    };
+    state.entities.meteors[1] = Meteor {
+        active: true,
+        size: MeteorSize::Small,
+        id: 2,
+        x: 17 * Q16_ONE,
+        ..Meteor::default()
+    };
+
+    assert_eq!(input_for_state(&state).turn, 0);
+}
+
+#[test]
+fn burst_edge_uses_effective_bot_and_player_inputs() {
+    let mut bot_state = GameState {
+        mode: GameMode::Playing,
+        ..GameState::default()
+    };
+    bot_state.bot.mode = BotMode::QualityAssurance;
+    bot_state.combat.burst_charge = 100;
+    let bot_snapshot = rules::step(&mut bot_state, InputFrame::default());
+    assert!(bot_snapshot.events.contains(&GameEvent::GravityBurst));
+
+    let mut player_state = GameState {
+        mode: GameMode::Playing,
+        ..GameState::default()
+    };
+    player_state.bot.mode = BotMode::QualityAssurance;
+    player_state.combat.burst_charge = 100;
+    let player_snapshot = rules::step(
+        &mut player_state,
+        InputFrame {
+            gravity_burst: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(player_state.bot.mode, BotMode::Off);
+    assert!(player_snapshot.events.contains(&GameEvent::GravityBurst));
 }

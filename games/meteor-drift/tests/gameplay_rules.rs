@@ -1,5 +1,7 @@
-use meteor_drift::gameplay::entities::{Meteor, MeteorSize, Shot};
-use meteor_drift::gameplay::physics::{Q16_ONE, SHIP_SPEED_LIMIT, apply_controls};
+use meteor_drift::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot};
+use meteor_drift::gameplay::physics::{
+    Q16_ONE, SHIP_SPEED_LIMIT, WORLD_HALF_EXTENT, apply_controls, move_entities,
+};
 use meteor_drift::gameplay::{GameEvent, GameMode, GameState, InputFrame, rules, stages};
 
 fn meteor(id: u32, size: MeteorSize, x: i32, core: bool) -> Meteor {
@@ -154,6 +156,79 @@ fn shots_split_meteors_and_core_lensed_hits_reward_combo_charge() {
 }
 
 #[test]
+fn shots_hit_meteors_across_the_wrapped_world_seam() {
+    let mut state = started_game();
+    state.entities.meteors.fill(Meteor::default());
+    state.entities.shots.fill(Shot::default());
+    state.skiff.immunity = 90;
+    state.entities.meteors[0] = meteor(
+        1,
+        MeteorSize::Small,
+        -WORLD_HALF_EXTENT + Q16_ONE / 2,
+        false,
+    );
+    state.entities.shots[0] = Shot {
+        active: true,
+        id: 2,
+        x: WORLD_HALF_EXTENT - 1,
+        vx: Q16_ONE,
+        ..Shot::default()
+    };
+    state.next_entity_id = 3;
+
+    let snapshot = rules::step(&mut state, InputFrame::default());
+
+    assert!(snapshot.events.contains(&GameEvent::MeteorHit));
+    assert!(!state.entities.shots[0].active);
+    assert_eq!(state.score, 170);
+}
+
+#[test]
+fn core_lens_bends_a_shot_across_the_wrapped_world_seam() {
+    let mut state = started_game();
+    state.entities.shots[0] = Shot {
+        active: true,
+        id: 1,
+        x: WORLD_HALF_EXTENT - Q16_ONE / 5,
+        vx: Q16_ONE,
+        ..Shot::default()
+    };
+    state.entities.cores[0] = GravityCore {
+        active: true,
+        id: 2,
+        x: -WORLD_HALF_EXTENT + Q16_ONE / 5,
+        radius: 5 * Q16_ONE,
+        lifetime: 100,
+        ..GravityCore::default()
+    };
+
+    move_entities(&mut state);
+
+    assert!(state.entities.shots[0].bent);
+    assert!(state.entities.shots[0].vx > Q16_ONE);
+}
+
+#[test]
+fn ship_collision_uses_wrapped_distance_across_world_seam() {
+    let mut state = started_game();
+    state.entities.meteors.fill(Meteor::default());
+    state.entities.meteors[0] = meteor(
+        1,
+        MeteorSize::Small,
+        -WORLD_HALF_EXTENT + Q16_ONE / 5,
+        false,
+    );
+    state.skiff.x = WORLD_HALF_EXTENT - Q16_ONE / 5;
+    state.skiff.immunity = 0;
+    state.arena.radius = WORLD_HALF_EXTENT + Q16_ONE;
+
+    let snapshot = rules::step(&mut state, InputFrame::default());
+
+    assert!(snapshot.events.contains(&GameEvent::ShipLoss));
+    assert_eq!(state.lives, 2);
+}
+
+#[test]
 fn start_pauses_and_resumes_without_advancing_the_simulation() {
     let mut state = started_game();
     state.entities.meteors[0] = meteor(99, MeteorSize::Small, 5 * Q16_ONE, false);
@@ -235,4 +310,31 @@ fn game_over_select_start_hold_returns_to_attract_without_restarting() {
     }
     assert_eq!(state.mode, GameMode::Attract);
     assert_eq!(state.score, 0);
+}
+
+#[test]
+fn select_start_hold_during_stage_clear_does_not_count_toward_game_over_reset() {
+    let mut state = started_game();
+    state.mode = GameMode::StageClear;
+    state.bot.decision_timer = 0;
+    let held = InputFrame {
+        select: true,
+        start: true,
+        ..InputFrame::default()
+    };
+
+    for _ in 0..59 {
+        rules::step(&mut state, held);
+    }
+    assert_eq!(state.bot.decision_timer, 0);
+
+    state.mode = GameMode::GameOver;
+    for _ in 0..59 {
+        rules::step(&mut state, held);
+    }
+    assert_eq!(state.mode, GameMode::GameOver);
+    assert_eq!(state.bot.decision_timer, 59);
+
+    rules::step(&mut state, held);
+    assert_eq!(state.mode, GameMode::Attract);
 }

@@ -5,7 +5,7 @@ use crate::gameplay::input::{
 };
 use crate::gameplay::physics::{
     CORE_LIFETIME, Q16_ONE, SHOT_SPEED, apply_controls, cosine, distance_squared, move_entities,
-    mul_q16, sine,
+    mul_q16, sine, wrapped_distance_squared,
 };
 use crate::gameplay::stages;
 use crate::gameplay::{BotMode, GameEvent, GameMode, GameSnapshot, GameState, InputFrame};
@@ -32,7 +32,7 @@ pub fn step(state: &mut GameState, input: InputFrame) -> GameSnapshot {
     match state.mode {
         GameMode::Attract => step_attract(state, input, &mut events),
         GameMode::Paused => step_paused(state, rising, &mut events),
-        GameMode::StageClear => step_stage_clear(state, input, rising, &mut events),
+        GameMode::StageClear => step_stage_clear(state, rising, &mut events),
         GameMode::GameOver => step_game_over(state, input, rising, &mut events),
         GameMode::Playing => step_playing(state, input, rising, &mut events),
     }
@@ -57,12 +57,7 @@ fn step_paused(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>) 
     }
 }
 
-fn step_stage_clear(
-    state: &mut GameState,
-    input: InputFrame,
-    rising: u16,
-    events: &mut Vec<GameEvent>,
-) {
+fn step_stage_clear(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>) {
     if rising & (PAUSE_BUTTON | START_BUTTON) != 0 {
         pause(state);
         return;
@@ -72,9 +67,6 @@ fn step_stage_clear(
         stages::start_next_wave(state);
         state.mode = GameMode::Playing;
         events.push(GameEvent::Menu);
-    }
-    if input.select && input.start {
-        state.bot.decision_timer = state.bot.decision_timer.saturating_add(1);
     }
 }
 
@@ -119,12 +111,13 @@ fn step_playing(
     } else {
         input
     };
+    let effective_rising = edges(state.skiff.held_buttons, effective);
     if state.skiff.hit_stop > 0 {
         state.skiff.hit_stop -= 1;
         return;
     }
     update_timers(state);
-    update_player(state, effective, rising, events);
+    update_player(state, effective, effective_rising, events);
     move_entities(state);
     resolve_shot_hits(state, events);
     resolve_ship_collision(state, events);
@@ -305,7 +298,7 @@ fn shot_overlaps_meteor(state: &GameState, shot: usize, meteor: usize) -> bool {
     let shot = state.entities.shots[shot];
     let meteor = state.entities.meteors[meteor];
     let radius = meteor.size.radius() + Q16_ONE / 5;
-    distance_squared(shot.x, shot.y, meteor.x, meteor.y) <= i128::from(radius).pow(2)
+    wrapped_distance_squared(shot.x, shot.y, meteor.x, meteor.y) <= i128::from(radius).pow(2)
 }
 
 fn score_hit(state: &mut GameState, size: MeteorSize, bent: bool) {
@@ -396,7 +389,7 @@ fn resolve_ship_collision(state: &mut GameState, events: &mut Vec<GameEvent>) {
     }
     let collision = state.entities.meteors.iter().any(|meteor| {
         meteor.active
-            && distance_squared(state.skiff.x, state.skiff.y, meteor.x, meteor.y)
+            && wrapped_distance_squared(state.skiff.x, state.skiff.y, meteor.x, meteor.y)
                 <= i128::from(SHIP_COLLISION_RADIUS + meteor.size.radius()).pow(2)
     });
     let outside = distance_squared(state.skiff.x, state.skiff.y, 0, 0)

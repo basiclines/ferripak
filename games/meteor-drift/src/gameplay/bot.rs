@@ -1,5 +1,7 @@
 use crate::gameplay::entities::Meteor;
-use crate::gameplay::physics::{Q16_ONE, cosine, distance_squared, sine};
+use crate::gameplay::physics::{
+    Q16_ONE, cosine, shortest_wrapped_delta, sine, wrapped_distance_squared,
+};
 use crate::gameplay::{GameState, InputFrame};
 
 const AIM_STEPS: u32 = 256;
@@ -37,7 +39,10 @@ pub fn input_for_state(state: &GameState) -> InputFrame {
             ..wandering
         };
     };
-    let desired = heading_to(target.x - state.skiff.x, target.y - state.skiff.y);
+    let desired = heading_to(
+        shortest_wrapped_delta(state.skiff.x, target.x),
+        shortest_wrapped_delta(state.skiff.y, target.y),
+    );
     let difference = desired.wrapping_sub(state.skiff.heading) as i16;
     let turn = if difference.unsigned_abs() <= AIM_TOLERANCE as u16 {
         0
@@ -46,7 +51,7 @@ pub fn input_for_state(state: &GameState) -> InputFrame {
     } else {
         1
     };
-    let distance = distance_squared(target.x, target.y, state.skiff.x, state.skiff.y);
+    let distance = wrapped_distance_squared(target.x, target.y, state.skiff.x, state.skiff.y);
     let near = distance < i128::from(8 * Q16_ONE).pow(2);
     InputFrame {
         turn,
@@ -69,7 +74,7 @@ fn nearest_meteor(state: &GameState) -> Option<Meteor> {
         .filter(|meteor| meteor.active)
         .min_by_key(|meteor| {
             (
-                distance_squared(meteor.x, meteor.y, state.skiff.x, state.skiff.y),
+                wrapped_distance_squared(meteor.x, meteor.y, state.skiff.x, state.skiff.y),
                 meteor.id,
             )
         })

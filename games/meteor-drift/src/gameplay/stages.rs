@@ -1,6 +1,6 @@
 use crate::gameplay::GameState;
 use crate::gameplay::entities::{Meteor, MeteorSize};
-use crate::gameplay::physics::{Q16_ONE, cosine, distance_squared, mul_q16, sine};
+use crate::gameplay::physics::{Q16_ONE, cosine, mul_q16, sine, wrapped_distance_squared};
 
 const SAFE_RADIUS_START: i32 = 18 * Q16_ONE;
 const SAFE_RADIUS_MINIMUM: i32 = 12 * Q16_ONE;
@@ -64,7 +64,7 @@ fn spawn_meteor(
             state.random_range(SPAWN_MIN_DISTANCE as u32, SPAWN_MAX_DISTANCE as u32) as i32;
         let x = mul_q16(distance, cosine(angle));
         let y = mul_q16(distance, sine(angle));
-        let gap = distance_squared(x, y, state.skiff.x, state.skiff.y);
+        let gap = wrapped_distance_squared(x, y, state.skiff.x, state.skiff.y);
         if gap > best.2 {
             best = (x, y, gap);
         }

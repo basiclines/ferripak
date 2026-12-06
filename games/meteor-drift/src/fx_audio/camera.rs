@@ -1,10 +1,47 @@
 use crate::gameplay::{GameMode, GameSnapshot};
 
 const Q16_ONE: f32 = 65_536.0;
-const MAX_LOOK_AHEAD: f32 = 1.5;
-const MAX_BANK_RADIANS: f32 = 0.08;
-const MAX_SHAKE_WORLD_UNITS: f32 = 0.16;
-const IMPACT_SHAKE_TICKS: u8 = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraTuning {
+    pub look_ahead_gain: f32,
+    pub max_look_ahead_units: f32,
+    pub max_bank_radians: f32,
+    pub bank_reference_speed: f32,
+    pub max_shake_world_units: f32,
+    pub impact_shake_ticks: u8,
+    pub stage_sweep_duration_ticks: u32,
+    pub stage_sweep_amplitude_units: f32,
+    pub chase_target_follow_gain: f32,
+    pub chase_height_units: f32,
+    pub chase_trailing_distance_units: f32,
+    pub chase_fov_degrees: f32,
+    pub overhead_height_units: f32,
+    pub overhead_fov_degrees: f32,
+    pub ultra_spring_stiffness: f32,
+    pub standard_spring_stiffness: f32,
+    pub spring_damping: f32,
+}
+
+pub const CAMERA_TUNING: CameraTuning = CameraTuning {
+    look_ahead_gain: 6.0,
+    max_look_ahead_units: 1.5,
+    max_bank_radians: 0.08,
+    bank_reference_speed: 0.20,
+    max_shake_world_units: 0.16,
+    impact_shake_ticks: 12,
+    stage_sweep_duration_ticks: 90,
+    stage_sweep_amplitude_units: 2.0,
+    chase_target_follow_gain: 0.25,
+    chase_height_units: 36.0,
+    chase_trailing_distance_units: 52.0,
+    chase_fov_degrees: 42.0,
+    overhead_height_units: 48.0,
+    overhead_fov_degrees: 48.0,
+    ultra_spring_stiffness: 0.08,
+    standard_spring_stiffness: 0.16,
+    spring_damping: 0.78,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CameraMode {
@@ -93,8 +130,10 @@ pub fn plan(
         impact_shake(impact_age, impact_seed)
     };
     let stage_sweep = if snapshot.mode == GameMode::StageClear && !reduced_motion {
-        let progress = (snapshot.wave_tick.min(90) as f32 / 90.0) * std::f32::consts::PI;
-        progress.sin() * 2.0
+        let duration = CAMERA_TUNING.stage_sweep_duration_ticks;
+        let progress =
+            (snapshot.wave_tick.min(duration) as f32 / duration as f32) * std::f32::consts::PI;
+        progress.sin() * CAMERA_TUNING.stage_sweep_amplitude_units
     } else {
         0.0
     };
@@ -113,11 +152,11 @@ pub fn plan(
 }
 
 fn velocity_look_ahead(snapshot: &GameSnapshot) -> (i32, i32) {
-    let mut x = snapshot.skiff.vx as f32 / Q16_ONE * 6.0;
-    let mut y = snapshot.skiff.vy as f32 / Q16_ONE * 6.0;
+    let mut x = snapshot.skiff.vx as f32 / Q16_ONE * CAMERA_TUNING.look_ahead_gain;
+    let mut y = snapshot.skiff.vy as f32 / Q16_ONE * CAMERA_TUNING.look_ahead_gain;
     let distance = x.hypot(y);
-    if distance > MAX_LOOK_AHEAD {
-        let scale = MAX_LOOK_AHEAD / distance;
+    if distance > CAMERA_TUNING.max_look_ahead_units {
+        let scale = CAMERA_TUNING.max_look_ahead_units / distance;
         x *= scale;
         y *= scale;
     }
@@ -129,14 +168,16 @@ fn velocity_bank(snapshot: &GameSnapshot) -> f32 {
     let vx = snapshot.skiff.vx as f32 / Q16_ONE;
     let vy = snapshot.skiff.vy as f32 / Q16_ONE;
     let lateral_speed = -vx * angle.sin() + vy * angle.cos();
-    (lateral_speed / 0.20).clamp(-1.0, 1.0) * MAX_BANK_RADIANS
+    (lateral_speed / CAMERA_TUNING.bank_reference_speed).clamp(-1.0, 1.0)
+        * CAMERA_TUNING.max_bank_radians
 }
 
 fn impact_shake(impact_age: Option<u8>, impact_seed: u64) -> (f32, f32) {
-    let Some(age) = impact_age.filter(|age| *age < IMPACT_SHAKE_TICKS) else {
+    let Some(age) = impact_age.filter(|age| *age < CAMERA_TUNING.impact_shake_ticks) else {
         return (0.0, 0.0);
     };
-    let envelope = f32::from(IMPACT_SHAKE_TICKS - age) / f32::from(IMPACT_SHAKE_TICKS);
+    let envelope = f32::from(CAMERA_TUNING.impact_shake_ticks - age)
+        / f32::from(CAMERA_TUNING.impact_shake_ticks);
     let shake = seeded_shake(impact_seed, age);
     (shake.0 * envelope, shake.1 * envelope)
 }
@@ -151,7 +192,7 @@ fn seeded_shake(seed: u64, age: u8) -> (f32, f32) {
         _ => 1.0,
     };
     (
-        signed(phase) * MAX_SHAKE_WORLD_UNITS,
-        signed(phase.rotate_left(17)) * MAX_SHAKE_WORLD_UNITS,
+        signed(phase) * CAMERA_TUNING.max_shake_world_units,
+        signed(phase.rotate_left(17)) * CAMERA_TUNING.max_shake_world_units,
     )
 }

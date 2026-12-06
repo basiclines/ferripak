@@ -51,6 +51,7 @@ impl CameraRig {
         tier: Tier,
         core_mode: Option<ferripak::CameraMode>,
     ) -> Camera3D {
+        let tuning = camera::CAMERA_TUNING;
         if snapshot.events.iter().any(|event| {
             matches!(
                 event,
@@ -62,7 +63,7 @@ impl CameraRig {
         let impact_age = self
             .impact
             .map(|(tick, _)| (snapshot.tick.saturating_sub(tick).min(u64::from(u8::MAX))) as u8);
-        if impact_age.is_some_and(|age| age >= 12) {
+        if impact_age.is_some_and(|age| age >= tuning.impact_shake_ticks) {
             self.impact = None;
         }
         let mode = camera::effective_mode(self.settings.selected_mode(), core_mode);
@@ -74,23 +75,33 @@ impl CameraRig {
             impact_age,
             self.impact.map_or(snapshot.tick, |(_, seed)| seed),
         );
-        let target_x = world(plan.target.0) * 0.25 + world(plan.look_ahead.0);
-        let target_z = world(plan.target.1) * 0.25 + world(plan.look_ahead.1);
+        let target_x =
+            world(plan.target.0) * tuning.chase_target_follow_gain + world(plan.look_ahead.0);
+        let target_z =
+            world(plan.target.1) * tuning.chase_target_follow_gain + world(plan.look_ahead.1);
         let target = [target_x + plan.stage_sweep, 0.0, target_z];
         let shake = [plan.shake.0, 0.0, plan.shake.1];
         let desired = if plan.perspective {
             Pose {
-                position: [target[0] + shake[0], 36.0, target[2] + 52.0 + shake[2]],
+                position: [
+                    target[0] + shake[0],
+                    tuning.chase_height_units,
+                    target[2] + tuning.chase_trailing_distance_units + shake[2],
+                ],
                 target: [target[0] + shake[0], target[1], target[2] + shake[2]],
-                fovy: 42.0,
+                fovy: tuning.chase_fov_degrees,
                 perspective: true,
                 bank: plan.bank,
             }
         } else {
             Pose {
-                position: [target[0] + shake[0], 48.0, target[2] + shake[2]],
+                position: [
+                    target[0] + shake[0],
+                    tuning.overhead_height_units,
+                    target[2] + shake[2],
+                ],
                 target: [target[0] + shake[0], target[1], target[2] + shake[2]],
-                fovy: 48.0,
+                fovy: tuning.overhead_fov_degrees,
                 perspective: false,
                 bank: 0.0,
             }
@@ -114,8 +125,12 @@ impl CameraRig {
                 &mut self.target_velocity,
                 &mut self.fovy_velocity,
                 &mut self.bank_velocity,
-                if tier == Tier::Ultra { 0.08 } else { 0.16 },
-                0.78,
+                if tier == Tier::Ultra {
+                    tuning.ultra_spring_stiffness
+                } else {
+                    tuning.standard_spring_stiffness
+                },
+                tuning.spring_damping,
             )
         } else {
             desired

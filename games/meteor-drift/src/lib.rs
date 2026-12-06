@@ -8,6 +8,7 @@ mod cartridge {
 
     struct MeteorDrift {
         state: GameState,
+        visuals: crate::visuals::scene::Renderer,
     }
 
     impl ferripak::Game for MeteorDrift {
@@ -17,16 +18,18 @@ mod cartridge {
             raylib::InitWindow();
             Self {
                 state: GameState::default(),
+                visuals: crate::visuals::scene::Renderer::new(),
             }
         }
 
         fn update(&mut self) {
             let snapshot = rules::step(&mut self.state, InputFrame::default());
-            let _frame = crate::visuals::scene::build(&snapshot);
+            self.visuals.draw(&snapshot);
         }
 
         fn reset(&mut self) -> bool {
             self.state = GameState::default();
+            self.visuals.reset();
             true
         }
 
@@ -39,6 +42,7 @@ mod cartridge {
                 return false;
             };
             self.state = state;
+            self.visuals.reset();
             true
         }
     }

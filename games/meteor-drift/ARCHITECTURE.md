@@ -14,12 +14,12 @@ implemented in their own lanes after this architecture is approved.
 | Sound and FX | `src/fx_audio/**`, `tests/audio_*.rs` | Pure mapping from gameplay events to sound cues and camera effects |
 | Cartridge shell | `src/lib.rs` | WASM-only SDK entry point, input/save boundary, and forwarding snapshots/events to presentation |
 
-## Public API contract
+## Module contract
 
-| Module | Public types and functions | Contract |
+| Module | Key types and functions | Contract |
 | --- | --- | --- |
 | `gameplay::state` | `GameState`, `ArenaState`, `CombatState`, `BotState`, `EntityPools`, `GameMode`, `InputFrame`, `GameSnapshot`, `GameEvent` | Owns serializable deterministic simulation values. `GameState` groups arena radius/timing under `ArenaState`, combo/cooldowns/charge under `CombatState`, autoplay mode/timer under `BotState`, and meteor/shot/core collections under `EntityPools`; entity values remain in `Skiff`, `Meteor`, `Shot`, and `GravityCore`. |
-| `gameplay::input` | `PAUSE_BUTTON`, `FIRE_BUTTON`, `BURST_BUTTON`, `SELECT_BUTTON`, `START_BUTTON`, `has_player_input`, `edges`, `mask` | Owns RetroPad button masks, pressed-edge detection, and player-input presence checks. |
+| `gameplay::input` | `pub(crate) PAUSE_BUTTON`, `FIRE_BUTTON`, `BURST_BUTTON`, `SELECT_BUTTON`, `START_BUTTON`, `has_player_input`, `edges`, `mask` | Owns RetroPad button masks, pressed-edge detection, and player-input presence checks; its helpers are crate-private. |
 | `gameplay::entities` | `Skiff`, `Meteor`, `Shot`, `GravityCore` | Owns simulation entity data only; no presentation or host handles. |
 | `gameplay::rules` | `step(&mut GameState, InputFrame) -> GameSnapshot` | Advances one deterministic tick and returns the read-only presentation snapshot. |
 | `gameplay::physics` | `apply_controls(&mut Skiff, InputFrame)` and brake scale constants | Applies input-driven motion using named tuning values. |
@@ -60,9 +60,9 @@ without importing graphics host functions.
 - Add focused integration tests by domain, with gameplay and save checks
   independent of graphics and host imports.
 - The save envelope is 16 header bytes plus the fixed 8,192-byte payload from
-  `RESEARCH.md`. The initial codec covers only scaffold state; the gameplay
-  lane must complete entity, bot, validation, and corruption handling before
-  QA.
+  `RESEARCH.md`. The codec covers simulation and entity state, validates the
+  payload checksum and invariants, and stores the best score in a separate
+  versioned record.
 
 ## Building blocks
 
@@ -91,6 +91,7 @@ src/
     synth.rs
     camera.rs
 tests/
-  gameplay_smoke.rs
+  gameplay_rules.rs
+  bot_determinism.rs
   save_roundtrip.rs
 ```

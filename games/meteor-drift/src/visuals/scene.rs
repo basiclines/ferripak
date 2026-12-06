@@ -1,20 +1,19 @@
-use crate::gameplay::{GameMode, GameSnapshot};
+mod frame;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SceneFrame {
-    pub tick: u64,
-    pub mode: GameMode,
-    pub score: u32,
-    pub wave: u16,
-    pub skiff_position: (i32, i32),
+use crate::gameplay::GameMode;
+use crate::visuals::postfx::QualityTier;
+
+pub use frame::{SceneFrame, build};
+
+const ARENA_CONTRACTION_TICKS: u32 = 3_600;
+const CAMERA_SETTLE_TICKS: u32 = 90;
+
+pub fn camera_interpolation_enabled(tier: QualityTier, mode: GameMode, wave_tick: u32) -> bool {
+    mode == GameMode::Playing
+        && (tier != QualityTier::Ultra || wave_tick < ARENA_CONTRACTION_TICKS - CAMERA_SETTLE_TICKS)
 }
 
-pub fn build(snapshot: &GameSnapshot) -> SceneFrame {
-    SceneFrame {
-        tick: snapshot.tick,
-        mode: snapshot.mode,
-        score: snapshot.score,
-        wave: snapshot.wave,
-        skiff_position: (snapshot.skiff.x, snapshot.skiff.y),
-    }
-}
+#[cfg(target_arch = "wasm32")]
+mod renderer;
+#[cfg(target_arch = "wasm32")]
+pub use renderer::Renderer;

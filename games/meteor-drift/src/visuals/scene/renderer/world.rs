@@ -28,6 +28,9 @@ impl Renderer {
             rlPushMatrix();
             rlScalef(1.0, -1.0, 1.0);
             self.draw_objects(snapshot, tier);
+            BeginBlendMode(BLEND_ALPHA);
+            self.draw_arena_rings(snapshot, tier, 0.22);
+            EndBlendMode();
             rlPopMatrix();
             rlEnableBackfaceCulling();
         }
@@ -91,7 +94,6 @@ impl Renderer {
     }
 
     fn draw_environment(&self, snapshot: &GameSnapshot, tier: Tier) {
-        let arena = world(snapshot.arena_radius).clamp(12.0, 18.0);
         for (index, (x, z)) in BEACONS.into_iter().enumerate() {
             let accent = Color::hex([0x42d8d0, 0xff7959, 0x628aff, 0xffd06a][index]);
             DrawModelEx(
@@ -143,27 +145,7 @@ impl Renderer {
                 DrawSphere(point, size, color);
             }
         }
-        let segments = match tier {
-            Tier::Low => 48,
-            Tier::Medium => 72,
-            Tier::High => 120,
-            Tier::Ultra => 160,
-        };
-        let ring_color = if snapshot.arena_radius < 14 * 65_536 {
-            0xff5d58
-        } else {
-            0x45dcd4
-        };
-        draw_ring(arena, 0.045, segments, Color::hex(ring_color));
-        draw_ring(
-            arena + 0.18,
-            0.012,
-            segments,
-            Color {
-                a: 70,
-                ..Color::hex(ring_color)
-            },
-        );
+        self.draw_arena_rings(snapshot, tier, 1.0);
         if tier == Tier::Ultra {
             for side in [-1.0f32, 1.0] {
                 DrawModelEx(
@@ -176,6 +158,40 @@ impl Renderer {
                 );
             }
         }
+    }
+
+    fn draw_arena_rings(&self, snapshot: &GameSnapshot, tier: Tier, opacity: f32) {
+        let arena = world(snapshot.arena_radius).clamp(12.0, 18.0);
+        let segments = match tier {
+            Tier::Low => 48,
+            Tier::Medium => 72,
+            Tier::High => 120,
+            Tier::Ultra => 160,
+        };
+        let ring_color = if snapshot.arena_radius < 14 * 65_536 {
+            0xff5d58
+        } else {
+            0x45dcd4
+        };
+        let alpha = |base: u8| (base as f32 * opacity).round() as u8;
+        draw_ring(
+            arena,
+            0.045,
+            segments,
+            Color {
+                a: alpha(255),
+                ..Color::hex(ring_color)
+            },
+        );
+        draw_ring(
+            arena + 0.18,
+            0.012,
+            segments,
+            Color {
+                a: alpha(70),
+                ..Color::hex(ring_color)
+            },
+        );
     }
 
     fn draw_floor(&self, tier: Tier) {

@@ -8,6 +8,7 @@ mod cartridge {
 
     struct MeteorDrift {
         state: GameState,
+        audio: crate::fx_audio::synth::FxAudio,
         visuals: crate::visuals::scene::Renderer,
     }
 
@@ -18,17 +19,20 @@ mod cartridge {
             raylib::InitWindow();
             Self {
                 state: GameState::default(),
+                audio: crate::fx_audio::synth::FxAudio::default(),
                 visuals: crate::visuals::scene::Renderer::new(),
             }
         }
 
         fn update(&mut self) {
             let snapshot = rules::step(&mut self.state, InputFrame::default());
+            self.audio.update(&snapshot);
             self.visuals.draw(&snapshot);
         }
 
         fn reset(&mut self) -> bool {
             self.state = GameState::default();
+            self.audio = crate::fx_audio::synth::FxAudio::default();
             self.visuals.reset();
             true
         }
@@ -42,6 +46,7 @@ mod cartridge {
                 return false;
             };
             self.state = state;
+            self.audio = crate::fx_audio::synth::FxAudio::default();
             self.visuals.reset();
             true
         }

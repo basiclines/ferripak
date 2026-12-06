@@ -1,7 +1,12 @@
 use crate::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot, Skiff};
+use crate::gameplay::physics::{CORE_LIFETIME, SHOT_LIFETIME};
 use crate::gameplay::state::{
     ArenaState, BotMode, BotState, CORE_CAPACITY, CombatState, EntityPools, GameMode, GameState,
     METEOR_CAPACITY, SHOT_CAPACITY,
+};
+use crate::gameplay::tuning::{
+    ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START, ARENA_SHRINK_RATE, GAME_OVER_RESET_HOLD_TICKS,
+    GRAVITY_BURST_CHARGE_CAP, GRAVITY_BURST_RADIUS, GRAVITY_CORE_RADIUS,
 };
 
 pub const SAVE_SIZE: usize = 8_208;
@@ -155,9 +160,9 @@ fn decode_header_state(payload: &[u8]) -> Option<GameState> {
     if state.wave == 0
         || state.lives > 3
         || !(1..=4).contains(&state.combat.combo)
-        || state.combat.burst_charge > 100
-        || !(12 << 16..=18 << 16).contains(&state.arena.radius)
-        || state.arena.shrink_rate != (1 << 16) / 900
+        || state.combat.burst_charge > GRAVITY_BURST_CHARGE_CAP
+        || !(ARENA_RADIUS_MINIMUM..=ARENA_RADIUS_START).contains(&state.arena.radius)
+        || state.arena.shrink_rate != ARENA_SHRINK_RATE
         || (mode == GameMode::Paused && pause_return_mode == GameMode::Paused)
     {
         return None;
@@ -215,7 +220,7 @@ fn decode_bot(bytes: &[u8], state: &mut GameState) -> Option<()> {
     state.next_entity_id = read_u32(bytes, 5)?;
     if bytes[9..].iter().any(|&value| value != 0)
         || state.next_entity_id == 0
-        || state.bot.decision_timer > 60
+        || state.bot.decision_timer > GAME_OVER_RESET_HOLD_TICKS
     {
         return None;
     }
@@ -301,7 +306,7 @@ fn decode_shot(bytes: &[u8]) -> Option<Shot> {
         vy: read_i32(bytes, 20)?,
         age: u16::from(bytes[1] & 0x7f),
     };
-    (shot.id != 0 && shot.age < 78).then_some(shot)
+    (shot.id != 0 && shot.age < SHOT_LIFETIME).then_some(shot)
 }
 
 fn encode_core(core: &GravityCore, bytes: &mut [u8]) {
@@ -335,12 +340,16 @@ fn decode_core(bytes: &[u8]) -> Option<GravityCore> {
         lifetime: read_u16(bytes, 18)?,
         radius: read_i32(bytes, 20)?,
     };
-    let expected_radius = if core.burst { 6 << 16 } else { 5 << 16 };
+    let expected_radius = if core.burst {
+        GRAVITY_BURST_RADIUS
+    } else {
+        GRAVITY_CORE_RADIUS
+    };
     (core.id != 0
         && core.lifetime > 0
         && core.age < core.lifetime
         && core.radius == expected_radius
-        && core.lifetime <= 240)
+        && core.lifetime <= CORE_LIFETIME)
         .then_some(core)
 }
 

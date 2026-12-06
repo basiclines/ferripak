@@ -24,7 +24,7 @@ implemented in their own lanes after this architecture is approved.
 | `gameplay::rules` | `step(&mut GameState, InputFrame) -> GameSnapshot` | Orchestrates mode transitions and one deterministic simulation tick. |
 | `gameplay::combat` | Player actions, projectile hits, scoring, meteor splits | Owns weapon actions and combat resolution, including hit rewards and entity creation. |
 | `gameplay::arena` | Ship collision, life loss, boundary progression | Owns collision damage and contracting-arena progression. |
-| `gameplay::tuning` | Shared gameplay thresholds and reward values | Defines shared tuning values for combat, stage progression, and entity breakup. |
+| `gameplay::tuning` | Shared gameplay thresholds and reward values | Defines shared tuning values for combat, stage progression and meteor wave/spawn composition, and entity breakup. |
 | `gameplay::physics` | `apply_controls(&mut Skiff, InputFrame)` and brake scale constants | Applies input-driven motion using named tuning values. |
 | `gameplay::bot` | `input_for_tick(seed, tick) -> InputFrame` | Produces deterministic demo input. |
 | `gameplay::stages` | `opening_meteors(wave)`, `is_corefront(wave)` | Exposes deterministic wave setup decisions. |

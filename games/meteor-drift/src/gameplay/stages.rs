@@ -2,8 +2,14 @@ use crate::gameplay::GameState;
 use crate::gameplay::entities::{Meteor, MeteorSize};
 use crate::gameplay::physics::{Q16_ONE, cosine, mul_q16, sine, wrapped_distance_squared};
 use crate::gameplay::tuning::{
-    ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START, ARENA_SHRINK_RATE, GRAVITY_BURST_CHARGE_CAP,
-    SPIN_VARIANCE_MAX, SPIN_VARIANCE_MIN,
+    ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START, ARENA_SHRINK_RATE, ARENA_WAVE_RECOVERY_RADIUS,
+    COREFRONT_ANCHOR_SPEED_MAX, COREFRONT_ANCHOR_SPEED_MIN, COREFRONT_INTERVAL_WAVES, FIRST_WAVE,
+    GRAVITY_BURST_CHARGE_CAP, LARGE_METEOR_SPEED_MAX, LARGE_METEOR_SPEED_MIN,
+    MEDIUM_METEOR_SPEED_MAX, MEDIUM_METEOR_SPEED_MIN, METEOR_SPEED_SCALE_BASE_PERCENT,
+    METEOR_SPEED_SCALE_MAX_BONUS_PERCENT, METEOR_SPEED_SCALE_PER_WAVE_PERCENT,
+    OPENING_METEORS_LATER_WAVES, OPENING_METEORS_WAVE_ONE, OPENING_METEORS_WAVE_THREE,
+    OPENING_METEORS_WAVE_TWO, SMALL_METEOR_SPEED_MAX, SMALL_METEOR_SPEED_MIN, SPIN_VARIANCE_MAX,
+    SPIN_VARIANCE_MIN,
 };
 
 const SPAWN_MIN_DISTANCE: i32 = (5 * Q16_ONE) / 2;
@@ -14,15 +20,15 @@ const TWO_PI_TURN: u32 = 65_536;
 
 pub fn opening_meteors(wave: u16) -> usize {
     match wave {
-        0 | 1 => 4,
-        2 => 6,
-        3 => 8,
-        _ => 10,
+        0 | FIRST_WAVE => OPENING_METEORS_WAVE_ONE,
+        2 => OPENING_METEORS_WAVE_TWO,
+        3 => OPENING_METEORS_WAVE_THREE,
+        _ => OPENING_METEORS_LATER_WAVES,
     }
 }
 
 pub fn is_corefront(wave: u16) -> bool {
-    wave != 0 && wave.is_multiple_of(4)
+    wave >= FIRST_WAVE && wave.is_multiple_of(COREFRONT_INTERVAL_WAVES)
 }
 
 pub(crate) fn seed_wave(state: &mut GameState) {
@@ -43,8 +49,8 @@ pub(crate) fn seed_wave(state: &mut GameState) {
 
 pub(crate) fn start_next_wave(state: &mut GameState) {
     state.wave = state.wave.saturating_add(1).max(1);
-    state.arena.radius =
-        (state.arena.radius + Q16_ONE / 2).clamp(ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START);
+    state.arena.radius = (state.arena.radius + ARENA_WAVE_RECOVERY_RADIUS)
+        .clamp(ARENA_RADIUS_MINIMUM, ARENA_RADIUS_START);
     state.combat.burst_charge = state.combat.burst_charge.min(GRAVITY_BURST_CHARGE_CAP);
     state.skiff.buffered_fire = 0;
     state.skiff.buffered_burst = 0;
@@ -77,14 +83,16 @@ fn spawn_meteor(
     }
     let (x, y) = position.unwrap_or((best.0, best.1));
     let angle = state.random_u32() as u16;
-    let scale = 100 + (u32::from(state.wave.saturating_sub(1)) * 2).min(35);
+    let scale = METEOR_SPEED_SCALE_BASE_PERCENT
+        + (u32::from(state.wave.saturating_sub(FIRST_WAVE)) * METEOR_SPEED_SCALE_PER_WAVE_PERCENT)
+            .min(METEOR_SPEED_SCALE_MAX_BONUS_PERCENT);
     let (minimum, maximum) = if anchor {
-        (1_180, 1_442)
+        (COREFRONT_ANCHOR_SPEED_MIN, COREFRONT_ANCHOR_SPEED_MAX)
     } else {
         match size {
-            MeteorSize::Large => (1_180, 1_967),
-            MeteorSize::Medium => (1_704, 2_622),
-            MeteorSize::Small => (2_229, 3_277),
+            MeteorSize::Large => (LARGE_METEOR_SPEED_MIN, LARGE_METEOR_SPEED_MAX),
+            MeteorSize::Medium => (MEDIUM_METEOR_SPEED_MIN, MEDIUM_METEOR_SPEED_MAX),
+            MeteorSize::Small => (SMALL_METEOR_SPEED_MIN, SMALL_METEOR_SPEED_MAX),
         }
     };
     let speed = (state.random_range(minimum, maximum) * scale / 100) as i32;

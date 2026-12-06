@@ -69,11 +69,13 @@ fn controls_apply_inertia_braking_speed_cap_and_world_wrap() {
 
 #[test]
 fn wave_setup_and_corefront_are_deterministic() {
+    assert_eq!(stages::opening_meteors(0), 4);
     assert_eq!(stages::opening_meteors(1), 4);
     assert_eq!(stages::opening_meteors(2), 6);
     assert_eq!(stages::opening_meteors(3), 8);
     assert_eq!(stages::opening_meteors(9), 10);
     assert!(stages::is_corefront(4));
+    assert!(!stages::is_corefront(0));
     assert!(!stages::is_corefront(3));
 
     let first = started_game();
@@ -88,6 +90,64 @@ fn wave_setup_and_corefront_are_deterministic() {
             .count(),
         4
     );
+}
+
+#[test]
+fn spawned_meteors_follow_wave_and_corefront_speed_tuning() {
+    let mut first_wave = started_game();
+    assert_spawn_speeds_in_range(&first_wave, (1_180, 1_967), (1_180, 1_967), false);
+
+    advance_to_next_wave(&mut first_wave, 19);
+    assert_eq!(first_wave.wave, 20);
+    assert_spawn_speeds_in_range(&first_wave, (1_593, 2_655), (1_593, 1_946), true);
+}
+
+fn advance_to_next_wave(state: &mut GameState, current_wave: u16) {
+    state.wave = current_wave;
+    state.entities.meteors.fill(Meteor::default());
+    rules::step(state, InputFrame::default());
+    for _ in 0..90 {
+        rules::step(state, InputFrame::default());
+    }
+}
+
+fn assert_spawn_speeds_in_range(
+    state: &GameState,
+    regular_range: (u32, u32),
+    anchor_range: (u32, u32),
+    expect_anchor: bool,
+) {
+    let meteors: Vec<_> = state
+        .entities
+        .meteors
+        .iter()
+        .filter(|item| item.active)
+        .collect();
+    assert_eq!(
+        meteors.len(),
+        stages::opening_meteors(state.wave) + usize::from(expect_anchor)
+    );
+    assert_eq!(
+        meteors.iter().filter(|item| item.anchor).count(),
+        usize::from(expect_anchor)
+    );
+    for meteor in meteors {
+        let (minimum, maximum) = if meteor.anchor {
+            anchor_range
+        } else {
+            regular_range
+        };
+        let speed_squared = i64::from(meteor.vx) * i64::from(meteor.vx)
+            + i64::from(meteor.vy) * i64::from(meteor.vy);
+        let minimum_squared = i64::from(minimum.saturating_sub(3)).pow(2);
+        let maximum_squared = i64::from(maximum + 3).pow(2);
+        assert!(
+            speed_squared >= minimum_squared && speed_squared <= maximum_squared,
+            "meteor speed outside {minimum}..={maximum}: ({}, {})",
+            meteor.vx,
+            meteor.vy
+        );
+    }
 }
 
 #[test]

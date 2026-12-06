@@ -30,7 +30,7 @@ pub fn step(state: &mut GameState, input: InputFrame) -> GameSnapshot {
     let mut events = Vec::new();
     let rising = edges(state.skiff.held_buttons, input);
     match state.mode {
-        GameMode::Attract => step_attract(state, input, &mut events),
+        GameMode::Attract => step_attract(state, rising, &mut events),
         GameMode::Paused => step_paused(state, rising, &mut events),
         GameMode::StageClear => step_stage_clear(state, rising, &mut events),
         GameMode::GameOver => step_game_over(state, input, rising, &mut events),
@@ -40,8 +40,8 @@ pub fn step(state: &mut GameState, input: InputFrame) -> GameSnapshot {
     GameSnapshot::from_state(state, events)
 }
 
-fn step_attract(state: &mut GameState, input: InputFrame, events: &mut Vec<GameEvent>) {
-    if input.start || input.fire {
+fn step_attract(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>) {
+    if rising & (START_BUTTON | FIRE_BUTTON) != 0 {
         begin_run(state, BotMode::Off);
         events.push(GameEvent::Menu);
     } else if state.tick >= 120 {

@@ -293,23 +293,35 @@ fn safe_ring_costs_a_life_and_clear_advances_to_the_next_wave() {
 }
 
 #[test]
-fn game_over_select_start_hold_returns_to_attract_without_restarting() {
+fn game_over_reset_hold_cannot_relaunch_attract_until_fresh_press() {
     let mut state = GameState {
         mode: GameMode::GameOver,
         ..GameState::default()
     };
+    let held = InputFrame {
+        select: true,
+        start: true,
+        fire: true,
+        ..InputFrame::default()
+    };
     for _ in 0..60 {
-        rules::step(
-            &mut state,
-            InputFrame {
-                select: true,
-                start: true,
-                ..InputFrame::default()
-            },
-        );
+        rules::step(&mut state, held);
     }
     assert_eq!(state.mode, GameMode::Attract);
     assert_eq!(state.score, 0);
+
+    rules::step(&mut state, held);
+    assert_eq!(state.mode, GameMode::Attract);
+
+    rules::step(&mut state, InputFrame::default());
+    rules::step(
+        &mut state,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(state.mode, GameMode::Playing);
 }
 
 #[test]

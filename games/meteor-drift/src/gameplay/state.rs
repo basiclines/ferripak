@@ -1,4 +1,9 @@
-use crate::gameplay::entities::Skiff;
+use crate::gameplay::entities::{GravityCore, Meteor, Shot, Skiff};
+
+pub const METEOR_CAPACITY: usize = 80;
+pub const SHOT_CAPACITY: usize = 32;
+pub const CORE_CAPACITY: usize = 32;
+pub const RUN_SEED: u32 = 0x4d44_5233;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -12,6 +17,15 @@ pub enum GameMode {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum BotMode {
+    #[default]
+    Off = 0,
+    Attract = 1,
+    QualityAssurance = 2,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputFrame {
     pub turn: i8,
     pub thrust: bool,
@@ -19,6 +33,8 @@ pub struct InputFrame {
     pub fire: bool,
     pub gravity_burst: bool,
     pub pause: bool,
+    pub start: bool,
+    pub select: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +77,7 @@ pub struct ArenaState {
     pub wave_tick: u32,
     pub radius: i32,
     pub shrink_rate: i32,
+    pub warned: bool,
 }
 
 impl Default for ArenaState {
@@ -69,6 +86,7 @@ impl Default for ArenaState {
             wave_tick: 0,
             radius: 18 << 16,
             shrink_rate: (1 << 16) / 900,
+            warned: false,
         }
     }
 }
@@ -77,6 +95,7 @@ impl Default for ArenaState {
 pub struct GameState {
     pub tick: u64,
     pub rng_state: u32,
+    pub next_entity_id: u32,
     pub mode: GameMode,
     pub pause_return_mode: GameMode,
     pub lives: u8,
@@ -86,13 +105,19 @@ pub struct GameState {
     pub combat: CombatState,
     pub arena: ArenaState,
     pub skiff: Skiff,
+    pub bot_mode: BotMode,
+    pub bot_decision_timer: u32,
+    pub meteors: [Meteor; METEOR_CAPACITY],
+    pub shots: [Shot; SHOT_CAPACITY],
+    pub cores: [GravityCore; CORE_CAPACITY],
 }
 
 impl Default for GameState {
     fn default() -> Self {
         Self {
             tick: 0,
-            rng_state: 0x4d445233,
+            rng_state: RUN_SEED,
+            next_entity_id: 1,
             mode: GameMode::Attract,
             pause_return_mode: GameMode::Attract,
             lives: 3,
@@ -102,7 +127,33 @@ impl Default for GameState {
             combat: CombatState::default(),
             arena: ArenaState::default(),
             skiff: Skiff::default(),
+            bot_mode: BotMode::Off,
+            bot_decision_timer: 0,
+            meteors: [Meteor::default(); METEOR_CAPACITY],
+            shots: [Shot::default(); SHOT_CAPACITY],
+            cores: [GravityCore::default(); CORE_CAPACITY],
         }
+    }
+}
+
+impl GameState {
+    pub(crate) fn random_u32(&mut self) -> u32 {
+        let mut value = self.rng_state;
+        value ^= value << 13;
+        value ^= value >> 17;
+        value ^= value << 5;
+        self.rng_state = value.max(1);
+        self.rng_state
+    }
+
+    pub(crate) fn random_range(&mut self, minimum: u32, maximum: u32) -> u32 {
+        minimum + self.random_u32() % (maximum - minimum + 1)
+    }
+
+    pub(crate) fn allocate_id(&mut self) -> u32 {
+        let id = self.next_entity_id.max(1);
+        self.next_entity_id = id.wrapping_add(1).max(1);
+        id
     }
 }
 
@@ -112,6 +163,48 @@ pub struct GameSnapshot {
     pub mode: GameMode,
     pub score: u32,
     pub wave: u16,
+    pub lives: u8,
+    pub combo: u16,
+    pub burst_charge: u16,
+    pub arena_radius: i32,
     pub skiff: Skiff,
+    pub meteors: Vec<Meteor>,
+    pub shots: Vec<Shot>,
+    pub cores: Vec<GravityCore>,
     pub events: Vec<GameEvent>,
+}
+
+impl GameSnapshot {
+    pub fn from_state(state: &GameState, events: Vec<GameEvent>) -> Self {
+        Self {
+            tick: state.tick,
+            mode: state.mode,
+            score: state.score,
+            wave: state.wave,
+            lives: state.lives,
+            combo: state.combat.combo,
+            burst_charge: state.combat.burst_charge,
+            arena_radius: state.arena.radius,
+            skiff: state.skiff.clone(),
+            meteors: state
+                .meteors
+                .iter()
+                .copied()
+                .filter(|item| item.active)
+                .collect(),
+            shots: state
+                .shots
+                .iter()
+                .copied()
+                .filter(|item| item.active)
+                .collect(),
+            cores: state
+                .cores
+                .iter()
+                .copied()
+                .filter(|item| item.active)
+                .collect(),
+            events,
+        }
+    }
 }

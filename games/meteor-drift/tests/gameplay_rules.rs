@@ -1,0 +1,201 @@
+use meteor_drift::gameplay::entities::{Meteor, MeteorSize, Shot};
+use meteor_drift::gameplay::physics::{Q16_ONE, SHIP_SPEED_LIMIT, apply_controls};
+use meteor_drift::gameplay::{GameEvent, GameMode, GameState, InputFrame, rules, stages};
+
+fn meteor(id: u32, size: MeteorSize, x: i32, core: bool) -> Meteor {
+    Meteor {
+        active: true,
+        size,
+        has_core: core,
+        id,
+        x,
+        y: 0,
+        integrity: 1,
+        ..Meteor::default()
+    }
+}
+
+fn started_game() -> GameState {
+    let mut state = GameState::default();
+    rules::step(
+        &mut state,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(state.mode, GameMode::Playing);
+    state
+}
+
+#[test]
+fn controls_apply_inertia_braking_speed_cap_and_world_wrap() {
+    let mut skiff = Default::default();
+    apply_controls(
+        &mut skiff,
+        InputFrame {
+            thrust: true,
+            turn: 1,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(skiff.heading, 546);
+    assert!(skiff.vx > 0);
+    assert!(skiff.vy > 0);
+
+    skiff.vx = 20_000;
+    skiff.vy = 0;
+    apply_controls(&mut skiff, InputFrame::default());
+    assert!(skiff.vx <= SHIP_SPEED_LIMIT);
+    assert!(skiff.vx > 0);
+
+    let before = skiff.vx;
+    apply_controls(
+        &mut skiff,
+        InputFrame {
+            brake: true,
+            ..InputFrame::default()
+        },
+    );
+    assert!(skiff.vx < before);
+
+    skiff.x = 24 * Q16_ONE - 1;
+    skiff.vx = Q16_ONE;
+    apply_controls(&mut skiff, InputFrame::default());
+    assert!(skiff.x < -23 * Q16_ONE);
+}
+
+#[test]
+fn wave_setup_and_corefront_are_deterministic() {
+    assert_eq!(stages::opening_meteors(1), 4);
+    assert_eq!(stages::opening_meteors(2), 6);
+    assert_eq!(stages::opening_meteors(3), 8);
+    assert_eq!(stages::opening_meteors(9), 10);
+    assert!(stages::is_corefront(4));
+    assert!(!stages::is_corefront(3));
+
+    let first = started_game();
+    let second = started_game();
+    assert_eq!(first, second);
+    assert_eq!(first.meteors.iter().filter(|item| item.active).count(), 4);
+}
+
+#[test]
+fn shots_split_meteors_and_core_lensed_hits_reward_combo_charge() {
+    let mut state = started_game();
+    state.meteors.fill(Meteor::default());
+    state.shots.fill(Shot::default());
+    state.skiff.immunity = 90;
+    state.next_entity_id = 3;
+    state.meteors[0] = meteor(1, MeteorSize::Large, 2 * Q16_ONE, true);
+    state.shots[0] = Shot {
+        active: true,
+        id: 2,
+        vx: 15_729,
+        ..Shot::default()
+    };
+
+    let impact = rules::step(&mut state, InputFrame::default());
+    assert!(impact.events.contains(&GameEvent::MeteorHit));
+    assert_eq!(state.score, 10);
+    let fragments: Vec<_> = state.meteors.iter().filter(|item| item.active).collect();
+    assert_eq!(fragments.len(), 2);
+    assert!(fragments.iter().all(|item| item.size == MeteorSize::Medium));
+    assert_eq!(fragments.iter().filter(|item| item.has_core).count(), 1);
+
+    state.skiff.hit_stop = 0;
+    state.meteors.fill(Meteor::default());
+    state.shots.fill(Shot::default());
+    state.meteors[0] = meteor(10, MeteorSize::Medium, Q16_ONE, true);
+    state.shots[0] = Shot {
+        active: true,
+        bent: true,
+        id: 11,
+        vx: 15_729,
+        ..Shot::default()
+    };
+    state.next_entity_id = 12;
+    let impact = rules::step(&mut state, InputFrame::default());
+    assert!(impact.events.contains(&GameEvent::CoreReveal));
+    assert_eq!(state.combat.combo, 2);
+    assert_eq!(state.combat.burst_charge, 20);
+    assert_eq!(state.score, 120);
+    assert_eq!(state.cores.iter().filter(|item| item.active).count(), 1);
+    assert_eq!(state.meteors.iter().filter(|item| item.active).count(), 2);
+}
+
+#[test]
+fn start_pauses_and_resumes_without_advancing_the_simulation() {
+    let mut state = started_game();
+    state.meteors[0] = meteor(99, MeteorSize::Small, 5 * Q16_ONE, false);
+    rules::step(&mut state, InputFrame::default());
+    let timer_before = state.arena.wave_tick;
+    rules::step(
+        &mut state,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(state.mode, GameMode::Paused);
+    for _ in 0..10 {
+        rules::step(&mut state, InputFrame::default());
+    }
+    assert_eq!(state.arena.wave_tick, timer_before);
+    rules::step(
+        &mut state,
+        InputFrame {
+            start: true,
+            ..InputFrame::default()
+        },
+    );
+    assert_eq!(state.mode, GameMode::Playing);
+}
+
+#[test]
+fn safe_ring_costs_a_life_and_clear_advances_to_the_next_wave() {
+    let mut state = started_game();
+    state.meteors.fill(Meteor::default());
+    state.meteors[0] = meteor(50, MeteorSize::Small, 5 * Q16_ONE, false);
+    state.lives = 1;
+    state.skiff.x = 19 * Q16_ONE;
+    let snapshot = rules::step(&mut state, InputFrame::default());
+    assert!(snapshot.events.contains(&GameEvent::ShipLoss));
+    assert_eq!(state.lives, 0);
+    assert_eq!(state.mode, GameMode::GameOver);
+
+    state.mode = GameMode::Playing;
+    state.meteors.fill(Meteor::default());
+    state.lives = 3;
+    state.skiff.immunity = 90;
+    let clear = rules::step(&mut state, InputFrame::default());
+    assert!(clear.events.contains(&GameEvent::WaveClear));
+    assert_eq!(state.mode, GameMode::StageClear);
+    assert_eq!(state.score, 100);
+    for _ in 0..90 {
+        rules::step(&mut state, InputFrame::default());
+    }
+    assert_eq!(state.mode, GameMode::Playing);
+    assert_eq!(state.wave, 2);
+    assert_eq!(state.meteors.iter().filter(|item| item.active).count(), 6);
+}
+
+#[test]
+fn game_over_select_start_hold_returns_to_attract_without_restarting() {
+    let mut state = GameState {
+        mode: GameMode::GameOver,
+        ..GameState::default()
+    };
+    for _ in 0..60 {
+        rules::step(
+            &mut state,
+            InputFrame {
+                select: true,
+                start: true,
+                ..InputFrame::default()
+            },
+        );
+    }
+    assert_eq!(state.mode, GameMode::Attract);
+    assert_eq!(state.score, 0);
+}

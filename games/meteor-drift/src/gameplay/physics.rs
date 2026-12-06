@@ -1,12 +1,199 @@
-use crate::gameplay::{InputFrame, Skiff};
+use crate::gameplay::{GameState, InputFrame, Skiff};
 
+pub const Q16_ONE: i32 = 1 << 16;
+pub const WORLD_HALF_EXTENT: i32 = 24 * Q16_ONE;
+pub const SHIP_TURN_PER_TICK: u16 = 546;
+pub const SHIP_THRUST: i32 = 209;
+pub const SHIP_SPEED_LIMIT: i32 = 13_107;
+pub const SHOT_SPEED: i32 = 15_729;
+pub const SHOT_LIFETIME: u16 = 78;
+pub const CORE_LIFETIME: u16 = 240;
 pub const BRAKE_VELOCITY_SCALE_NUMERATOR: i32 = 94;
 pub const BRAKE_VELOCITY_SCALE_DENOMINATOR: i32 = 100;
 
 pub fn apply_controls(skiff: &mut Skiff, input: InputFrame) {
-    skiff.heading = skiff.heading.wrapping_add(input.turn as i16 as u16);
-    if input.brake {
-        skiff.vx = skiff.vx * BRAKE_VELOCITY_SCALE_NUMERATOR / BRAKE_VELOCITY_SCALE_DENOMINATOR;
-        skiff.vy = skiff.vy * BRAKE_VELOCITY_SCALE_NUMERATOR / BRAKE_VELOCITY_SCALE_DENOMINATOR;
+    let turn = input.turn.clamp(-1, 1);
+    skiff.heading = skiff
+        .heading
+        .wrapping_add((turn as i16 * SHIP_TURN_PER_TICK as i16) as u16);
+    if input.thrust {
+        skiff.vx = skiff
+            .vx
+            .saturating_add(mul_q16(SHIP_THRUST, cosine(skiff.heading)));
+        skiff.vy = skiff
+            .vy
+            .saturating_add(mul_q16(SHIP_THRUST, sine(skiff.heading)));
     }
+    let (numerator, denominator) = if input.brake {
+        (
+            BRAKE_VELOCITY_SCALE_NUMERATOR,
+            BRAKE_VELOCITY_SCALE_DENOMINATOR,
+        )
+    } else {
+        (9_995, 10_000)
+    };
+    skiff.vx = skiff.vx.saturating_mul(numerator) / denominator;
+    skiff.vy = skiff.vy.saturating_mul(numerator) / denominator;
+    cap_velocity(&mut skiff.vx, &mut skiff.vy, SHIP_SPEED_LIMIT);
+    skiff.x = wrap_world(skiff.x.saturating_add(skiff.vx));
+    skiff.y = wrap_world(skiff.y.saturating_add(skiff.vy));
+}
+
+pub fn move_entities(state: &mut GameState) {
+    for meteor in ordered_meteor_indices(state) {
+        let entity = &mut state.meteors[meteor];
+        entity.x = wrap_world(entity.x.saturating_add(entity.vx));
+        entity.y = wrap_world(entity.y.saturating_add(entity.vy));
+        entity.heading = entity.heading.wrapping_add(entity.spin as u16);
+        entity.age = entity.age.saturating_add(1);
+    }
+    for shot_index in ordered_shot_indices(state) {
+        bend_shot(state, shot_index);
+        let shot = &mut state.shots[shot_index];
+        shot.x = wrap_world(shot.x.saturating_add(shot.vx));
+        shot.y = wrap_world(shot.y.saturating_add(shot.vy));
+        shot.age = shot.age.saturating_add(1);
+        if shot.age >= SHOT_LIFETIME {
+            shot.active = false;
+        }
+    }
+    for core in state.cores.iter_mut().filter(|core| core.active) {
+        core.age = core.age.saturating_add(1);
+        if core.age >= core.lifetime {
+            core.active = false;
+        }
+    }
+}
+
+pub fn distance_squared(ax: i32, ay: i32, bx: i32, by: i32) -> i128 {
+    let dx = i128::from(ax) - i128::from(bx);
+    let dy = i128::from(ay) - i128::from(by);
+    dx * dx + dy * dy
+}
+
+pub fn wrap_world(value: i32) -> i32 {
+    (value + WORLD_HALF_EXTENT).rem_euclid(2 * WORLD_HALF_EXTENT) - WORLD_HALF_EXTENT
+}
+
+pub fn sine(turn: u16) -> i32 {
+    let signed = if turn >= 32_768 {
+        i32::from(turn) - 65_536
+    } else {
+        i32::from(turn)
+    };
+    let product = 16_i64 * i64::from(signed) * i64::from(32_768 - signed.abs()) / 65_536;
+    let correction = product * (product.abs() - 65_536) * 14_746 / (65_536_i64 * 65_536);
+    (product + correction).clamp(-65_536, 65_536) as i32
+}
+
+pub fn cosine(turn: u16) -> i32 {
+    sine(turn.wrapping_add(16_384))
+}
+
+pub fn mul_q16(left: i32, right: i32) -> i32 {
+    ((i64::from(left) * i64::from(right)) >> 16) as i32
+}
+
+fn bend_shot(state: &mut GameState, shot_index: usize) {
+    let shot = state.shots[shot_index];
+    if !shot.active {
+        return;
+    }
+    let before = magnitude(shot.vx, shot.vy);
+    let mut fx = 0_i64;
+    let mut fy = 0_i64;
+    for core in ordered_core_indices(state) {
+        let lens = state.cores[core];
+        let dx = i64::from(lens.x) - i64::from(shot.x);
+        let dy = i64::from(lens.y) - i64::from(shot.y);
+        let distance = integer_sqrt((dx * dx + dy * dy) as u64) as i64;
+        if distance == 0 || distance >= i64::from(lens.radius) {
+            continue;
+        }
+        let strength = if lens.burst { 197 } else { 79 };
+        let falloff = i64::from(lens.radius) - distance;
+        let acceleration = i64::from(strength) * falloff / i64::from(lens.radius);
+        fx += dx * acceleration / distance;
+        fy += dy * acceleration / distance;
+    }
+    let force = magnitude(fx as i32, fy as i32);
+    let limit = if state.cores.iter().any(|core| core.active && core.burst) {
+        197
+    } else {
+        157
+    };
+    if force > limit {
+        fx = fx * i64::from(limit) / i64::from(force);
+        fy = fy * i64::from(limit) / i64::from(force);
+    }
+    let target = &mut state.shots[shot_index];
+    if fx != 0 || fy != 0 {
+        target.bent = true;
+        target.vx = target.vx.saturating_add(fx as i32);
+        target.vy = target.vy.saturating_add(fy as i32);
+        let after = magnitude(target.vx, target.vy);
+        let cap = before.saturating_mul(5) / 4;
+        if after > cap && after > 0 {
+            target.vx = (i64::from(target.vx) * i64::from(cap) / i64::from(after)) as i32;
+            target.vy = (i64::from(target.vy) * i64::from(cap) / i64::from(after)) as i32;
+        }
+    }
+}
+
+fn ordered_meteor_indices(state: &GameState) -> Vec<usize> {
+    let mut indices: Vec<_> = state
+        .meteors
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| item.active.then_some(index))
+        .collect();
+    indices.sort_unstable_by_key(|&index| state.meteors[index].id);
+    indices
+}
+
+fn ordered_shot_indices(state: &GameState) -> Vec<usize> {
+    let mut indices: Vec<_> = state
+        .shots
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| item.active.then_some(index))
+        .collect();
+    indices.sort_unstable_by_key(|&index| state.shots[index].id);
+    indices
+}
+
+fn ordered_core_indices(state: &GameState) -> Vec<usize> {
+    let mut indices: Vec<_> = state
+        .cores
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| item.active.then_some(index))
+        .collect();
+    indices.sort_unstable_by_key(|&index| state.cores[index].id);
+    indices
+}
+
+fn cap_velocity(vx: &mut i32, vy: &mut i32, cap: i32) {
+    let speed = magnitude(*vx, *vy);
+    if speed > cap as u32 && speed != 0 {
+        *vx = (i64::from(*vx) * i64::from(cap) / i64::from(speed)) as i32;
+        *vy = (i64::from(*vy) * i64::from(cap) / i64::from(speed)) as i32;
+    }
+}
+
+fn magnitude(x: i32, y: i32) -> u32 {
+    integer_sqrt((i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)) as u64) as u32
+}
+
+fn integer_sqrt(value: u64) -> u64 {
+    if value < 2 {
+        return value;
+    }
+    let mut x = value;
+    let mut y = x.div_ceil(2);
+    while y < x {
+        x = y;
+        y = (x + value / x) / 2;
+    }
+    x
 }

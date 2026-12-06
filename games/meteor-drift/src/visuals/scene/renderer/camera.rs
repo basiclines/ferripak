@@ -45,13 +45,7 @@ impl CameraRig {
         self.settings.toggle_reduced_motion();
     }
 
-    fn camera(
-        &mut self,
-        snapshot: &GameSnapshot,
-        tier: Tier,
-        core_mode: Option<ferripak::CameraMode>,
-    ) -> Camera3D {
-        let tuning = camera::CAMERA_TUNING;
+    fn impact_state(&mut self, snapshot: &GameSnapshot) -> (Option<u8>, u64) {
         if snapshot.events.iter().any(|event| {
             matches!(
                 event,
@@ -63,18 +57,24 @@ impl CameraRig {
         let impact_age = self
             .impact
             .map(|(tick, _)| (snapshot.tick.saturating_sub(tick).min(u64::from(u8::MAX))) as u8);
-        if impact_age.is_some_and(|age| age >= tuning.impact_shake_ticks) {
+        if impact_age.is_some_and(|age| age >= camera::CAMERA_TUNING.impact_shake_ticks) {
             self.impact = None;
         }
+        let impact_seed = self.impact.map_or(snapshot.tick, |(_, seed)| seed);
+        (impact_age, impact_seed)
+    }
+
+    fn camera(
+        &mut self,
+        snapshot: &GameSnapshot,
+        tier: Tier,
+        core_mode: Option<ferripak::CameraMode>,
+    ) -> Camera3D {
+        let tuning = camera::CAMERA_TUNING;
+        let (impact_age, impact_seed) = self.impact_state(snapshot);
         let mode = camera::effective_mode(self.settings.selected_mode(), core_mode);
         let reduced_motion = self.settings.reduced_motion();
-        let plan = camera::plan(
-            mode,
-            snapshot,
-            reduced_motion,
-            impact_age,
-            self.impact.map_or(snapshot.tick, |(_, seed)| seed),
-        );
+        let plan = camera::plan(mode, snapshot, reduced_motion, impact_age, impact_seed);
         let target_x =
             world(plan.target.0) * tuning.chase_target_follow_gain + world(plan.look_ahead.0);
         let target_z =

@@ -276,7 +276,7 @@ fn position_hits_road(state: &GameState, position: (i16, i16), tick: u32) -> boo
 }
 
 fn snapshot_state(snapshot: &GameSnapshot) -> GameState {
-    let mut state = GameState::with_seed(snapshot.stage_seed, snapshot.mode);
+    let mut state = GameState::with_seed(snapshot.stage_seed, snapshot.session.mode);
     state.tick = snapshot.tick;
     state.run.stage = snapshot.stage;
     state.run.wave = snapshot.wave;

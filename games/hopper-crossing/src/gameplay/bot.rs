@@ -14,7 +14,7 @@ impl AttractDriver {
     }
 
     pub fn intent(&self, snapshot: &GameSnapshot) -> InputFrame {
-        if snapshot.mode != GameMode::Attract || snapshot.hop_active {
+        if snapshot.session.mode != GameMode::Attract || snapshot.hop_active {
             return InputFrame::default();
         }
 

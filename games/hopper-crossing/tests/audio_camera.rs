@@ -135,14 +135,14 @@ fn camera_toggle_override_and_motion_states_are_consistent() {
     assert!(frame.bank.abs() <= 0.1);
 
     let mut paused = snapshot;
-    paused.mode = GameMode::Paused;
+    paused.session.mode = GameMode::Paused;
     let frame = dynamic.update(None, false, &paused);
     assert!(!frame.motion_enabled);
     assert_eq!(frame.offset, [0.0, 0.0]);
     assert_eq!(frame.bank, 0.0);
 
     let mut clear = snapshot;
-    clear.mode = GameMode::StageClear;
+    clear.session.mode = GameMode::StageClear;
     let frame = dynamic.update(None, false, &clear);
     assert!(frame.sweep);
     assert!(frame.wide);

@@ -38,7 +38,7 @@ pub const fn build_for(
     warning: HudWarning,
 ) -> HudFrame {
     HudFrame {
-        mode: snapshot.mode,
+        mode: snapshot.session.mode,
         score: snapshot.score,
         lives: snapshot.courier.lives,
         rewind_charges: snapshot.courier.rewind_charges,

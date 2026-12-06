@@ -64,13 +64,14 @@ pub fn step(state: &mut GameState, input: InputFrame) -> Vec<GameEvent> {
     step_with_camera_toggle(state, input, false)
 }
 
+/// Advances one tick and applies a camera toggle on a rising input edge.
 pub fn step_with_camera_toggle(
     state: &mut GameState,
     input: InputFrame,
-    camera_toggle: bool,
+    camera_toggle_pressed: bool,
 ) -> Vec<GameEvent> {
     let mut events = Vec::new();
-    if camera_toggle {
+    if camera_toggle_pressed {
         state.camera_mode = state.camera_mode.toggled();
     }
     match state.mode {

@@ -53,8 +53,11 @@ impl CameraRig {
         }
         self.previous_x = x_held;
 
-        let moving = matches!(snapshot.mode, GameMode::Playing | GameMode::StageClear);
-        let sweep = snapshot.mode == GameMode::StageClear;
+        let moving = matches!(
+            snapshot.session.mode,
+            GameMode::Playing | GameMode::StageClear
+        );
+        let sweep = snapshot.session.mode == GameMode::StageClear;
         if self
             .previous_deliveries
             .is_some_and(|previous| snapshot.deliveries > previous)

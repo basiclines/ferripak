@@ -115,7 +115,10 @@ fn camera_toggle_updates_snapshot_without_advancing_simulation() {
     rules::step_with_camera_toggle(&mut state, InputFrame::default(), true);
 
     assert_eq!(state.camera_mode, CameraMode::DynamicChase);
-    assert_eq!(state.snapshot().camera_mode, CameraMode::DynamicChase);
+    assert_eq!(
+        state.snapshot().session.camera_mode,
+        CameraMode::DynamicChase
+    );
     assert_eq!(state.tick, tick + 1);
     assert_eq!(state.run.timer_ticks, timer - 1);
 

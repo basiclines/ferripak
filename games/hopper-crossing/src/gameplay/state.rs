@@ -57,6 +57,12 @@ impl CameraMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SessionSnapshot {
+    pub mode: GameMode,
+    pub camera_mode: CameraMode,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HistoryRecord {
     pub tick: u32,
@@ -112,8 +118,7 @@ impl Default for HistoryRecord {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameSnapshot {
     pub tick: u32,
-    pub mode: GameMode,
-    pub camera_mode: CameraMode,
+    pub session: SessionSnapshot,
     pub courier: Courier,
     pub score: u32,
     pub stage_ticks: u32,
@@ -233,8 +238,10 @@ impl GameState {
     pub fn snapshot(&self) -> GameSnapshot {
         GameSnapshot {
             tick: self.tick,
-            mode: self.mode,
-            camera_mode: self.camera_mode,
+            session: SessionSnapshot {
+                mode: self.mode,
+                camera_mode: self.camera_mode,
+            },
             courier: self.courier,
             score: self.score,
             stage_ticks: STAGE_TICKS.saturating_sub(u32::from(self.run.timer_ticks)),

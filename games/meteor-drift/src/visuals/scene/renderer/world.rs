@@ -14,7 +14,7 @@ impl Renderer {
         ClearBackground(Color::hex(SKY[wave]));
         self.set_lighting(snapshot, camera, tier);
         BeginMode3D(camera);
-        self.draw_environment(snapshot, tier);
+        self.draw_environment(snapshot, tier, camera);
         if matches!(tier, Tier::High | Tier::Ultra) {
             rlDisableBackfaceCulling();
             rlPushMatrix();
@@ -61,22 +61,32 @@ impl Renderer {
             [0.2, 0.42, 1.0],
             [1.0, 0.74, 0.28],
         ];
-        let dynamic_lights = postfx::plan(tier.quality()).dynamic_lights as usize;
-        for index in 0..4 {
-            let enabled = index == 0 || index < dynamic_lights;
-            let core = (index < dynamic_lights)
-                .then(|| snapshot.cores.iter().nth(index))
-                .flatten();
-            let position = core.map_or_else(
-                || {
-                    if enabled {
-                        [BEACONS[index].0, 1.2, BEACONS[index].1]
-                    } else {
-                        NONE
+        let dynamic_lights = usize::from(postfx::plan(tier.quality()).dynamic_lights).min(4);
+        let mut nearest = [None; 4];
+        for core in &snapshot.cores {
+            let dx = world(core.x) - world(snapshot.skiff.x);
+            let dz = world(core.y) - world(snapshot.skiff.y);
+            let distance = dx * dx + dz * dz;
+            for slot in 0..dynamic_lights {
+                if nearest[slot].is_none_or(|(_, best)| distance < best) {
+                    for index in (slot + 1..dynamic_lights).rev() {
+                        nearest[index] = nearest[index - 1];
                     }
-                },
-                |core| [world(core.x), 0.7, world(core.y)],
-            );
+                    nearest[slot] = Some((core, distance));
+                    break;
+                }
+            }
+        }
+        for index in 0..4 {
+            let enabled = index < dynamic_lights;
+            let core = nearest[index].map(|(core, _)| core);
+            let position = if !enabled {
+                NONE
+            } else {
+                core.map_or([BEACONS[index].0, 1.2, BEACONS[index].1], |core| {
+                    [world(core.x), 0.7, world(core.y)]
+                })
+            };
             set_vec3(self.lit.shader, self.lit.positions[index], position);
             set_vec3(
                 self.lit.shader,
@@ -86,7 +96,7 @@ impl Renderer {
         }
     }
 
-    fn draw_environment(&self, snapshot: &GameSnapshot, tier: Tier) {
+    fn draw_environment(&self, snapshot: &GameSnapshot, tier: Tier, camera: Camera3D) {
         for (index, (x, z)) in BEACONS.into_iter().enumerate() {
             let accent = Color::hex([0x42d8d0, 0xff7959, 0x628aff, 0xffd06a][index]);
             DrawModelEx(
@@ -138,6 +148,9 @@ impl Renderer {
                 DrawSphere(point, size, color);
             }
         }
+        if matches!(tier, Tier::Medium | Tier::High | Tier::Ultra) {
+            self.draw_nebula(camera, tier);
+        }
         self.draw_arena_rings(snapshot, tier, 1.0);
         if tier == Tier::Ultra {
             for side in [-1.0f32, 1.0] {
@@ -151,6 +164,42 @@ impl Renderer {
                 );
             }
         }
+    }
+
+    fn draw_nebula(&self, camera: Camera3D, tier: Tier) {
+        let count = match tier {
+            Tier::Medium => 40,
+            Tier::High => 64,
+            Tier::Ultra => 96,
+            Tier::Low => 0,
+        };
+        BeginBlendMode(BLEND_ALPHA);
+        for index in 0..count {
+            let seed = (index as u32)
+                .wrapping_mul(0x9e37_79b9)
+                .wrapping_add(0x68bc_21eb);
+            let x = (seed % 5_601) as f32 / 100.0 - 28.0;
+            let z = ((seed.rotate_left(13) % 5_601) as f32 / 100.0) - 28.0;
+            let y = 2.0 + (seed.rotate_left(7) % 1_200) as f32 / 100.0;
+            let dx = x - camera.position.x;
+            let dy = y - camera.position.y;
+            let dz = z - camera.position.z;
+            let depth = (dx * dx + dy * dy + dz * dz).sqrt();
+            let fade = (1.0 - depth / 76.0).clamp(0.0, 1.0);
+            let size = 0.08 + (seed % 5) as f32 * 0.025;
+            let tint = if index % 3 == 0 { 0x9b82e8 } else { 0x54aeb7 };
+            DrawCube(
+                vec3(x, y, z),
+                size,
+                size * 0.45,
+                size,
+                Color {
+                    a: (fade * 105.0) as u8,
+                    ..Color::hex(tint)
+                },
+            );
+        }
+        EndBlendMode();
     }
 
     fn draw_arena_rings(&self, snapshot: &GameSnapshot, tier: Tier, opacity: f32) {

@@ -9,13 +9,13 @@ mod camera;
 mod entities;
 mod geometry;
 mod helpers;
+mod mesh_cache;
 mod shadows;
 mod tier;
+mod trails;
 mod world;
 
-use helpers::{
-    blit, color_linear, model, pass, set_emission, set_vec3, target, unload_shader, world,
-};
+use helpers::{blit, color_linear, pass, set_emission, set_vec3, target, unload_shader, world};
 use tier::Tier;
 
 const UP: Vector3 = vec3(0.0, 1.0, 0.0);
@@ -97,10 +97,8 @@ struct MeshCache {
     cube: Model,
     floor: Model,
     cone: Model,
-    sphere_low: Model,
-    sphere_medium: Option<Model>,
+    meteors: [Option<Model>; 12],
     sphere_high: Option<Model>,
-    sphere_ultra: Option<Model>,
 }
 
 struct Presentation {
@@ -110,6 +108,7 @@ struct Presentation {
     frame: u32,
     fallback_reported: bool,
     camera: camera::CameraRig,
+    trails: trails::MotionTrails,
 }
 
 pub struct Renderer {
@@ -184,10 +183,8 @@ impl Renderer {
                 cube: model(GenMeshCube(1.0, 1.0, 1.0)),
                 floor: model(GenMeshCube(1.0, 1.0, 1.0)),
                 cone: model(GenMeshCone(0.5, 1.0, 8)),
-                sphere_low: model(GenMeshSphere(0.5, 3, 5)),
-                sphere_medium: None,
+                meteors: std::array::from_fn(|_| None),
                 sphere_high: None,
-                sphere_ultra: None,
             },
             shadows: None,
             presentation: Presentation {
@@ -197,6 +194,7 @@ impl Renderer {
                 frame: 0,
                 fallback_reported: false,
                 camera: camera::CameraRig::new(),
+                trails: trails::MotionTrails::new(),
             },
         }
     }
@@ -205,6 +203,7 @@ impl Renderer {
         self.presentation.frame = 0;
         self.presentation.held_buttons = ferripak::buttons(0);
         self.presentation.camera = camera::CameraRig::new();
+        self.presentation.trails = trails::MotionTrails::new();
     }
 
     pub fn draw(&mut self, snapshot: &GameSnapshot) {
@@ -235,6 +234,7 @@ impl Renderer {
             view.arena_radius,
         );
         EndDrawing();
+        self.presentation.trails.update(snapshot);
     }
 
     fn sync_tier(&mut self) {
@@ -274,6 +274,7 @@ impl Renderer {
             }
         }
         self.ensure_meshes();
+        self.ensure_meteor_meshes();
         while let Some(divisor) = postfx::plan(self.presentation.tier.quality()).bloom_divisor {
             let matches_size = self.postfx.targets.as_ref().is_some_and(|targets| {
                 targets.size == self.postfx.size && targets.divisor == divisor && targets.valid()
@@ -300,32 +301,6 @@ impl Renderer {
         }
         if let Some(targets) = self.postfx.targets.take() {
             targets.unload();
-        }
-    }
-
-    fn ensure_meshes(&mut self) {
-        if self.presentation.tier == Tier::Medium && self.meshes.sphere_medium.is_none() {
-            self.meshes.sphere_medium = Some(model(
-                GenMeshSphere(0.5, 4, 6),
-                self.lit.shader,
-                self.lit.valid,
-            ));
-        }
-        if matches!(self.presentation.tier, Tier::High | Tier::Ultra)
-            && self.meshes.sphere_high.is_none()
-        {
-            self.meshes.sphere_high = Some(model(
-                GenMeshSphere(0.5, 8, 12),
-                self.lit.shader,
-                self.lit.valid,
-            ));
-        }
-        if self.presentation.tier == Tier::Ultra && self.meshes.sphere_ultra.is_none() {
-            self.meshes.sphere_ultra = Some(model(
-                GenMeshSphere(0.5, 32, 48),
-                self.lit.shader,
-                self.lit.valid,
-            ));
         }
     }
 
@@ -402,14 +377,10 @@ impl Drop for Renderer {
         UnloadModel(self.meshes.floor);
         UnloadModel(self.meshes.cube);
         UnloadModel(self.meshes.cone);
-        UnloadModel(self.meshes.sphere_low);
-        if let Some(model) = self.meshes.sphere_medium.take() {
+        for model in self.meshes.meteors.iter_mut().filter_map(Option::take) {
             UnloadModel(model);
         }
         if let Some(model) = self.meshes.sphere_high.take() {
-            UnloadModel(model);
-        }
-        if let Some(model) = self.meshes.sphere_ultra.take() {
             UnloadModel(model);
         }
         unload_shader(self.lit.shader);

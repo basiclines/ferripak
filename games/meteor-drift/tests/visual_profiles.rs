@@ -36,3 +36,63 @@ fn mesh_detail_and_fracture_progress_with_quality() {
     assert!(profiles[2].fractured && profiles[3].fractured);
     assert_eq!(profiles.map(|profile| profile.seam_bands), [0, 0, 2, 4]);
 }
+
+#[test]
+fn generated_meteor_geometry_stays_within_each_tier_face_budget() {
+    let tiers = [
+        (QualityTier::Low, 8, 12),
+        (QualityTier::Medium, 20, 32),
+        (QualityTier::High, 40, 64),
+        (QualityTier::Ultra, 64, 96),
+    ];
+    for (tier, minimum, maximum) in tiers {
+        for size in [MeteorSize::Large, MeteorSize::Medium, MeteorSize::Small] {
+            let profile = meshes::profile(size, tier);
+            let geometry = meshes::geometry(profile, tier);
+            assert_eq!(
+                geometry.triangle_count(),
+                meshes::triangle_count(profile, tier)
+            );
+            assert!((minimum..=maximum).contains(&geometry.triangle_count()));
+            assert_eq!(geometry.normals.len(), geometry.positions.len());
+            assert_eq!(geometry.texcoords.len(), geometry.triangle_count() * 6);
+        }
+    }
+}
+
+#[test]
+fn each_tier_and_size_has_a_distinct_cached_mesh() {
+    let tiers = [
+        QualityTier::Low,
+        QualityTier::Medium,
+        QualityTier::High,
+        QualityTier::Ultra,
+    ];
+    let mut indices = Vec::new();
+    for tier in tiers {
+        for size in [MeteorSize::Large, MeteorSize::Medium, MeteorSize::Small] {
+            let profile = meshes::profile(size, tier);
+            indices.push(meshes::cache_index(profile, tier));
+        }
+    }
+
+    indices.sort_unstable();
+    indices.dedup();
+    assert_eq!(indices.len(), 12);
+}
+
+#[test]
+fn fractured_profile_deforms_the_generated_mesh() {
+    let profile = meshes::profile(MeteorSize::Large, QualityTier::High);
+    let fractured = meshes::geometry(profile, QualityTier::High);
+    let smooth = meshes::geometry(
+        meshes::MeshProfile {
+            fractured: false,
+            ..profile
+        },
+        QualityTier::High,
+    );
+
+    assert_ne!(fractured.positions, smooth.positions);
+    assert_eq!(fractured.triangle_count(), smooth.triangle_count());
+}

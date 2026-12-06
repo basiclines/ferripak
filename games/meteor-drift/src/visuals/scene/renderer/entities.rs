@@ -14,6 +14,9 @@ impl Renderer {
     pub(super) fn draw_objects(&self, snapshot: &GameSnapshot, tier: Tier) {
         let arena = world(snapshot.arena_radius).clamp(12.0, 18.0);
         self.draw_skiff(snapshot, tier);
+        if matches!(tier, Tier::Medium | Tier::High | Tier::Ultra) {
+            self.presentation.trails.draw_thruster(snapshot);
+        }
         for meteor in &snapshot.meteors {
             self.draw_meteor(meteor, tier);
         }
@@ -29,14 +32,18 @@ impl Renderer {
                 vec3(0.18, 0.11, 0.32),
                 Color::hex(tint),
             );
-            DrawLine3D(
-                vec3(x, 0.18, z),
-                vec3(x - world(shot.vx) * 4.0, 0.18, z - world(shot.vy) * 4.0),
-                Color {
-                    a: 105,
-                    ..Color::hex(tint)
-                },
-            );
+            if tier == Tier::Low {
+                DrawLine3D(
+                    vec3(x, 0.18, z),
+                    vec3(x - world(shot.vx) * 4.0, 0.18, z - world(shot.vy) * 4.0),
+                    Color {
+                        a: 105,
+                        ..Color::hex(tint)
+                    },
+                );
+            } else {
+                self.presentation.trails.draw_shot(shot, tint);
+            }
         }
         for core in &snapshot.cores {
             self.draw_core(
@@ -139,15 +146,8 @@ impl Renderer {
             GameplayMeteorSize::Small => (0.42, meshes::MeteorSize::Small),
         };
         let profile = meshes::profile(size, tier.quality());
-        let sphere = match tier {
-            Tier::Ultra => self
-                .meshes
-                .sphere_ultra
-                .unwrap_or(self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low)),
-            Tier::High => self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low),
-            Tier::Medium => self.meshes.sphere_medium.unwrap_or(self.meshes.sphere_low),
-            Tier::Low => self.meshes.sphere_low,
-        };
+        let sphere = self.meshes.meteors[meshes::cache_index(profile, tier.quality())]
+            .expect("tier meteor meshes are prepared before drawing");
         let x = world(meteor.x);
         let z = world(meteor.y);
         let turn = meteor.heading as f32 / 65_536.0 * 360.0

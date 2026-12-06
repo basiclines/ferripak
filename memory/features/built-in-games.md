@@ -38,7 +38,8 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 - [Native game behavior](native-games.md): shared loading, audio, saves, options and errors.
 - [Performance snapshot](performance.md): retained measurements, not frame-rate promises.
 - [Development](../../DEVELOPMENT.md): setup, packaging, installation and keyboard launch examples.
-- Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves. Meteor Drift source and controls are reviewed at the revision named below.
+- Source reviewed at `ca9beb253e1c`: `games/Cargo.toml`, each cartridge's `Cargo.toml` and `src/lib.rs`, `games/prism-breaker/{Cargo.toml,src/lib.rs,src/gameplay.rs,src/visuals.rs,src/fx_audio.rs}`, `sdk/src/audio.rs`, and `games/shared/{snake,slipstream}-play/src/lib.rs` for shared controls and saves.
+- Source reviewed at `b3f0426e427aca62ebf9026cf5e631c998121857`: `games/meteor-drift/{Cargo.toml,src/lib.rs}`, `games/meteor-drift/src/fx_audio/{camera,synth}.rs`, `games/meteor-drift/src/visuals/{postfx.rs,scene/renderer.rs,scene/renderer/camera.rs}`, `games/meteor-drift/src/gameplay/{state.rs,entities.rs}`, `sdk/src/{audio.rs,lib.rs}`.
 
 ## Rules
 

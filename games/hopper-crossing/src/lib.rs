@@ -111,7 +111,14 @@ impl ferripak::Game for HopperCrossing {
         let camera_frame = self
             .camera
             .update(camera_mode(ferripak::camera_mode()), &snapshot);
-        self.renderer.draw(&frame, camera_frame);
+        self.renderer.draw(
+            &frame,
+            visuals::CameraPresentation {
+                offset: camera_frame.offset,
+                bank: camera_frame.bank,
+                wide: camera_frame.wide,
+            },
+        );
         self.audio.update(&events, quality_changed);
     }
 

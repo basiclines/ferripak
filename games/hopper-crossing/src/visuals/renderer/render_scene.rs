@@ -1,11 +1,12 @@
 use raylib::*;
 
-use crate::fx_audio::camera::{CameraFrame, CameraMode};
 use crate::gameplay::entities::BOARD_COLUMNS;
 
-use super::{LightingProgram, QualityTier, SceneFrame, color, water::WaterSurface};
+use super::{
+    CameraPresentation, LightingProgram, QualityTier, SceneFrame, color, water::WaterSurface,
+};
 
-pub(super) fn camera(tier: QualityTier, camera_frame: CameraFrame) -> Camera3D {
+pub(super) fn camera(tier: QualityTier, presentation: CameraPresentation) -> Camera3D {
     let base_height = if tier == QualityTier::Ultra {
         15.0
     } else {
@@ -16,22 +17,13 @@ pub(super) fn camera(tier: QualityTier, camera_frame: CameraFrame) -> Camera3D {
     } else {
         42.0
     };
-    let offset = if camera_frame.motion_enabled {
-        camera_frame.offset
-    } else {
-        [0.0, 0.0]
-    };
-    let height = base_height + if camera_frame.wide { 1.5 } else { 0.0 };
-    let fovy = base_fovy + if camera_frame.wide { 2.0 } else { 0.0 };
-    let bank = if camera_frame.mode == CameraMode::DynamicChase {
-        camera_frame.bank
-    } else {
-        0.0
-    };
+    let offset = presentation.offset;
+    let height = base_height + if presentation.wide { 1.5 } else { 0.0 };
+    let fovy = base_fovy + if presentation.wide { 2.0 } else { 0.0 };
     Camera3D {
         position: vec3(5.0 + offset[0], height, 17.8 + offset[1]),
         target: vec3(5.0 + offset[0], 0.0, 6.0 + offset[1]),
-        up: vec3(bank.sin(), bank.cos(), 0.0),
+        up: vec3(presentation.bank.sin(), presentation.bank.cos(), 0.0),
         fovy,
         projection: CAMERA_PERSPECTIVE,
     }

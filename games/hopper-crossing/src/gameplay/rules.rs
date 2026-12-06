@@ -61,7 +61,19 @@ impl GameEvent {
 }
 
 pub fn step(state: &mut GameState, input: InputFrame) -> Vec<GameEvent> {
+    step_with_camera_toggle(state, input, false)
+}
+
+/// Advances one tick and applies a camera toggle on a rising input edge.
+pub fn step_with_camera_toggle(
+    state: &mut GameState,
+    input: InputFrame,
+    camera_toggle_pressed: bool,
+) -> Vec<GameEvent> {
     let mut events = Vec::new();
+    if camera_toggle_pressed {
+        state.camera_mode = state.camera_mode.toggled();
+    }
     match state.mode {
         GameMode::Title => update_title(state, input, &mut events),
         GameMode::Attract => active::update_active(state, input, true, &mut events),
@@ -76,8 +88,10 @@ pub fn step(state: &mut GameState, input: InputFrame) -> Vec<GameEvent> {
         GameMode::GameOver => {
             if input.start {
                 let best = state.best_score.max(state.score);
+                let camera_mode = state.camera_mode;
                 *state = GameState::new_title();
                 state.best_score = best;
+                state.camera_mode = camera_mode;
             }
         }
     }
@@ -87,8 +101,10 @@ pub fn step(state: &mut GameState, input: InputFrame) -> Vec<GameEvent> {
 fn update_title(state: &mut GameState, input: InputFrame, events: &mut Vec<GameEvent>) {
     if input.start {
         let best = state.best_score;
+        let camera_mode = state.camera_mode;
         *state = GameState::new();
         state.best_score = best;
+        state.camera_mode = camera_mode;
         return;
     }
     state.run.timer_ticks = state.run.timer_ticks.saturating_sub(1);

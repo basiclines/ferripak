@@ -9,4 +9,4 @@ pub mod state;
 pub use bot::AttractDriver;
 pub use entities::{Courier, Direction, GridPosition};
 pub use rules::{GameEvent, GameEventKind, InputFrame};
-pub use state::{GameMode, GameSnapshot, GameState};
+pub use state::{CameraMode, GameMode, GameSnapshot, GameState, SessionSnapshot};

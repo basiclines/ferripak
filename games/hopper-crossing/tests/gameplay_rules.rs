@@ -1,5 +1,6 @@
 use hopper_crossing::gameplay::{
-    Direction, GameEventKind, GameMode, GameState, GridPosition, InputFrame, rules, stages,
+    CameraMode, Direction, GameEventKind, GameMode, GameState, GridPosition, InputFrame, rules,
+    stages,
 };
 
 fn hop(state: &mut GameState, direction: Direction) -> Vec<hopper_crossing::gameplay::GameEvent> {
@@ -103,6 +104,29 @@ fn pause_freezes_the_simulation_tick_and_stage_timer() {
     );
     assert_eq!(events[0].kind, GameEventKind::Resumed);
     assert_eq!(state.mode, GameMode::Playing);
+}
+
+#[test]
+fn camera_toggle_updates_snapshot_without_advancing_simulation() {
+    let mut state = GameState::new();
+    let tick = state.tick;
+    let timer = state.run.timer_ticks;
+
+    rules::step_with_camera_toggle(&mut state, InputFrame::default(), true);
+
+    assert_eq!(state.camera_mode, CameraMode::DynamicChase);
+    assert_eq!(
+        state.snapshot().session.camera_mode,
+        CameraMode::DynamicChase
+    );
+    assert_eq!(state.tick, tick + 1);
+    assert_eq!(state.run.timer_ticks, timer - 1);
+
+    state.mode = GameMode::Paused;
+    rules::step_with_camera_toggle(&mut state, InputFrame::default(), true);
+    assert_eq!(state.camera_mode, CameraMode::ArcadeOverhead);
+    assert_eq!(state.tick, tick + 1);
+    assert_eq!(state.run.timer_ticks, timer - 1);
 }
 
 #[test]

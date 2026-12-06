@@ -1,5 +1,5 @@
 use hopper_crossing::gameplay::{
-    Direction, GameState, InputFrame, rules,
+    CameraMode, Direction, GameState, InputFrame, rules,
     save::{
         PERSISTENT_SIZE, PersistentRecord, SAVE_SIZE, SaveError, SaveRecord, decode_state,
         load_state, save_state,
@@ -75,6 +75,7 @@ fn history_record_keeps_the_hcp3_wire_layout() {
 fn game_state_round_trips_fixed_width_history_and_future_simulation() {
     let mut control = GameState::new();
     control.best_score = 4_000;
+    control.camera_mode = CameraMode::DynamicChase;
     control.courier.rewind_charges = 6;
     for tick in 0..75 {
         rules::step(
@@ -88,10 +89,12 @@ fn game_state_round_trips_fixed_width_history_and_future_simulation() {
     let bytes = save_state(&control);
     assert_eq!(bytes.len(), SAVE_SIZE);
     assert_eq!(&bytes[..4], b"HCP3");
+    assert_eq!(bytes[16] & 0x08, 0x08);
     let mut restored = GameState::new();
     restored.best_score = 4_000;
     load_state(&mut restored, &bytes).unwrap();
     assert_eq!(save_state(&restored), bytes);
+    assert_eq!(restored.camera_mode, CameraMode::DynamicChase);
 
     for tick in 0..1_800 {
         let frame = InputFrame {
@@ -186,6 +189,11 @@ fn invalid_loads_are_rejected_without_mutating_the_live_state() {
 
     let mut malformed = valid.to_vec();
     malformed[16] = 99;
+    refresh_crc(&mut malformed);
+    assert_eq!(decode_state(&malformed), Err(SaveError::InvalidState));
+
+    let mut malformed = valid.to_vec();
+    malformed[16] |= 0x10;
     refresh_crc(&mut malformed);
     assert_eq!(decode_state(&malformed), Err(SaveError::InvalidState));
 

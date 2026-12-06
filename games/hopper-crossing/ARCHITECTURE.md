@@ -37,8 +37,13 @@ simulation and defines the stable domain boundary:
   shell-to-gameplay input.
 - `rules::step(&mut GameState, InputFrame) -> Vec<GameEvent>` advances one
   simulation step and returns immutable event values.
+- `rules::step_with_camera_toggle(&mut GameState, InputFrame, bool) ->
+  Vec<GameEvent>` also applies camera-mode changes; its boolean is a
+  rising-edge input, not a held-button state.
 - `GameState::snapshot(&self) -> GameSnapshot` exposes a copy-only view for
-  presentation and automation; presentation code never receives mutable state.
+  presentation and automation; `GameSnapshot::session` groups the game mode
+  and `CameraMode` in a `SessionSnapshot`, and presentation code never receives
+  mutable state.
 
 The host-independent `input` module owns normalization and input edge state:
 `InputBridge::sample(RetroPadState) -> CartridgeInput` maps a button mask and
@@ -66,7 +71,10 @@ scene rendering.
 
 ## Module map
 
-- `gameplay/state.rs` owns modes, transitions, and immutable snapshots; `GameState` groups stage/run progress, world motion, and rewind history, while history records group courier, run, and world data.
+- `gameplay/state.rs` owns modes, transitions, and immutable snapshots;
+  `GameSnapshot::session` groups the game and camera modes in
+  `SessionSnapshot`; `GameState` groups stage/run progress, world motion, and
+  rewind history, while history records group courier, run, and world data.
 - `gameplay/state.rs` owns the shared fixed simulation tick-rate constant.
 - `gameplay/entities.rs` owns grid coordinates and simulation entities.
 - `gameplay/rules.rs` owns fixed-step dispatch and mode transitions; `gameplay/rules/active.rs`, `progression.rs`, and `history.rs` separate tick phases, progression, and rewind history.

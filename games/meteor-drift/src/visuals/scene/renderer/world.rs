@@ -8,6 +8,8 @@ use super::{
 use crate::gameplay::GameSnapshot;
 use crate::visuals::postfx;
 
+const REFLECTION_ALPHA: u8 = 56;
+
 impl Renderer {
     pub(super) fn draw_world(&self, snapshot: &GameSnapshot, tier: Tier, camera: Camera3D) {
         let wave = snapshot.wave as usize % SKY.len();
@@ -21,7 +23,7 @@ impl Renderer {
             rlScalef(1.0, -1.0, 1.0);
             self.draw_objects(snapshot, tier);
             BeginBlendMode(BLEND_ALPHA);
-            self.draw_arena_rings(snapshot, tier, 0.22);
+            self.draw_arena_rings(snapshot, tier, 1.0);
             EndBlendMode();
             rlPopMatrix();
             rlEnableBackfaceCulling();
@@ -238,7 +240,8 @@ impl Renderer {
 
     fn draw_floor(&self, tier: Tier) {
         let alpha = if matches!(tier, Tier::High | Tier::Ultra) {
-            218
+            // The floor composites over the reflection, so its transparency sets the final alpha.
+            255 - REFLECTION_ALPHA
         } else {
             255
         };

@@ -5,68 +5,27 @@ use std::ffi::CStr;
 use crate::gameplay::GameSnapshot;
 use crate::visuals::{hud, postfx, scene, shaders};
 
+mod camera;
 mod entities;
 mod geometry;
 mod helpers;
+mod shadows;
+mod tier;
 mod world;
 
 use helpers::{
     blit, color_linear, model, pass, set_emission, set_vec3, target, unload_shader, world,
 };
+use tier::Tier;
 
 const UP: Vector3 = vec3(0.0, 1.0, 0.0);
+const CAMERA_ORTHOGRAPHIC: i32 = 1;
 const WORLD_SCALE: f32 = 1.0 / 65_536.0;
 const FLOOR_COLOR: u32 = 0x11232f;
 const SKY: [u32; 3] = [0x07121d, 0x0b1621, 0x151925];
 const BEACONS: [(f32, f32); 4] = [(-20.0, -16.0), (20.0, -16.0), (-20.0, 16.0), (20.0, 16.0)];
 const SUN: [f32; 3] = [-0.38, 0.82, 0.42];
 const NONE: [f32; 3] = [0.0, -100.0, 0.0];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tier {
-    Low,
-    Medium,
-    High,
-    Ultra,
-}
-
-impl Tier {
-    fn from_core(quality: Quality) -> Self {
-        match quality {
-            Quality::Low => Self::Low,
-            Quality::Medium => Self::Medium,
-            Quality::High => Self::High,
-            Quality::Ultra => Self::Ultra,
-        }
-    }
-
-    fn next(self) -> Self {
-        match self {
-            Self::Low => Self::Medium,
-            Self::Medium => Self::High,
-            Self::High => Self::Ultra,
-            Self::Ultra => Self::Low,
-        }
-    }
-
-    fn lower(self) -> Option<Self> {
-        match self {
-            Self::Ultra => Some(Self::High),
-            Self::High => Some(Self::Medium),
-            Self::Medium => Some(Self::Low),
-            Self::Low => None,
-        }
-    }
-
-    fn quality(self) -> postfx::QualityTier {
-        match self {
-            Self::Low => postfx::QualityTier::Low,
-            Self::Medium => postfx::QualityTier::Medium,
-            Self::High => postfx::QualityTier::High,
-            Self::Ultra => postfx::QualityTier::Ultra,
-        }
-    }
-}
 
 struct Bloom {
     a: RenderTexture,
@@ -118,6 +77,7 @@ struct LitShader {
     emission: i32,
     metallic: i32,
     fog_density: i32,
+    shadow_strength: i32,
     positions: [i32; 4],
     colors: [i32; 4],
 }
@@ -135,6 +95,7 @@ struct PostFx {
 
 struct MeshCache {
     cube: Model,
+    floor: Model,
     cone: Model,
     sphere_low: Model,
     sphere_medium: Option<Model>,
@@ -148,12 +109,14 @@ struct Presentation {
     held_buttons: u16,
     frame: u32,
     fallback_reported: bool,
+    camera: camera::CameraRig,
 }
 
 pub struct Renderer {
     lit: LitShader,
     postfx: PostFx,
     meshes: MeshCache,
+    shadows: Option<shadows::SoftShadows>,
     presentation: Presentation,
 }
 
@@ -169,6 +132,7 @@ impl Renderer {
             emission: location(c"emission"),
             metallic: location(c"metallic"),
             fog_density: location(c"fogDensity"),
+            shadow_strength: location(c"shadowStrength"),
             positions: [
                 location(c"pointPosition0"),
                 location(c"pointPosition1"),
@@ -203,6 +167,7 @@ impl Renderer {
         let tier = last_core_quality.map_or(Tier::High, Tier::from_core);
         let held_buttons = ferripak::buttons(0);
         ferripak::set_button_label(0, ferripak::button::SELECT, "Cycle FX Quality");
+        ferripak::set_button_label(0, ferripak::button::Y, "Toggle Camera");
         Self {
             lit,
             postfx: PostFx {
@@ -217,18 +182,21 @@ impl Renderer {
             },
             meshes: MeshCache {
                 cube: model(GenMeshCube(1.0, 1.0, 1.0)),
+                floor: model(GenMeshCube(1.0, 1.0, 1.0)),
                 cone: model(GenMeshCone(0.5, 1.0, 8)),
                 sphere_low: model(GenMeshSphere(0.5, 3, 5)),
                 sphere_medium: None,
                 sphere_high: None,
                 sphere_ultra: None,
             },
+            shadows: None,
             presentation: Presentation {
                 tier,
                 last_core_quality,
                 held_buttons,
                 frame: 0,
                 fallback_reported: false,
+                camera: camera::CameraRig::new(),
             },
         }
     }
@@ -236,20 +204,28 @@ impl Renderer {
     pub fn reset(&mut self) {
         self.presentation.frame = 0;
         self.presentation.held_buttons = ferripak::buttons(0);
+        self.presentation.camera = camera::CameraRig::new();
     }
 
     pub fn draw(&mut self, snapshot: &GameSnapshot) {
         self.sync_tier();
         self.sync_resolution();
         self.prepare_tier();
+        self.prepare_shadows();
         let view = scene::build(snapshot);
+        let camera = self.camera(snapshot);
         self.presentation.frame = self.presentation.frame.wrapping_add(1);
         BeginDrawing();
+        if postfx::plan(self.presentation.tier.quality()).soft_shadows
+            && let Some(shadows) = &self.shadows
+        {
+            shadows.render(snapshot, self.postfx.blur, self.postfx.blur_direction);
+        }
         if self.presentation.tier == Tier::Low {
-            self.draw_world(snapshot, self.presentation.tier);
+            self.draw_world(snapshot, self.presentation.tier, camera);
         } else if let Some(targets) = &self.postfx.targets {
             BeginTextureMode(targets.picture);
-            self.draw_world(snapshot, self.presentation.tier);
+            self.draw_world(snapshot, self.presentation.tier, camera);
             EndTextureMode();
             self.post_process(targets);
         }
@@ -268,8 +244,12 @@ impl Renderer {
             self.presentation.last_core_quality = core_quality;
         }
         let held = ferripak::buttons(0);
-        if held & !self.presentation.held_buttons & ferripak::button::SELECT != 0 {
+        let pressed = held & !self.presentation.held_buttons;
+        if pressed & ferripak::button::SELECT != 0 {
             self.presentation.tier = self.presentation.tier.next();
+        }
+        if pressed & ferripak::button::Y != 0 {
+            self.presentation.camera.toggle();
         }
         self.presentation.held_buttons = held;
     }
@@ -413,6 +393,13 @@ impl Drop for Renderer {
         if let Some(targets) = self.postfx.targets.take() {
             targets.unload();
         }
+        if let Some(shadows) = self.shadows.take() {
+            self.meshes
+                .floor
+                .set_texture(MATERIAL_MAP_SPECULAR, Texture::default());
+            shadows.unload();
+        }
+        UnloadModel(self.meshes.floor);
         UnloadModel(self.meshes.cube);
         UnloadModel(self.meshes.cone);
         UnloadModel(self.meshes.sphere_low);

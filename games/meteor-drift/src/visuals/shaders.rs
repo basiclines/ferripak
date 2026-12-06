@@ -48,6 +48,8 @@ uniform vec3 fogColor;
 uniform vec3 emission;
 uniform float metallic;
 uniform float fogDensity;
+uniform sampler2D texture1;
+uniform float shadowStrength;
 void main() {
     vec3 n = normalize(worldNormal);
     vec3 v = normalize(viewVector);
@@ -72,6 +74,11 @@ void main() {
     vec3 light = base * (0.23 + diffuse * 0.92) + base * points
         + vec3(specular * mix(0.12, 0.8, metallic) + fresnel * metallic * 0.42)
         + emission;
+    if (shadowStrength > 0.0) {
+        vec2 shadowUv = (worldPosition.xz + vec2(28.0)) / 56.0;
+        float shadow = texture2D(texture1, shadowUv).r;
+        light *= mix(1.0, mix(0.42, 1.0, shadow), shadowStrength);
+    }
     float fog = 1.0 - exp(-viewDepth * fogDensity);
     light = mix(light, fogColor, clamp(fog, 0.0, 0.88));
     gl_FragColor = vec4(pow(max(light, 0.0), vec3(1.0 / 2.2)), colDiffuse.a);

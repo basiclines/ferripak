@@ -13,9 +13,6 @@ use super::{Renderer, Tier, UP, set_emission, world};
 impl Renderer {
     pub(super) fn draw_objects(&self, snapshot: &GameSnapshot, tier: Tier) {
         let arena = world(snapshot.arena_radius).clamp(12.0, 18.0);
-        if tier == Tier::Ultra {
-            self.draw_contact_shadow(snapshot);
-        }
         self.draw_skiff(snapshot, tier);
         for meteor in &snapshot.meteors {
             self.draw_meteor(meteor, tier);
@@ -270,40 +267,6 @@ impl Renderer {
                 },
             );
         }
-    }
-
-    fn draw_contact_shadow(&self, snapshot: &GameSnapshot) {
-        let x = world(snapshot.skiff.x);
-        let z = world(snapshot.skiff.y);
-        BeginBlendMode(BLEND_ALPHA);
-        for (size, alpha) in [(1.8, 20), (1.3, 32), (0.85, 44)] {
-            DrawModelEx(
-                self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low),
-                vec3(x, 0.045, z),
-                UP,
-                0.0,
-                vec3(size, 0.035, size * 0.7),
-                Color {
-                    a: alpha,
-                    ..Color::BLACK
-                },
-            );
-        }
-        for meteor in snapshot.meteors.iter().filter(|meteor| meteor.anchor) {
-            let at = vec3(world(meteor.x), 0.035, world(meteor.y));
-            DrawModelEx(
-                self.meshes.sphere_high.unwrap_or(self.meshes.sphere_low),
-                at,
-                UP,
-                0.0,
-                vec3(4.0, 0.05, 3.0),
-                Color {
-                    a: 36,
-                    ..Color::BLACK
-                },
-            );
-        }
-        EndBlendMode();
     }
 
     fn draw_event_particles(&self, snapshot: &GameSnapshot, tier: Tier) {

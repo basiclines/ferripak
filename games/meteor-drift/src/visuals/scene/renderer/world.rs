@@ -1,25 +1,17 @@
 use raylib::*;
 
-use crate::gameplay::GameSnapshot;
-use crate::visuals::postfx;
-
 use super::geometry::draw_ring;
 use super::{
     BEACONS, FLOOR_COLOR, NONE, Renderer, SKY, SUN, Tier, UP, color_linear, set_emission, set_vec3,
     world,
 };
+use crate::gameplay::GameSnapshot;
+use crate::visuals::postfx;
 
 impl Renderer {
-    pub(super) fn draw_world(&self, snapshot: &GameSnapshot, tier: Tier) {
+    pub(super) fn draw_world(&self, snapshot: &GameSnapshot, tier: Tier, camera: Camera3D) {
         let wave = snapshot.wave as usize % SKY.len();
         ClearBackground(Color::hex(SKY[wave]));
-        let camera = Camera3D {
-            position: vec3(0.0, 28.0, 34.0),
-            target: vec3(0.0, 0.0, 0.0),
-            up: UP,
-            fovy: 48.0,
-            projection: CAMERA_PERSPECTIVE,
-        };
         self.set_lighting(snapshot, camera, tier);
         BeginMode3D(camera);
         self.draw_environment(snapshot, tier);
@@ -62,6 +54,7 @@ impl Renderer {
             self.lit.metallic,
             &if tier == Tier::Ultra { 0.78f32 } else { 0.18 },
         );
+        SetShaderValue(self.lit.shader, self.lit.shadow_strength, &0.0f32);
         let colors = [
             [0.08, 0.85, 0.88],
             [1.0, 0.34, 0.12],
@@ -208,14 +201,21 @@ impl Renderer {
             BeginBlendMode(BLEND_ALPHA);
         }
         set_emission(self.lit.shader, self.lit.emission, [0.004, 0.014, 0.02]);
+        let shadow_strength = if tier == Tier::Ultra && self.shadows.is_some() {
+            1.0f32
+        } else {
+            0.0
+        };
+        SetShaderValue(self.lit.shader, self.lit.shadow_strength, &shadow_strength);
         DrawModelEx(
-            self.meshes.cube,
+            self.meshes.floor,
             vec3(0.0, -0.09, 0.0),
             UP,
             0.0,
             vec3(52.0, 0.18, 52.0),
             color,
         );
+        SetShaderValue(self.lit.shader, self.lit.shadow_strength, &0.0f32);
         set_emission(self.lit.shader, self.lit.emission, [0.0; 3]);
         if alpha < 255 {
             EndBlendMode();

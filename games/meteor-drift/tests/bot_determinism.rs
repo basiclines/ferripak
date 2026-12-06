@@ -11,7 +11,7 @@ fn qa_run() -> (GameState, Vec<GameEvent>) {
             ..InputFrame::default()
         },
     );
-    state.bot_mode = BotMode::QualityAssurance;
+    state.bot.mode = BotMode::QualityAssurance;
     let mut events = Vec::new();
     for _ in 0..1_800 {
         events.extend(rules::step(&mut state, InputFrame::default()).events);
@@ -44,7 +44,7 @@ fn state_driven_qa_bot_replays_1800_ticks_with_gameplay_progress() {
             ..InputFrame::default()
         },
     );
-    probe.bot_mode = BotMode::QualityAssurance;
+    probe.bot.mode = BotMode::QualityAssurance;
     assert_eq!(input_for_state(&probe), input_for_state(&probe));
 
     let first = qa_run();
@@ -63,7 +63,7 @@ fn attract_mode_enters_its_deterministic_demo_after_the_title() {
         rules::step(&mut state, InputFrame::default());
     }
     assert_eq!(state.mode, GameMode::Playing);
-    assert_eq!(state.bot_mode, BotMode::Attract);
+    assert_eq!(state.bot.mode, BotMode::Attract);
     for _ in 0..240 {
         rules::step(&mut state, InputFrame::default());
     }

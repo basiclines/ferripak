@@ -1,7 +1,7 @@
 use crate::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot, Skiff};
 use crate::gameplay::state::{
-    ArenaState, BotMode, CORE_CAPACITY, CombatState, GameMode, GameState, METEOR_CAPACITY,
-    SHOT_CAPACITY,
+    ArenaState, BotMode, BotState, CORE_CAPACITY, CombatState, EntityPools, GameMode, GameState,
+    METEOR_CAPACITY, SHOT_CAPACITY,
 };
 
 pub const SAVE_SIZE: usize = 8_208;
@@ -27,19 +27,19 @@ pub fn encode(state: &GameState) -> [u8; SAVE_SIZE] {
     encode_header_state(state, payload);
     encode_skiff(&state.skiff, &mut payload[SKIFF_OFFSET..SKIFF_OFFSET + 32]);
     encode_bot(state, &mut payload[BOT_OFFSET..96]);
-    for (index, meteor) in state.meteors.iter().enumerate() {
+    for (index, meteor) in state.entities.meteors.iter().enumerate() {
         encode_meteor(
             meteor,
             &mut payload[METEOR_OFFSET + index * 32..METEOR_OFFSET + (index + 1) * 32],
         );
     }
-    for (index, shot) in state.shots.iter().enumerate() {
+    for (index, shot) in state.entities.shots.iter().enumerate() {
         encode_shot(
             shot,
             &mut payload[SHOT_OFFSET + index * 24..SHOT_OFFSET + (index + 1) * 24],
         );
     }
-    for (index, core) in state.cores.iter().enumerate() {
+    for (index, core) in state.entities.cores.iter().enumerate() {
         encode_core(
             core,
             &mut payload[CORE_OFFSET + index * 24..CORE_OFFSET + (index + 1) * 24],
@@ -66,14 +66,14 @@ pub fn decode(bytes: &[u8]) -> Option<GameState> {
     let mut state = decode_header_state(payload)?;
     state.skiff = decode_skiff(&payload[SKIFF_OFFSET..SKIFF_OFFSET + 32])?;
     decode_bot(&payload[BOT_OFFSET..96], &mut state)?;
-    for (index, slot) in state.meteors.iter_mut().enumerate() {
+    for (index, slot) in state.entities.meteors.iter_mut().enumerate() {
         *slot =
             decode_meteor(&payload[METEOR_OFFSET + index * 32..METEOR_OFFSET + (index + 1) * 32])?;
     }
-    for (index, slot) in state.shots.iter_mut().enumerate() {
+    for (index, slot) in state.entities.shots.iter_mut().enumerate() {
         *slot = decode_shot(&payload[SHOT_OFFSET + index * 24..SHOT_OFFSET + (index + 1) * 24])?;
     }
-    for (index, slot) in state.cores.iter_mut().enumerate() {
+    for (index, slot) in state.entities.cores.iter_mut().enumerate() {
         *slot = decode_core(&payload[CORE_OFFSET + index * 24..CORE_OFFSET + (index + 1) * 24])?;
     }
     validate_state(&state, payload)?;
@@ -149,11 +149,8 @@ fn decode_header_state(payload: &[u8]) -> Option<GameState> {
             warned: flags & FLAG_ARENA_WARNED != 0,
         },
         skiff: Skiff::default(),
-        bot_mode: BotMode::Off,
-        bot_decision_timer: 0,
-        meteors: [Meteor::default(); METEOR_CAPACITY],
-        shots: [Shot::default(); SHOT_CAPACITY],
-        cores: [GravityCore::default(); CORE_CAPACITY],
+        bot: BotState::default(),
+        entities: EntityPools::default(),
     };
     if state.wave == 0
         || state.lives > 3
@@ -202,23 +199,23 @@ fn decode_skiff(bytes: &[u8]) -> Option<Skiff> {
 }
 
 fn encode_bot(state: &GameState, bytes: &mut [u8]) {
-    bytes[0] = state.bot_mode as u8;
-    bytes[1..5].copy_from_slice(&state.bot_decision_timer.to_le_bytes());
+    bytes[0] = state.bot.mode as u8;
+    bytes[1..5].copy_from_slice(&state.bot.decision_timer.to_le_bytes());
     bytes[5..9].copy_from_slice(&state.next_entity_id.to_le_bytes());
 }
 
 fn decode_bot(bytes: &[u8], state: &mut GameState) -> Option<()> {
-    state.bot_mode = match bytes[0] {
+    state.bot.mode = match bytes[0] {
         0 => BotMode::Off,
         1 => BotMode::Attract,
         2 => BotMode::QualityAssurance,
         _ => return None,
     };
-    state.bot_decision_timer = u32::from_le_bytes(bytes[1..5].try_into().ok()?);
+    state.bot.decision_timer = u32::from_le_bytes(bytes[1..5].try_into().ok()?);
     state.next_entity_id = read_u32(bytes, 5)?;
     if bytes[9..].iter().any(|&value| value != 0)
         || state.next_entity_id == 0
-        || state.bot_decision_timer > 60
+        || state.bot.decision_timer > 60
     {
         return None;
     }
@@ -354,6 +351,7 @@ fn validate_state(state: &GameState, payload: &[u8]) -> Option<()> {
     let mut ids = Vec::new();
     ids.extend(
         state
+            .entities
             .meteors
             .iter()
             .filter(|item| item.active)
@@ -361,6 +359,7 @@ fn validate_state(state: &GameState, payload: &[u8]) -> Option<()> {
     );
     ids.extend(
         state
+            .entities
             .shots
             .iter()
             .filter(|item| item.active)
@@ -368,6 +367,7 @@ fn validate_state(state: &GameState, payload: &[u8]) -> Option<()> {
     );
     ids.extend(
         state
+            .entities
             .cores
             .iter()
             .filter(|item| item.active)

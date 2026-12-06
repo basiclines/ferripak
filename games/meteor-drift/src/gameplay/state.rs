@@ -91,6 +91,39 @@ impl Default for ArenaState {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BotState {
+    pub mode: BotMode,
+    pub decision_timer: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntityPools {
+    pub meteors: [Meteor; METEOR_CAPACITY],
+    pub shots: [Shot; SHOT_CAPACITY],
+    pub cores: [GravityCore; CORE_CAPACITY],
+}
+
+impl Default for EntityPools {
+    fn default() -> Self {
+        Self {
+            meteors: [Meteor::default(); METEOR_CAPACITY],
+            shots: [Shot::default(); SHOT_CAPACITY],
+            cores: [GravityCore::default(); CORE_CAPACITY],
+        }
+    }
+}
+
+impl EntityPools {
+    pub(crate) fn active_meteor_count(&self) -> usize {
+        self.meteors.iter().filter(|meteor| meteor.active).count()
+    }
+
+    pub(crate) fn active_shot_count(&self) -> usize {
+        self.shots.iter().filter(|shot| shot.active).count()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameState {
     pub tick: u64,
@@ -105,11 +138,8 @@ pub struct GameState {
     pub combat: CombatState,
     pub arena: ArenaState,
     pub skiff: Skiff,
-    pub bot_mode: BotMode,
-    pub bot_decision_timer: u32,
-    pub meteors: [Meteor; METEOR_CAPACITY],
-    pub shots: [Shot; SHOT_CAPACITY],
-    pub cores: [GravityCore; CORE_CAPACITY],
+    pub bot: BotState,
+    pub entities: EntityPools,
 }
 
 impl Default for GameState {
@@ -127,11 +157,8 @@ impl Default for GameState {
             combat: CombatState::default(),
             arena: ArenaState::default(),
             skiff: Skiff::default(),
-            bot_mode: BotMode::Off,
-            bot_decision_timer: 0,
-            meteors: [Meteor::default(); METEOR_CAPACITY],
-            shots: [Shot::default(); SHOT_CAPACITY],
-            cores: [GravityCore::default(); CORE_CAPACITY],
+            bot: BotState::default(),
+            entities: EntityPools::default(),
         }
     }
 }
@@ -187,18 +214,21 @@ impl GameSnapshot {
             arena_radius: state.arena.radius,
             skiff: state.skiff.clone(),
             meteors: state
+                .entities
                 .meteors
                 .iter()
                 .copied()
                 .filter(|item| item.active)
                 .collect(),
             shots: state
+                .entities
                 .shots
                 .iter()
                 .copied()
                 .filter(|item| item.active)
                 .collect(),
             cores: state
+                .entities
                 .cores
                 .iter()
                 .copied()

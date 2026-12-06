@@ -77,18 +77,26 @@ fn wave_setup_and_corefront_are_deterministic() {
     let first = started_game();
     let second = started_game();
     assert_eq!(first, second);
-    assert_eq!(first.meteors.iter().filter(|item| item.active).count(), 4);
+    assert_eq!(
+        first
+            .entities
+            .meteors
+            .iter()
+            .filter(|item| item.active)
+            .count(),
+        4
+    );
 }
 
 #[test]
 fn shots_split_meteors_and_core_lensed_hits_reward_combo_charge() {
     let mut state = started_game();
-    state.meteors.fill(Meteor::default());
-    state.shots.fill(Shot::default());
+    state.entities.meteors.fill(Meteor::default());
+    state.entities.shots.fill(Shot::default());
     state.skiff.immunity = 90;
     state.next_entity_id = 3;
-    state.meteors[0] = meteor(1, MeteorSize::Large, 2 * Q16_ONE, true);
-    state.shots[0] = Shot {
+    state.entities.meteors[0] = meteor(1, MeteorSize::Large, 2 * Q16_ONE, true);
+    state.entities.shots[0] = Shot {
         active: true,
         id: 2,
         vx: 15_729,
@@ -98,16 +106,21 @@ fn shots_split_meteors_and_core_lensed_hits_reward_combo_charge() {
     let impact = rules::step(&mut state, InputFrame::default());
     assert!(impact.events.contains(&GameEvent::MeteorHit));
     assert_eq!(state.score, 10);
-    let fragments: Vec<_> = state.meteors.iter().filter(|item| item.active).collect();
+    let fragments: Vec<_> = state
+        .entities
+        .meteors
+        .iter()
+        .filter(|item| item.active)
+        .collect();
     assert_eq!(fragments.len(), 2);
     assert!(fragments.iter().all(|item| item.size == MeteorSize::Medium));
     assert_eq!(fragments.iter().filter(|item| item.has_core).count(), 1);
 
     state.skiff.hit_stop = 0;
-    state.meteors.fill(Meteor::default());
-    state.shots.fill(Shot::default());
-    state.meteors[0] = meteor(10, MeteorSize::Medium, Q16_ONE, true);
-    state.shots[0] = Shot {
+    state.entities.meteors.fill(Meteor::default());
+    state.entities.shots.fill(Shot::default());
+    state.entities.meteors[0] = meteor(10, MeteorSize::Medium, Q16_ONE, true);
+    state.entities.shots[0] = Shot {
         active: true,
         bent: true,
         id: 11,
@@ -120,14 +133,30 @@ fn shots_split_meteors_and_core_lensed_hits_reward_combo_charge() {
     assert_eq!(state.combat.combo, 2);
     assert_eq!(state.combat.burst_charge, 20);
     assert_eq!(state.score, 120);
-    assert_eq!(state.cores.iter().filter(|item| item.active).count(), 1);
-    assert_eq!(state.meteors.iter().filter(|item| item.active).count(), 2);
+    assert_eq!(
+        state
+            .entities
+            .cores
+            .iter()
+            .filter(|item| item.active)
+            .count(),
+        1
+    );
+    assert_eq!(
+        state
+            .entities
+            .meteors
+            .iter()
+            .filter(|item| item.active)
+            .count(),
+        2
+    );
 }
 
 #[test]
 fn start_pauses_and_resumes_without_advancing_the_simulation() {
     let mut state = started_game();
-    state.meteors[0] = meteor(99, MeteorSize::Small, 5 * Q16_ONE, false);
+    state.entities.meteors[0] = meteor(99, MeteorSize::Small, 5 * Q16_ONE, false);
     rules::step(&mut state, InputFrame::default());
     let timer_before = state.arena.wave_tick;
     rules::step(
@@ -155,8 +184,8 @@ fn start_pauses_and_resumes_without_advancing_the_simulation() {
 #[test]
 fn safe_ring_costs_a_life_and_clear_advances_to_the_next_wave() {
     let mut state = started_game();
-    state.meteors.fill(Meteor::default());
-    state.meteors[0] = meteor(50, MeteorSize::Small, 5 * Q16_ONE, false);
+    state.entities.meteors.fill(Meteor::default());
+    state.entities.meteors[0] = meteor(50, MeteorSize::Small, 5 * Q16_ONE, false);
     state.lives = 1;
     state.skiff.x = 19 * Q16_ONE;
     let snapshot = rules::step(&mut state, InputFrame::default());
@@ -165,7 +194,7 @@ fn safe_ring_costs_a_life_and_clear_advances_to_the_next_wave() {
     assert_eq!(state.mode, GameMode::GameOver);
 
     state.mode = GameMode::Playing;
-    state.meteors.fill(Meteor::default());
+    state.entities.meteors.fill(Meteor::default());
     state.lives = 3;
     state.skiff.immunity = 90;
     let clear = rules::step(&mut state, InputFrame::default());
@@ -177,7 +206,15 @@ fn safe_ring_costs_a_life_and_clear_advances_to_the_next_wave() {
     }
     assert_eq!(state.mode, GameMode::Playing);
     assert_eq!(state.wave, 2);
-    assert_eq!(state.meteors.iter().filter(|item| item.active).count(), 6);
+    assert_eq!(
+        state
+            .entities
+            .meteors
+            .iter()
+            .filter(|item| item.active)
+            .count(),
+        6
+    );
 }
 
 #[test]

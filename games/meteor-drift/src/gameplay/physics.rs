@@ -10,6 +10,12 @@ pub const SHOT_LIFETIME: u16 = 78;
 pub const CORE_LIFETIME: u16 = 240;
 pub const BRAKE_VELOCITY_SCALE_NUMERATOR: i32 = 94;
 pub const BRAKE_VELOCITY_SCALE_DENOMINATOR: i32 = 100;
+pub const COAST_DRAG_NUMERATOR: i32 = 9_995;
+pub const COAST_DRAG_DENOMINATOR: i32 = 10_000;
+pub const CORE_LENS_ACCELERATION: i32 = 79;
+pub const BURST_CORE_LENS_ACCELERATION: i32 = 197;
+pub const CORE_LENS_FORCE_CAP: u32 = 157;
+pub const BURST_CORE_LENS_FORCE_CAP: u32 = 197;
 
 pub fn apply_controls(skiff: &mut Skiff, input: InputFrame) {
     let turn = input.turn.clamp(-1, 1);
@@ -30,7 +36,7 @@ pub fn apply_controls(skiff: &mut Skiff, input: InputFrame) {
             BRAKE_VELOCITY_SCALE_DENOMINATOR,
         )
     } else {
-        (9_995, 10_000)
+        (COAST_DRAG_NUMERATOR, COAST_DRAG_DENOMINATOR)
     };
     skiff.vx = skiff.vx.saturating_mul(numerator) / denominator;
     skiff.vy = skiff.vy.saturating_mul(numerator) / denominator;
@@ -41,7 +47,7 @@ pub fn apply_controls(skiff: &mut Skiff, input: InputFrame) {
 
 pub fn move_entities(state: &mut GameState) {
     for meteor in ordered_meteor_indices(state) {
-        let entity = &mut state.meteors[meteor];
+        let entity = &mut state.entities.meteors[meteor];
         entity.x = wrap_world(entity.x.saturating_add(entity.vx));
         entity.y = wrap_world(entity.y.saturating_add(entity.vy));
         entity.heading = entity.heading.wrapping_add(entity.spin as u16);
@@ -49,7 +55,7 @@ pub fn move_entities(state: &mut GameState) {
     }
     for shot_index in ordered_shot_indices(state) {
         bend_shot(state, shot_index);
-        let shot = &mut state.shots[shot_index];
+        let shot = &mut state.entities.shots[shot_index];
         shot.x = wrap_world(shot.x.saturating_add(shot.vx));
         shot.y = wrap_world(shot.y.saturating_add(shot.vy));
         shot.age = shot.age.saturating_add(1);
@@ -57,7 +63,7 @@ pub fn move_entities(state: &mut GameState) {
             shot.active = false;
         }
     }
-    for core in state.cores.iter_mut().filter(|core| core.active) {
+    for core in state.entities.cores.iter_mut().filter(|core| core.active) {
         core.age = core.age.saturating_add(1);
         if core.age >= core.lifetime {
             core.active = false;
@@ -95,7 +101,7 @@ pub fn mul_q16(left: i32, right: i32) -> i32 {
 }
 
 fn bend_shot(state: &mut GameState, shot_index: usize) {
-    let shot = state.shots[shot_index];
+    let shot = state.entities.shots[shot_index];
     if !shot.active {
         return;
     }
@@ -103,30 +109,39 @@ fn bend_shot(state: &mut GameState, shot_index: usize) {
     let mut fx = 0_i64;
     let mut fy = 0_i64;
     for core in ordered_core_indices(state) {
-        let lens = state.cores[core];
+        let lens = state.entities.cores[core];
         let dx = i64::from(lens.x) - i64::from(shot.x);
         let dy = i64::from(lens.y) - i64::from(shot.y);
         let distance = integer_sqrt((dx * dx + dy * dy) as u64) as i64;
         if distance == 0 || distance >= i64::from(lens.radius) {
             continue;
         }
-        let strength = if lens.burst { 197 } else { 79 };
+        let strength = if lens.burst {
+            BURST_CORE_LENS_ACCELERATION
+        } else {
+            CORE_LENS_ACCELERATION
+        };
         let falloff = i64::from(lens.radius) - distance;
         let acceleration = i64::from(strength) * falloff / i64::from(lens.radius);
         fx += dx * acceleration / distance;
         fy += dy * acceleration / distance;
     }
     let force = magnitude(fx as i32, fy as i32);
-    let limit = if state.cores.iter().any(|core| core.active && core.burst) {
-        197
+    let limit = if state
+        .entities
+        .cores
+        .iter()
+        .any(|core| core.active && core.burst)
+    {
+        BURST_CORE_LENS_FORCE_CAP
     } else {
-        157
+        CORE_LENS_FORCE_CAP
     };
     if force > limit {
         fx = fx * i64::from(limit) / i64::from(force);
         fy = fy * i64::from(limit) / i64::from(force);
     }
-    let target = &mut state.shots[shot_index];
+    let target = &mut state.entities.shots[shot_index];
     if fx != 0 || fy != 0 {
         target.bent = true;
         target.vx = target.vx.saturating_add(fx as i32);
@@ -142,34 +157,37 @@ fn bend_shot(state: &mut GameState, shot_index: usize) {
 
 fn ordered_meteor_indices(state: &GameState) -> Vec<usize> {
     let mut indices: Vec<_> = state
+        .entities
         .meteors
         .iter()
         .enumerate()
         .filter_map(|(index, item)| item.active.then_some(index))
         .collect();
-    indices.sort_unstable_by_key(|&index| state.meteors[index].id);
+    indices.sort_unstable_by_key(|&index| state.entities.meteors[index].id);
     indices
 }
 
 fn ordered_shot_indices(state: &GameState) -> Vec<usize> {
     let mut indices: Vec<_> = state
+        .entities
         .shots
         .iter()
         .enumerate()
         .filter_map(|(index, item)| item.active.then_some(index))
         .collect();
-    indices.sort_unstable_by_key(|&index| state.shots[index].id);
+    indices.sort_unstable_by_key(|&index| state.entities.shots[index].id);
     indices
 }
 
 fn ordered_core_indices(state: &GameState) -> Vec<usize> {
     let mut indices: Vec<_> = state
+        .entities
         .cores
         .iter()
         .enumerate()
         .filter_map(|(index, item)| item.active.then_some(index))
         .collect();
-    indices.sort_unstable_by_key(|&index| state.cores[index].id);
+    indices.sort_unstable_by_key(|&index| state.entities.cores[index].id);
     indices
 }
 

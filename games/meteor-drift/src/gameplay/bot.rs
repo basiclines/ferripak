@@ -62,6 +62,7 @@ pub fn input_for_state(state: &GameState) -> InputFrame {
 
 fn nearest_meteor(state: &GameState) -> Option<Meteor> {
     state
+        .entities
         .meteors
         .iter()
         .copied()

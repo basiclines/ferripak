@@ -74,7 +74,7 @@ fn step_stage_clear(
         events.push(GameEvent::Menu);
     }
     if input.select && input.start {
-        state.bot_decision_timer = state.bot_decision_timer.saturating_add(1);
+        state.bot.decision_timer = state.bot.decision_timer.saturating_add(1);
     }
 }
 
@@ -85,14 +85,14 @@ fn step_game_over(
     events: &mut Vec<GameEvent>,
 ) {
     if input.select && input.start {
-        state.bot_decision_timer = state.bot_decision_timer.saturating_add(1);
-        if state.bot_decision_timer >= 60 {
+        state.bot.decision_timer = state.bot.decision_timer.saturating_add(1);
+        if state.bot.decision_timer >= 60 {
             *state = GameState::default();
             events.push(GameEvent::Menu);
         }
         return;
     } else {
-        state.bot_decision_timer = 0;
+        state.bot.decision_timer = 0;
     }
     if rising & FIRE_BUTTON != 0 || rising & START_BUTTON != 0 {
         begin_run(state, BotMode::Off);
@@ -111,10 +111,10 @@ fn step_playing(
         events.push(GameEvent::Menu);
         return;
     }
-    let effective = if state.bot_mode != BotMode::Off && has_player_input(input) {
-        state.bot_mode = BotMode::Off;
+    let effective = if state.bot.mode != BotMode::Off && has_player_input(input) {
+        state.bot.mode = BotMode::Off;
         input
-    } else if state.bot_mode != BotMode::Off {
+    } else if state.bot.mode != BotMode::Off {
         bot::input_for_state(state)
     } else {
         input
@@ -130,7 +130,7 @@ fn step_playing(
     resolve_ship_collision(state, events);
     if state.mode == GameMode::Playing {
         update_arena(state, events);
-        if active_meteors(state) == 0 {
+        if state.entities.active_meteor_count() == 0 {
             state.mode = GameMode::StageClear;
             state.arena.wave_tick = 0;
             state.skiff.buffered_fire = 0;
@@ -144,7 +144,7 @@ fn step_playing(
 fn begin_run(state: &mut GameState, bot_mode: BotMode) {
     *state = GameState::default();
     state.mode = GameMode::Playing;
-    state.bot_mode = bot_mode;
+    state.bot.mode = bot_mode;
     stages::seed_wave(state);
 }
 
@@ -186,7 +186,7 @@ fn update_player(
     }
     if (input.fire || state.skiff.buffered_fire > 0)
         && state.combat.fire_cooldown == 0
-        && active_shots(state) < 4
+        && state.entities.active_shot_count() < 4
     {
         spawn_shot(state);
         state.combat.fire_cooldown = FIRE_INTERVAL;
@@ -209,13 +209,13 @@ fn update_player(
 }
 
 fn spawn_shot(state: &mut GameState) {
-    let Some(slot) = state.shots.iter().position(|shot| !shot.active) else {
+    let Some(slot) = state.entities.shots.iter().position(|shot| !shot.active) else {
         return;
     };
     let id = state.allocate_id();
     let direction_x = cosine(state.skiff.heading);
     let direction_y = sine(state.skiff.heading);
-    state.shots[slot] = Shot {
+    state.entities.shots[slot] = Shot {
         active: true,
         bent: false,
         id,
@@ -234,11 +234,11 @@ fn spawn_shot(state: &mut GameState) {
 }
 
 fn spawn_burst(state: &mut GameState) -> bool {
-    let Some(slot) = state.cores.iter().position(|core| !core.active) else {
+    let Some(slot) = state.entities.cores.iter().position(|core| !core.active) else {
         return false;
     };
     let id = state.allocate_id();
-    state.cores[slot] = GravityCore {
+    state.entities.cores[slot] = GravityCore {
         active: true,
         burst: true,
         id,
@@ -253,12 +253,14 @@ fn spawn_burst(state: &mut GameState) -> bool {
 
 fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
     let mut meteor_ids: Vec<u32> = state
+        .entities
         .meteors
         .iter()
         .filter(|meteor| meteor.active)
         .map(|meteor| meteor.id)
         .collect();
     let mut shot_ids: Vec<u32> = state
+        .entities
         .shots
         .iter()
         .filter(|shot| shot.active)
@@ -268,6 +270,7 @@ fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
     shot_ids.sort_unstable();
     for shot_id in shot_ids {
         let Some(shot_index) = state
+            .entities
             .shots
             .iter()
             .position(|shot| shot.active && shot.id == shot_id)
@@ -276,6 +279,7 @@ fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
         };
         for &meteor_id in &meteor_ids {
             let Some(meteor_index) = state
+                .entities
                 .meteors
                 .iter()
                 .position(|meteor| meteor.active && meteor.id == meteor_id)
@@ -283,10 +287,10 @@ fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
                 continue;
             };
             if shot_overlaps_meteor(state, shot_index, meteor_index) {
-                let shot = state.shots[shot_index];
-                let meteor = state.meteors[meteor_index];
-                state.shots[shot_index].active = false;
-                state.meteors[meteor_index].active = false;
+                let shot = state.entities.shots[shot_index];
+                let meteor = state.entities.meteors[meteor_index];
+                state.entities.shots[shot_index].active = false;
+                state.entities.meteors[meteor_index].active = false;
                 score_hit(state, meteor.size, shot.bent);
                 split_meteor(state, meteor, events);
                 state.skiff.hit_stop = state.skiff.hit_stop.max(meteor.size.hit_stop());
@@ -298,8 +302,8 @@ fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
 }
 
 fn shot_overlaps_meteor(state: &GameState, shot: usize, meteor: usize) -> bool {
-    let shot = state.shots[shot];
-    let meteor = state.meteors[meteor];
+    let shot = state.entities.shots[shot];
+    let meteor = state.entities.meteors[meteor];
     let radius = meteor.size.radius() + Q16_ONE / 5;
     distance_squared(shot.x, shot.y, meteor.x, meteor.y) <= i128::from(radius).pow(2)
 }
@@ -336,7 +340,12 @@ fn split_meteor(state: &mut GameState, meteor: Meteor, events: &mut Vec<GameEven
 }
 
 fn spawn_fragment(state: &mut GameState, parent: Meteor, size: MeteorSize, has_core: bool) {
-    let Some(slot) = state.meteors.iter().position(|meteor| !meteor.active) else {
+    let Some(slot) = state
+        .entities
+        .meteors
+        .iter()
+        .position(|meteor| !meteor.active)
+    else {
         return;
     };
     let angle = (parent.heading as u32
@@ -347,7 +356,7 @@ fn spawn_fragment(state: &mut GameState, parent: Meteor, size: MeteorSize, has_c
         MeteorSize::Small => TINY_FRAGMENT_SPEED,
     };
     let id = state.allocate_id();
-    state.meteors[slot] = Meteor {
+    state.entities.meteors[slot] = Meteor {
         active: true,
         size,
         has_core,
@@ -365,11 +374,11 @@ fn spawn_fragment(state: &mut GameState, parent: Meteor, size: MeteorSize, has_c
 }
 
 fn spawn_core(state: &mut GameState, x: i32, y: i32) {
-    let Some(slot) = state.cores.iter().position(|core| !core.active) else {
+    let Some(slot) = state.entities.cores.iter().position(|core| !core.active) else {
         return;
     };
     let id = state.allocate_id();
-    state.cores[slot] = GravityCore {
+    state.entities.cores[slot] = GravityCore {
         active: true,
         burst: false,
         id,
@@ -385,7 +394,7 @@ fn resolve_ship_collision(state: &mut GameState, events: &mut Vec<GameEvent>) {
     if state.skiff.immunity > 0 {
         return;
     }
-    let collision = state.meteors.iter().any(|meteor| {
+    let collision = state.entities.meteors.iter().any(|meteor| {
         meteor.active
             && distance_squared(state.skiff.x, state.skiff.y, meteor.x, meteor.y)
                 <= i128::from(SHIP_COLLISION_RADIUS + meteor.size.radius()).pow(2)
@@ -410,7 +419,7 @@ fn lose_life(state: &mut GameState, events: &mut Vec<GameEvent>) {
     events.push(GameEvent::ShipLoss);
     if state.lives == 0 {
         state.mode = GameMode::GameOver;
-        state.bot_mode = BotMode::Off;
+        state.bot.mode = BotMode::Off;
     }
 }
 
@@ -423,12 +432,4 @@ fn update_arena(state: &mut GameState, events: &mut Vec<GameEvent>) {
         state.arena.warned = true;
         events.push(GameEvent::BoundaryWarning);
     }
-}
-
-fn active_meteors(state: &GameState) -> usize {
-    state.meteors.iter().filter(|meteor| meteor.active).count()
-}
-
-fn active_shots(state: &GameState) -> usize {
-    state.shots.iter().filter(|shot| shot.active).count()
 }

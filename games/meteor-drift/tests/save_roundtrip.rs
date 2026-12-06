@@ -1,6 +1,8 @@
 use meteor_drift::gameplay::entities::{GravityCore, Meteor, MeteorSize, Shot};
 use meteor_drift::gameplay::save;
-use meteor_drift::gameplay::{ArenaState, BotMode, CombatState, GameMode, GameState, Skiff};
+use meteor_drift::gameplay::{
+    ArenaState, BotMode, BotState, CombatState, EntityPools, GameMode, GameState, Skiff,
+};
 
 fn populated_state() -> GameState {
     let mut state = GameState {
@@ -11,8 +13,10 @@ fn populated_state() -> GameState {
         lives: 2,
         score: 987,
         wave: 4,
-        bot_mode: BotMode::QualityAssurance,
-        bot_decision_timer: 23,
+        bot: BotState {
+            mode: BotMode::QualityAssurance,
+            decision_timer: 23,
+        },
         combat: CombatState {
             combo: 3,
             combo_timer: 45,
@@ -39,9 +43,10 @@ fn populated_state() -> GameState {
             held_buttons: 7,
             ..Skiff::default()
         },
+        entities: EntityPools::default(),
         ..GameState::default()
     };
-    state.meteors[2] = Meteor {
+    state.entities.meteors[2] = Meteor {
         active: true,
         size: MeteorSize::Medium,
         has_core: true,
@@ -56,7 +61,7 @@ fn populated_state() -> GameState {
         age: 99,
         ..Meteor::default()
     };
-    state.shots[4] = Shot {
+    state.entities.shots[4] = Shot {
         active: true,
         bent: true,
         id: 6,
@@ -66,7 +71,7 @@ fn populated_state() -> GameState {
         vy: 78,
         age: 42,
     };
-    state.cores[1] = GravityCore {
+    state.entities.cores[1] = GravityCore {
         active: true,
         id: 8,
         x: -99,

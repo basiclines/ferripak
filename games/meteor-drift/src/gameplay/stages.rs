@@ -24,7 +24,7 @@ pub fn is_corefront(wave: u16) -> bool {
 }
 
 pub(crate) fn seed_wave(state: &mut GameState) {
-    for meteor in &mut state.meteors {
+    for meteor in &mut state.entities.meteors {
         meteor.active = false;
     }
     let count = opening_meteors(state.wave);
@@ -92,11 +92,15 @@ fn spawn_meteor(
     let id = state.allocate_id();
     let vx = mul_q16(speed, cosine(speed_angle));
     let vy = mul_q16(speed, sine(speed_angle));
-    let slot = state.meteors.iter().position(|meteor| !meteor.active);
+    let slot = state
+        .entities
+        .meteors
+        .iter()
+        .position(|meteor| !meteor.active);
     let Some(slot) = slot else {
         return;
     };
-    let meteor = &mut state.meteors[slot];
+    let meteor = &mut state.entities.meteors[slot];
     *meteor = Meteor {
         active: true,
         size,

@@ -9,5 +9,6 @@ pub mod state;
 
 pub use entities::{GravityCore, Meteor, Shot, Skiff};
 pub use state::{
-    ArenaState, BotMode, CombatState, GameEvent, GameMode, GameSnapshot, GameState, InputFrame,
+    ArenaState, BotMode, BotState, CombatState, EntityPools, GameEvent, GameMode, GameSnapshot,
+    GameState, InputFrame,
 };

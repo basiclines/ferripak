@@ -168,6 +168,23 @@ fn crc_valid_save_with_extreme_skiff_coordinates_steps_without_overflow() {
 }
 
 #[test]
+fn crc_valid_save_with_extreme_skiff_and_shot_velocities_steps_without_overflow() {
+    let mut state = populated_state();
+    state.skiff.vx = i32::MIN;
+    state.skiff.vy = i32::MIN;
+    state.entities.shots[4].vx = i32::MIN;
+    state.entities.shots[4].vy = i32::MIN;
+    let mut encoded = save::encode(&state);
+    refresh_crc(&mut encoded);
+
+    let mut decoded = save::decode(&encoded).expect("extreme signed velocities are valid");
+    let snapshot = rules::step(&mut decoded, InputFrame::default());
+
+    assert!((-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT).contains(&snapshot.skiff.x));
+    assert!((-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT).contains(&snapshot.skiff.y));
+}
+
+#[test]
 fn rejects_crc_valid_core_records_with_lifetime_mismatched_to_their_type() {
     const BURST_LIFETIME: u16 = 36;
     const BURST_RADIUS: i32 = 6 * Q16_ONE;

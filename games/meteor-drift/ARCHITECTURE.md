@@ -18,7 +18,7 @@ implemented in their own lanes after this architecture is approved.
 
 | Module | Key types and functions | Contract |
 | --- | --- | --- |
-| `gameplay::state` | `GameState`, `ArenaState`, `CombatState`, `BotState`, `EntityPools`, `GameMode`, `InputFrame`, `GameSnapshot`, `GameEvent` | Owns serializable deterministic simulation values. `GameState` groups arena radius/timing under `ArenaState`, combo/cooldowns/charge under `CombatState`, autoplay mode/timer under `BotState`, and meteor/shot/core collections under `EntityPools`; entity values remain in `Skiff`, `Meteor`, `Shot`, and `GravityCore`. |
+| `gameplay::state` | `GameState`, `ArenaState`, `CombatState`, `BotState`, `EntityPools`, `GameMode`, `InputFrame`, `GameSnapshot`, `GameEvent` | Owns serializable deterministic simulation values. `GameState` groups arena radius/timing under `ArenaState`, combo/cooldowns/charge under `CombatState`, autoplay mode/timer under `BotState`, and meteor/shot/core collections under `EntityPools`; entity values remain in `Skiff`, `Meteor`, `Shot`, and `GravityCore`. Snapshots and tick events use inline fixed-capacity lists to avoid frame-loop allocations. |
 | `gameplay::input` | `pub(crate) PAUSE_BUTTON`, `FIRE_BUTTON`, `BURST_BUTTON`, `SELECT_BUTTON`, `START_BUTTON`, `has_player_input`, `edges`, `mask` | Owns RetroPad button masks, pressed-edge detection, and player-input presence checks; its helpers are crate-private. |
 | `gameplay::entities` | `Skiff`, `Meteor`, `Shot`, `GravityCore` | Owns simulation entity data only; no presentation or host handles. |
 | `gameplay::rules` | `step(&mut GameState, InputFrame) -> GameSnapshot` | Orchestrates mode transitions and one deterministic simulation tick. |

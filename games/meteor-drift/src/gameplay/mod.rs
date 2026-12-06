@@ -12,6 +12,6 @@ pub mod tuning;
 
 pub use entities::{GravityCore, Meteor, Shot, Skiff};
 pub use state::{
-    ArenaState, BotMode, BotState, CombatState, EntityPools, GameEvent, GameMode, GameSnapshot,
-    GameState, InputFrame,
+    ArenaState, BotMode, BotState, CombatState, EntityPools, FixedList, GameEvent, GameEvents,
+    GameMode, GameSnapshot, GameState, InputFrame,
 };

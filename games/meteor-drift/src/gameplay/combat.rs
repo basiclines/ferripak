@@ -13,13 +13,13 @@ use crate::gameplay::tuning::{
     GRAVITY_CORE_RADIUS, MEDIUM_FRAGMENT_SPEED, SMALL_FRAGMENT_SPEED, SPIN_VARIANCE_MAX,
     SPIN_VARIANCE_MIN, TINY_FRAGMENT_SPEED,
 };
-use crate::gameplay::{GameEvent, GameState, InputFrame};
+use crate::gameplay::{GameEvent, GameEvents, GameState, InputFrame};
 
 pub(crate) fn update_player(
     state: &mut GameState,
     input: InputFrame,
     rising: u16,
-    events: &mut Vec<GameEvent>,
+    events: &mut GameEvents,
 ) {
     apply_controls(&mut state.skiff, input);
     if input.thrust {
@@ -95,7 +95,7 @@ fn spawn_burst(state: &mut GameState) -> bool {
     true
 }
 
-pub(crate) fn resolve_shot_hits(state: &mut GameState, events: &mut Vec<GameEvent>) {
+pub(crate) fn resolve_shot_hits(state: &mut GameState, events: &mut GameEvents) {
     let mut meteor_order = [(0_u32, 0_usize); METEOR_CAPACITY];
     let mut meteor_count = 0;
     for (index, meteor) in state.entities.meteors.iter().enumerate() {
@@ -163,7 +163,7 @@ fn score_hit(state: &mut GameState, size: MeteorSize, bent: bool) {
     }
 }
 
-fn split_meteor(state: &mut GameState, meteor: Meteor, events: &mut Vec<GameEvent>) {
+fn split_meteor(state: &mut GameState, meteor: Meteor, events: &mut GameEvents) {
     if meteor.size == MeteorSize::Large {
         let core_child = meteor.has_core || meteor.anchor;
         spawn_fragment(state, meteor, MeteorSize::Medium, core_child);

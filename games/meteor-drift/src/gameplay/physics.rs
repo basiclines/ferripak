@@ -221,7 +221,9 @@ fn cap_velocity(vx: &mut i32, vy: &mut i32, cap: i32) {
 }
 
 fn magnitude(x: i32, y: i32) -> u32 {
-    integer_sqrt((i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y)) as u64) as u32
+    let x = u64::from(x.unsigned_abs());
+    let y = u64::from(y.unsigned_abs());
+    integer_sqrt(x * x + y * y) as u32
 }
 
 fn integer_sqrt(value: u64) -> u64 {

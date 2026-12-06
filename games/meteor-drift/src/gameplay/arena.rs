@@ -2,9 +2,9 @@ use crate::gameplay::physics::{Q16_ONE, distance_squared, wrapped_distance_squar
 use crate::gameplay::tuning::{
     ARENA_RADIUS_MINIMUM, RESPAWN_IMMUNITY_TICKS, SHIP_COLLISION_RADIUS,
 };
-use crate::gameplay::{BotMode, GameEvent, GameMode, GameState};
+use crate::gameplay::{BotMode, GameEvent, GameEvents, GameMode, GameState};
 
-pub(crate) fn resolve_ship_collision(state: &mut GameState, events: &mut Vec<GameEvent>) {
+pub(crate) fn resolve_ship_collision(state: &mut GameState, events: &mut GameEvents) {
     if state.skiff.immunity > 0 {
         return;
     }
@@ -20,7 +20,7 @@ pub(crate) fn resolve_ship_collision(state: &mut GameState, events: &mut Vec<Gam
     }
 }
 
-fn lose_life(state: &mut GameState, events: &mut Vec<GameEvent>) {
+fn lose_life(state: &mut GameState, events: &mut GameEvents) {
     state.lives = state.lives.saturating_sub(1);
     state.skiff.x = 0;
     state.skiff.y = 0;
@@ -37,7 +37,7 @@ fn lose_life(state: &mut GameState, events: &mut Vec<GameEvent>) {
     }
 }
 
-pub(crate) fn update_arena(state: &mut GameState, events: &mut Vec<GameEvent>) {
+pub(crate) fn update_arena(state: &mut GameState, events: &mut GameEvents) {
     state.arena.wave_tick = state.arena.wave_tick.saturating_add(1);
     state.arena.radius = (state.arena.radius - state.arena.shrink_rate).max(ARENA_RADIUS_MINIMUM);
     let ship_distance = distance_squared(state.skiff.x, state.skiff.y, 0, 0);

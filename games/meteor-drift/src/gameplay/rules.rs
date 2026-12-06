@@ -7,12 +7,14 @@ use crate::gameplay::stages;
 use crate::gameplay::tuning::{
     ATTRACT_TITLE_TICKS, GAME_OVER_RESET_HOLD_TICKS, STAGE_CLEAR_TICKS, WAVE_CLEAR_SCORE,
 };
-use crate::gameplay::{BotMode, GameEvent, GameMode, GameSnapshot, GameState, InputFrame};
+use crate::gameplay::{
+    BotMode, GameEvent, GameEvents, GameMode, GameSnapshot, GameState, InputFrame,
+};
 use crate::gameplay::{arena, combat};
 
 pub fn step(state: &mut GameState, input: InputFrame) -> GameSnapshot {
     state.tick = state.tick.saturating_add(1);
-    let mut events = Vec::new();
+    let mut events = GameEvents::default();
     let rising = edges(state.skiff.held_buttons, input);
     match state.mode {
         GameMode::Attract => step_attract(state, rising, &mut events),
@@ -25,7 +27,7 @@ pub fn step(state: &mut GameState, input: InputFrame) -> GameSnapshot {
     GameSnapshot::from_state(state, events)
 }
 
-fn step_attract(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>) {
+fn step_attract(state: &mut GameState, rising: u16, events: &mut GameEvents) {
     if rising & (START_BUTTON | FIRE_BUTTON) != 0 {
         begin_run(state, BotMode::Off);
         events.push(GameEvent::Menu);
@@ -35,14 +37,14 @@ fn step_attract(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>)
     }
 }
 
-fn step_paused(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>) {
+fn step_paused(state: &mut GameState, rising: u16, events: &mut GameEvents) {
     if rising & (PAUSE_BUTTON | START_BUTTON) != 0 {
         state.mode = state.pause_return_mode;
         events.push(GameEvent::Menu);
     }
 }
 
-fn step_stage_clear(state: &mut GameState, rising: u16, events: &mut Vec<GameEvent>) {
+fn step_stage_clear(state: &mut GameState, rising: u16, events: &mut GameEvents) {
     if rising & (PAUSE_BUTTON | START_BUTTON) != 0 {
         pause(state);
         return;
@@ -55,12 +57,7 @@ fn step_stage_clear(state: &mut GameState, rising: u16, events: &mut Vec<GameEve
     }
 }
 
-fn step_game_over(
-    state: &mut GameState,
-    input: InputFrame,
-    rising: u16,
-    events: &mut Vec<GameEvent>,
-) {
+fn step_game_over(state: &mut GameState, input: InputFrame, rising: u16, events: &mut GameEvents) {
     if input.select && input.start {
         state.bot.decision_timer = state.bot.decision_timer.saturating_add(1);
         if state.bot.decision_timer >= GAME_OVER_RESET_HOLD_TICKS {
@@ -77,12 +74,7 @@ fn step_game_over(
     }
 }
 
-fn step_playing(
-    state: &mut GameState,
-    input: InputFrame,
-    rising: u16,
-    events: &mut Vec<GameEvent>,
-) {
+fn step_playing(state: &mut GameState, input: InputFrame, rising: u16, events: &mut GameEvents) {
     if rising & (PAUSE_BUTTON | START_BUTTON) != 0 {
         pause(state);
         events.push(GameEvent::Menu);

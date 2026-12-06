@@ -4,6 +4,7 @@ use crate::gameplay::tuning::{ARENA_RADIUS_START, ARENA_SHRINK_RATE};
 pub const METEOR_CAPACITY: usize = 80;
 pub const SHOT_CAPACITY: usize = 32;
 pub const CORE_CAPACITY: usize = 32;
+pub const GAME_EVENT_CAPACITY: usize = SHOT_CAPACITY * 2 + 8;
 pub const RUN_SEED: u32 = 0x4d44_5233;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,6 +52,69 @@ pub enum GameEvent {
     ShipLoss,
     QualityChanged,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FixedList<T, const CAPACITY: usize> {
+    items: [Option<T>; CAPACITY],
+    len: usize,
+}
+
+impl<T, const CAPACITY: usize> Default for FixedList<T, CAPACITY> {
+    fn default() -> Self {
+        Self {
+            items: std::array::from_fn(|_| None),
+            len: 0,
+        }
+    }
+}
+
+impl<T, const CAPACITY: usize> FixedList<T, CAPACITY> {
+    pub fn push(&mut self, item: T) {
+        assert!(self.len < CAPACITY, "fixed list capacity exceeded");
+        self.items[self.len] = Some(item);
+        self.len += 1;
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.items[..self.len]
+            .iter()
+            .map(|item| item.as_ref().expect("populated fixed-list slot"))
+    }
+}
+
+impl<T: PartialEq, const CAPACITY: usize> FixedList<T, CAPACITY> {
+    pub fn contains(&self, item: &T) -> bool {
+        self.iter().any(|entry| entry == item)
+    }
+}
+
+impl<T, const CAPACITY: usize> IntoIterator for FixedList<T, CAPACITY> {
+    type Item = T;
+    type IntoIter = std::iter::Flatten<std::iter::Take<std::array::IntoIter<Option<T>, CAPACITY>>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter().take(self.len).flatten()
+    }
+}
+
+impl<'a, T, const CAPACITY: usize> IntoIterator for &'a FixedList<T, CAPACITY> {
+    type Item = &'a T;
+    type IntoIter = std::iter::Flatten<std::slice::Iter<'a, Option<T>>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items[..self.len].iter().flatten()
+    }
+}
+
+pub type GameEvents = FixedList<GameEvent, GAME_EVENT_CAPACITY>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CombatState {
@@ -196,14 +260,26 @@ pub struct GameSnapshot {
     pub burst_charge: u16,
     pub arena_radius: i32,
     pub skiff: Skiff,
-    pub meteors: Vec<Meteor>,
-    pub shots: Vec<Shot>,
-    pub cores: Vec<GravityCore>,
-    pub events: Vec<GameEvent>,
+    pub meteors: FixedList<Meteor, METEOR_CAPACITY>,
+    pub shots: FixedList<Shot, SHOT_CAPACITY>,
+    pub cores: FixedList<GravityCore, CORE_CAPACITY>,
+    pub events: GameEvents,
 }
 
 impl GameSnapshot {
-    pub fn from_state(state: &GameState, events: Vec<GameEvent>) -> Self {
+    pub fn from_state(state: &GameState, events: GameEvents) -> Self {
+        let mut meteors = FixedList::default();
+        let mut shots = FixedList::default();
+        let mut cores = FixedList::default();
+        for item in state.entities.meteors.iter().filter(|item| item.active) {
+            meteors.push(*item);
+        }
+        for item in state.entities.shots.iter().filter(|item| item.active) {
+            shots.push(*item);
+        }
+        for item in state.entities.cores.iter().filter(|item| item.active) {
+            cores.push(*item);
+        }
         Self {
             tick: state.tick,
             mode: state.mode,
@@ -214,27 +290,9 @@ impl GameSnapshot {
             burst_charge: state.combat.burst_charge,
             arena_radius: state.arena.radius,
             skiff: state.skiff.clone(),
-            meteors: state
-                .entities
-                .meteors
-                .iter()
-                .copied()
-                .filter(|item| item.active)
-                .collect(),
-            shots: state
-                .entities
-                .shots
-                .iter()
-                .copied()
-                .filter(|item| item.active)
-                .collect(),
-            cores: state
-                .entities
-                .cores
-                .iter()
-                .copied()
-                .filter(|item| item.active)
-                .collect(),
+            meteors,
+            shots,
+            cores,
             events,
         }
     }

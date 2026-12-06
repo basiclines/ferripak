@@ -32,6 +32,31 @@ impl GameMode {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum CameraMode {
+    #[default]
+    ArcadeOverhead = 0,
+    DynamicChase = 1,
+}
+
+impl CameraMode {
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::ArcadeOverhead),
+            1 => Some(Self::DynamicChase),
+            _ => None,
+        }
+    }
+
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::ArcadeOverhead => Self::DynamicChase,
+            Self::DynamicChase => Self::ArcadeOverhead,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HistoryRecord {
     pub tick: u32,
@@ -88,6 +113,7 @@ impl Default for HistoryRecord {
 pub struct GameSnapshot {
     pub tick: u32,
     pub mode: GameMode,
+    pub camera_mode: CameraMode,
     pub courier: Courier,
     pub score: u32,
     pub stage_ticks: u32,
@@ -138,6 +164,7 @@ pub struct RewindState {
 pub struct GameState {
     pub tick: u32,
     pub mode: GameMode,
+    pub camera_mode: CameraMode,
     pub courier: Courier,
     pub score: u32,
     pub best_score: u32,
@@ -168,6 +195,7 @@ impl GameState {
         let mut state = Self {
             tick: 0,
             mode,
+            camera_mode: CameraMode::default(),
             courier: Courier::new(GridPosition::new(5, 0)),
             score: 0,
             best_score: 0,
@@ -206,6 +234,7 @@ impl GameState {
         GameSnapshot {
             tick: self.tick,
             mode: self.mode,
+            camera_mode: self.camera_mode,
             courier: self.courier,
             score: self.score,
             stage_ticks: STAGE_TICKS.saturating_sub(u32::from(self.run.timer_ticks)),

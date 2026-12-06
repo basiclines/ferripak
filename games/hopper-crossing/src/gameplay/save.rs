@@ -1,7 +1,8 @@
 use super::{
     entities::{Courier, Direction, GridPosition},
     state::{
-        CourierHistory, GameMode, GameState, HISTORY_TICKS, HistoryRecord, RunHistory, WorldHistory,
+        CameraMode, CourierHistory, GameMode, GameState, HISTORY_TICKS, HistoryRecord, RunHistory,
+        WorldHistory,
     },
 };
 
@@ -15,6 +16,9 @@ const HISTORY_START: usize = CURRENT_START + CURRENT_SIZE;
 const HISTORY_RECORD_SIZE: usize = 64;
 const HISTORY_META_START: usize = HISTORY_START + HISTORY_TICKS * HISTORY_RECORD_SIZE;
 const RECORD_END: usize = 26;
+const CAMERA_MODE_SHIFT: u8 = 3;
+const SAVED_MODE_MASK: u8 = 0x07;
+const SAVED_CAMERA_MASK: u8 = 0x08;
 pub const SAVE_SIZE: usize = 7_872;
 pub const STATE_CAPACITY: usize = 8_192;
 pub const PERSISTENT_SIZE: usize = 24;
@@ -141,7 +145,9 @@ pub fn decode_state(bytes: &[u8]) -> Result<GameState, SaveError> {
 }
 
 fn decode_current(current: &[u8]) -> Result<GameState, SaveError> {
-    let mode = GameMode::from_code(current[0]).ok_or(SaveError::InvalidState)?;
+    let mode = GameMode::from_code(current[0] & SAVED_MODE_MASK).ok_or(SaveError::InvalidState)?;
+    let camera_code = (current[0] & SAVED_CAMERA_MASK) >> CAMERA_MODE_SHIFT;
+    let camera_mode = CameraMode::from_code(camera_code).ok_or(SaveError::InvalidState)?;
     let stage = current[1];
     let wave = current[2];
     let deliveries = current[3];
@@ -158,6 +164,7 @@ fn decode_current(current: &[u8]) -> Result<GameState, SaveError> {
     };
     if stage == 0
         || wave == 0
+        || current[0] & !(SAVED_MODE_MASK | SAVED_CAMERA_MASK) != 0
         || deliveries > 3
         || target > 2
         || lives > 3
@@ -172,6 +179,7 @@ fn decode_current(current: &[u8]) -> Result<GameState, SaveError> {
     }
 
     let mut state = GameState::with_seed(read_u32(current, 40), mode);
+    state.camera_mode = camera_mode;
     state.run.stage = stage;
     state.run.wave = wave;
     state.run.deliveries = deliveries;
@@ -249,7 +257,7 @@ fn decode_history_section(state: &mut GameState, bytes: &[u8]) -> Result<(), Sav
 }
 
 fn encode_current(state: &GameState, current: &mut [u8]) {
-    current[0] = state.mode as u8;
+    current[0] = state.mode as u8 | ((state.camera_mode as u8) << CAMERA_MODE_SHIFT);
     current[1] = state.run.stage;
     current[2] = state.run.wave;
     current[3] = state.run.deliveries;

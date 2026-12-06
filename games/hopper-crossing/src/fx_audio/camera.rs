@@ -1,7 +1,7 @@
 use crate::gameplay::{
-    CameraMode as GameplayCameraMode, GameMode, GameSnapshot,
     entities::{CELL_Q8, DOCK_ROW},
     stages::SURGE_DURATION_TICKS,
+    CameraMode as GameplayCameraMode, GameMode, GameSnapshot,
 };
 
 const BOARD_CENTER: [f32; 2] = [5.0, 6.0];
@@ -9,6 +9,8 @@ const MAX_OFFSET: [f32; 2] = [0.55, 0.45];
 const SPRING: f32 = 0.18;
 const DAMPING: f32 = 0.52;
 const DOCK_WIDEN_TICKS: u8 = 30;
+const STAGE_CLEAR_SWEEP_RADIANS_PER_TICK: f32 = 0.025;
+const STAGE_CLEAR_SWEEP_MAX_OFFSET: f32 = 0.28;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CameraMode {
@@ -93,7 +95,11 @@ impl CameraRig {
             self.velocity = [0.0; 2];
         }
         let offset = if sweep {
-            [((f32::from(self.sweep_ticks) * 0.025).sin() * 0.28), 0.0]
+            [
+                (f32::from(self.sweep_ticks) * STAGE_CLEAR_SWEEP_RADIANS_PER_TICK).sin()
+                    * STAGE_CLEAR_SWEEP_MAX_OFFSET,
+                0.0,
+            ]
         } else if motion_enabled && !wide {
             [
                 (self.focus[0] - BOARD_CENTER[0]).clamp(-MAX_OFFSET[0], MAX_OFFSET[0]),

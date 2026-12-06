@@ -3,8 +3,11 @@ use raylib::*;
 use crate::gameplay::entities::BOARD_COLUMNS;
 
 use super::{
-    CameraPresentation, LightingProgram, QualityTier, SceneFrame, color, water::WaterSurface,
+    color, water::WaterSurface, CameraPresentation, LightingProgram, QualityTier, SceneFrame,
 };
+
+const WIDE_CAMERA_HEIGHT_DELTA: f32 = 1.5;
+const WIDE_CAMERA_FOV_DELTA: f32 = 2.0;
 
 pub(super) fn camera(tier: QualityTier, presentation: CameraPresentation) -> Camera3D {
     let base_height = if tier == QualityTier::Ultra {
@@ -18,8 +21,18 @@ pub(super) fn camera(tier: QualityTier, presentation: CameraPresentation) -> Cam
         42.0
     };
     let offset = presentation.offset;
-    let height = base_height + if presentation.wide { 1.5 } else { 0.0 };
-    let fovy = base_fovy + if presentation.wide { 2.0 } else { 0.0 };
+    let height = base_height
+        + if presentation.wide {
+            WIDE_CAMERA_HEIGHT_DELTA
+        } else {
+            0.0
+        };
+    let fovy = base_fovy
+        + if presentation.wide {
+            WIDE_CAMERA_FOV_DELTA
+        } else {
+            0.0
+        };
     Camera3D {
         position: vec3(5.0 + offset[0], height, 17.8 + offset[1]),
         target: vec3(5.0 + offset[0], 0.0, 6.0 + offset[1]),

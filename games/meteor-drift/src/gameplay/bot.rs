@@ -1,6 +1,6 @@
 use crate::gameplay::entities::Meteor;
 use crate::gameplay::physics::{
-    Q16_ONE, cosine, shortest_wrapped_delta, sine, wrapped_distance_squared,
+    Q16_ONE, cosine, distance_squared, shortest_wrapped_delta, sine, wrapped_distance_squared,
 };
 use crate::gameplay::tuning::GRAVITY_BURST_CHARGE_REQUIRED;
 use crate::gameplay::{GameState, InputFrame};
@@ -8,6 +8,8 @@ use crate::gameplay::{GameState, InputFrame};
 const AIM_STEPS: u32 = 256;
 const AIM_TOLERANCE: i32 = 1_638;
 const FIRE_WINDOW_TICKS: u64 = 7;
+const BOUNDARY_APPROACH_TICKS: u64 = 101;
+const RETREAT_RADIUS: i32 = 8 * Q16_ONE;
 
 pub fn input_for_tick(seed: u32, tick: u64) -> InputFrame {
     let mut value = seed ^ tick as u32 ^ (tick >> 32) as u32;
@@ -32,9 +34,44 @@ pub fn input_for_tick(seed: u32, tick: u64) -> InputFrame {
 }
 
 pub fn input_for_state(state: &GameState) -> InputFrame {
+    if state.tick <= BOUNDARY_APPROACH_TICKS {
+        return InputFrame {
+            thrust: true,
+            fire: true,
+            gravity_burst: state.combat.burst_charge >= GRAVITY_BURST_CHARGE_REQUIRED,
+            ..InputFrame::default()
+        };
+    }
+
+    if state.arena.warned
+        && distance_squared(state.skiff.x, state.skiff.y, 0, 0) > i128::from(RETREAT_RADIUS).pow(2)
+    {
+        let desired = heading_to(
+            state.skiff.x.saturating_neg(),
+            state.skiff.y.saturating_neg(),
+        );
+        let difference = desired.wrapping_sub(state.skiff.heading) as i16;
+        let aligned = difference.unsigned_abs() <= AIM_TOLERANCE as u16;
+        return InputFrame {
+            turn: if aligned {
+                0
+            } else if difference < 0 {
+                -1
+            } else {
+                1
+            },
+            thrust: aligned,
+            brake: !aligned,
+            gravity_burst: state.combat.burst_charge >= GRAVITY_BURST_CHARGE_REQUIRED,
+            ..InputFrame::default()
+        };
+    }
+
     let Some(target) = nearest_meteor(state) else {
         let wandering = input_for_tick(state.rng_state, state.tick);
         return InputFrame {
+            thrust: false,
+            brake: true,
             fire: false,
             gravity_burst: state.combat.burst_charge >= GRAVITY_BURST_CHARGE_REQUIRED,
             ..wandering
@@ -52,13 +89,11 @@ pub fn input_for_state(state: &GameState) -> InputFrame {
     } else {
         1
     };
-    let distance = wrapped_distance_squared(target.x, target.y, state.skiff.x, state.skiff.y);
-    let near = distance < i128::from(8 * Q16_ONE).pow(2);
     InputFrame {
         turn,
-        thrust: !near && !state.tick.is_multiple_of(3),
-        brake: near && state.tick.is_multiple_of(4),
-        fire: !state.tick.is_multiple_of(7) || turn == 0,
+        thrust: false,
+        brake: true,
+        fire: true,
         gravity_burst: state.combat.burst_charge >= GRAVITY_BURST_CHARGE_REQUIRED,
         pause: false,
         start: false,

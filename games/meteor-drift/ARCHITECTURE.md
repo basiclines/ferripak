@@ -19,6 +19,7 @@ implemented in their own lanes after this architecture is approved.
 | Module | Public types and functions | Contract |
 | --- | --- | --- |
 | `gameplay::state` | `GameState`, `ArenaState`, `CombatState`, `BotState`, `EntityPools`, `GameMode`, `InputFrame`, `GameSnapshot`, `GameEvent` | Owns serializable deterministic simulation values. `GameState` groups arena radius/timing under `ArenaState`, combo/cooldowns/charge under `CombatState`, autoplay mode/timer under `BotState`, and meteor/shot/core collections under `EntityPools`; entity values remain in `Skiff`, `Meteor`, `Shot`, and `GravityCore`. |
+| `gameplay::input` | `PAUSE_BUTTON`, `FIRE_BUTTON`, `BURST_BUTTON`, `SELECT_BUTTON`, `START_BUTTON`, `has_player_input`, `edges`, `mask` | Owns RetroPad button masks, pressed-edge detection, and player-input presence checks. |
 | `gameplay::entities` | `Skiff`, `Meteor`, `Shot`, `GravityCore` | Owns simulation entity data only; no presentation or host handles. |
 | `gameplay::rules` | `step(&mut GameState, InputFrame) -> GameSnapshot` | Advances one deterministic tick and returns the read-only presentation snapshot. |
 | `gameplay::physics` | `apply_controls(&mut Skiff, InputFrame)` and brake scale constants | Applies input-driven motion using named tuning values. |
@@ -71,6 +72,7 @@ src/
   gameplay/
     mod.rs
     state.rs
+    input.rs
     entities.rs
     rules.rs
     physics.rs

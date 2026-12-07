@@ -11,6 +11,7 @@ members = [
     "slipstream-raylib",
     "prism-breaker",
     "snake-fx",
+    "starfall-bastion",
     "wasm-cube-ferripak",
 ]
 # Bare host tests exclude raylib cartridges, which only build for wasm32.

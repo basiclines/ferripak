@@ -21,7 +21,7 @@ mod cartridge {
         visuals::Visuals,
     };
     use ferripak::Game;
-    use ferripak::button::SELECT;
+    use ferripak::button::{R3, SELECT};
     use raylib::InitWindow;
 
     struct TetradWell {
@@ -36,6 +36,7 @@ mod cartridge {
         fn start() -> Self {
             InitWindow();
             ferripak::set_button_label(0, SELECT, "Cycle FX Quality");
+            ferripak::set_button_label(0, R3, "Toggle Reduced Motion");
             let mut saved = [0; HIGH_SCORE_LEN];
             let saved_len = ferripak::save::read(&mut saved);
             let saved = &saved[..saved_len.min(HIGH_SCORE_LEN)];

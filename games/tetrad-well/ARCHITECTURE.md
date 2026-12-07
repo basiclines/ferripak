@@ -1,10 +1,9 @@
 # Tetrad Well 3D Architecture
 
 This document defines the module boundaries for the research in
-[`RESEARCH.md`](RESEARCH.md). The gameplay simulation and TWD3 v1 save codec
-are implemented under `src/gameplay/`; rendering, audio, and full presentation
-remain scaffolded, so this is not yet a playable game or a platform-parity
-claim.
+[`RESEARCH.md`](RESEARCH.md). The gameplay simulation, TWD3 v1 save codec and
+four-tier renderer are implemented under `src/`; audio and remaining
+presentation are still in progress. This is not a platform-parity claim.
 
 ## Ownership
 
@@ -27,6 +26,21 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
 - `gameplay/` is deterministic domain code: no `raylib`, `visuals`, wall-clock
   reads, or rendering callbacks.
 - `visuals/` may read `&GameSnapshot`; it must not mutate gameplay state.
+- `visuals::Visuals::draw` selects Low, Medium, High or Ultra from the Core
+  quality setting, defaults to High, and cycles locally with Select. A
+  post-processing or shader resource failure lowers the active tier and
+  identifies the fallback in the HUD.
+- R3 toggles reduced motion without adding gameplay input or save-state data.
+  When enabled, Ultra camera orbit, animated light pulses, background sway and
+  clear sparkles stop; the HUD shows the setting and R3's Controls label names
+  the toggle.
+- Low renders the lit well directly; Medium adds quarter-resolution bloom and
+  grading; High adds a half-resolution reflection target and bloom; Ultra
+  keeps High effects and adds detailed mineral meshes, metallic highlights,
+  soft contact shadows and restrained camera motion.
+- Visual render targets are recreated on resolution changes and released with
+  their shaders and models. The read-only snapshot remains the only gameplay
+  input to rendering.
 - `fx_audio/` maps domain events to bounded sound samples and camera/effect
   presentation state. It does not own gameplay rules or rendering resources.
 - `lib.rs` owns host input/option synchronization and orchestrates calls into

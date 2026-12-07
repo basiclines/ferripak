@@ -5,7 +5,7 @@ pub mod visuals;
 #[cfg(target_arch = "wasm32")]
 mod cartridge {
     use super::{
-        fx_audio::FxAudio,
+        fx_audio::{FxAudio, play_batch},
         gameplay::{
             Gameplay, InputFrame,
             entities::{
@@ -21,7 +21,7 @@ mod cartridge {
         visuals::Visuals,
     };
     use ferripak::Game;
-    use ferripak::button::{R3, SELECT};
+    use ferripak::button::{L3, R3, SELECT};
     use raylib::InitWindow;
 
     struct TetradWell {
@@ -36,6 +36,7 @@ mod cartridge {
         fn start() -> Self {
             InitWindow();
             ferripak::set_button_label(0, SELECT, "Cycle FX Quality");
+            ferripak::set_button_label(0, L3, "Toggle Camera Mode");
             ferripak::set_button_label(0, R3, "Toggle Reduced Motion");
             let mut saved = [0; HIGH_SCORE_LEN];
             let saved_len = ferripak::save::read(&mut saved);
@@ -112,8 +113,21 @@ mod cartridge {
             if snapshot.best_score > previous_best {
                 ferripak::save::write(&encode_high_score(snapshot.best_score));
             }
-            self.visuals.draw(&snapshot);
-            self.fx_audio.update();
+            let events = self.gameplay.events();
+            self.visuals.update(&snapshot, events, buttons);
+            let cues = self.fx_audio.update(
+                events,
+                &snapshot,
+                buttons,
+                self.visuals.reduced_motion(),
+                ferripak::camera_mode(),
+            );
+            play_batch(&cues);
+            self.visuals.draw(
+                &snapshot,
+                self.fx_audio.camera_pose(),
+                self.fx_audio.camera_mode(),
+            );
         }
 
         fn save_state(&self) -> Option<Vec<u8>> {

@@ -2,15 +2,17 @@
 
 This document defines the module boundaries for the research in
 [`RESEARCH.md`](RESEARCH.md). The gameplay simulation, TWD3 v1 save codec and
-four-tier renderer are implemented under `src/`; audio and remaining
-presentation are still in progress. This is not a platform-parity claim.
+four-tier renderer, event-driven audio synthesis, camera modes and presentation
+FX are implemented under `src/`. Remaining QA includes the deterministic
+1,800-frame bot trace and four-tier screenshots; broader platform/frontend
+parity remains unverified.
 
 ## Ownership
 
 | Domain | Owner | Modules |
 | --- | --- | --- |
 | Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,actions,progression,stages,bot,bot::tuning,save}` |
-| Rendering | Visual Artist | `visuals::{scene,meshes,shaders,postfx,hud}` |
+| Rendering | Visual Artist; Sound and FX owns presentation effects | `visuals::{scene,meshes,shaders,postfx,hud,effects}` |
 | Sound and presentation FX | Sound and FX | `fx_audio::{synth,camera}` |
 
 `gameplay::actions` owns input-driven movement, shard rotation and hold, gravity
@@ -26,6 +28,9 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
 - `gameplay/` is deterministic domain code: no `raylib`, `visuals`, wall-clock
   reads, or rendering callbacks.
 - `visuals/` may read `&GameSnapshot`; it must not mutate gameplay state.
+- `visuals::effects::VisualEffects` reads the gameplay snapshot and event flags
+  to update particle and flash presentation state only. It never mutates the
+  simulation.
 - `visuals::Visuals::draw` selects Low, Medium, High or Ultra from the Core
   quality setting, defaults to High, and cycles locally with Select. A
   post-processing or shader resource failure lowers the active tier and
@@ -64,9 +69,10 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
   progress.
 - `visuals::Visuals::draw(&GameSnapshot)` consumes snapshots without changing
   them. Its implementation owns and explicitly releases any GPU resources.
-- `fx_audio::SoundEvent` is the event vocabulary; `FxAudio` owns presentation
-  cooldowns and `CameraMode`. Synthesis consumes events and returns bounded
-  samples; only the wasm host adapter schedules them through the SDK.
+- `gameplay::entities::GameEvent` defines the event vocabulary; `synth` and
+  `camera` consume its event flags directly. `FxAudio` owns presentation
+  cooldowns and `CameraMode`; synthesis returns bounded sound cues, and only
+  the wasm host adapter schedules them through the SDK.
 - No public traits are needed in this scaffold. Keep domain-facing APIs small
   and value-oriented; introduce traits only for a concrete tested seam.
 
@@ -107,6 +113,7 @@ src/
     shaders.rs
     postfx.rs
     hud.rs
+    effects.rs
   fx_audio/
     mod.rs
     synth.rs

@@ -5,6 +5,7 @@ use crate::gameplay::{
 };
 use crate::visuals::{
     FxQuality,
+    effects::VisualEffects,
     meshes::{CELL_SIZE, FLOOR_Y, Meshes, cell_center},
     shaders,
 };
@@ -139,6 +140,7 @@ impl World {
         quality: FxQuality,
         reflection: Option<Texture>,
         reduced_motion: bool,
+        effects: &VisualEffects,
     ) {
         let colors = palette(snapshot.stage);
         ClearBackground(Color::hex(colors.sky));
@@ -169,7 +171,24 @@ impl World {
         );
         self.draw_backdrop(snapshot.frame, quality, colors, reduced_motion);
         self.draw_arena(snapshot, quality, reduced_motion);
+        self.draw_particles(effects, quality, colors);
         EndMode3D();
+    }
+
+    fn draw_particles(&self, effects: &VisualEffects, quality: FxQuality, colors: Palette) {
+        self.program
+            .surface(0.08, 0.18, rgb_linear(colors.light), false);
+        for particle in effects.particles().take(quality.particle_budget()) {
+            let fade = particle.life as f32 / particle.lifetime.max(1) as f32;
+            self.meshes.draw_sphere(
+                particle.position,
+                0.035 + fade * 0.045,
+                Color {
+                    a: (fade * 220.0) as u8,
+                    ..Color::hex(colors.accent)
+                },
+            );
+        }
     }
 
     fn draw_backdrop(&self, frame: u64, quality: FxQuality, colors: Palette, reduced_motion: bool) {

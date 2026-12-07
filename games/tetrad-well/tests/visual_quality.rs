@@ -7,6 +7,10 @@ fn all_four_presets_have_distinct_labels_and_cycle_in_order() {
     let labels: Vec<_> = qualities.into_iter().map(FxQuality::label).collect();
 
     assert_eq!(labels, ["FX LOW", "FX MEDIUM", "FX HIGH", "FX ULTRA"]);
+    assert_eq!(
+        qualities.map(FxQuality::uses_post_processing),
+        [false, true, true, true]
+    );
     for pair in qualities.windows(2) {
         assert_eq!(pair[0].next(), pair[1]);
     }

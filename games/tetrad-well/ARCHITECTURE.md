@@ -10,9 +10,13 @@ claim.
 
 | Domain | Owner | Modules |
 | --- | --- | --- |
-| Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,stages,bot,save}` |
+| Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,actions,progression,stages,bot,save}` |
 | Rendering | Visual Artist | `visuals::{scene,meshes,shaders,postfx,hud}` |
 | Sound and presentation FX | Sound and FX | `fx_audio::{synth,camera}` |
+
+`gameplay::actions` owns input-driven movement, shard rotation and hold, gravity
+redirection, and shockwaves. `gameplay::progression` owns gravity and lock
+timing, lock resolution, clear/cascade scoring, and stage advancement.
 
 `src/lib.rs` is a thin Ferripak adapter. It translates host input and lifecycle
 calls, advances gameplay, and passes an immutable `&GameSnapshot` to visuals.

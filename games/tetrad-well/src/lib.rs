@@ -4,7 +4,22 @@ pub mod visuals;
 
 #[cfg(target_arch = "wasm32")]
 mod cartridge {
-    use super::{fx_audio::FxAudio, gameplay::Gameplay, visuals::Visuals};
+    use super::{
+        fx_audio::FxAudio,
+        gameplay::{
+            Gameplay, InputFrame,
+            entities::{
+                INPUT_HARD_DROP, INPUT_HOLD, INPUT_MOVE_NEG_U, INPUT_MOVE_NEG_V, INPUT_MOVE_POS_U,
+                INPUT_MOVE_POS_V, INPUT_ROTATE_GRAVITY, INPUT_ROTATE_SHARD, INPUT_SELECT,
+                INPUT_SHOCKWAVE, INPUT_SOFT_DROP, INPUT_START,
+            },
+            save::{
+                HIGH_SCORE_LEN, STATE_CAPACITY as GAME_STATE_CAPACITY, decode_high_score,
+                encode_high_score,
+            },
+        },
+        visuals::Visuals,
+    };
     use ferripak::Game;
     use ferripak::button::SELECT;
     use raylib::InitWindow;
@@ -16,20 +31,112 @@ mod cartridge {
     }
 
     impl Game for TetradWell {
+        const STATE_CAPACITY: usize = GAME_STATE_CAPACITY;
+
         fn start() -> Self {
             InitWindow();
             ferripak::set_button_label(0, SELECT, "Cycle FX Quality");
+            let mut saved = [0; HIGH_SCORE_LEN];
+            let saved_len = ferripak::save::read(&mut saved);
+            let saved = &saved[..saved_len.min(HIGH_SCORE_LEN)];
+            let best_score = if saved.iter().all(|byte| *byte == 0) {
+                0
+            } else {
+                match decode_high_score(saved) {
+                    Ok(score) => score,
+                    Err(error) => {
+                        ferripak::trace(&format!("Rejected Tetrad Well high score: {error:?}"));
+                        0
+                    }
+                }
+            };
+            let mut gameplay = Gameplay::new();
+            gameplay.set_best_score(best_score);
             Self {
-                gameplay: Gameplay::new(),
+                gameplay,
                 visuals: Visuals::new(),
                 fx_audio: FxAudio::new(),
             }
         }
 
         fn update(&mut self) {
-            let snapshot = self.gameplay.tick();
+            let buttons = ferripak::buttons(0);
+            let (stick_x, stick_y) = ferripak::stick_left(0);
+            let stick_x = ferripak::apply_deadzone(stick_x, 0.35);
+            let stick_y = ferripak::apply_deadzone(stick_y, 0.35);
+            let mut input_buttons = 0;
+            if buttons & ferripak::button::UP != 0 {
+                input_buttons |= INPUT_MOVE_NEG_U;
+            }
+            if buttons & ferripak::button::DOWN != 0 {
+                input_buttons |= INPUT_MOVE_POS_U;
+            }
+            if buttons & ferripak::button::LEFT != 0 {
+                input_buttons |= INPUT_MOVE_NEG_V;
+            }
+            if buttons & ferripak::button::RIGHT != 0 {
+                input_buttons |= INPUT_MOVE_POS_V;
+            }
+            if stick_x.abs() >= stick_y.abs() {
+                if stick_x < 0.0 {
+                    input_buttons |= INPUT_MOVE_NEG_V;
+                } else if stick_x > 0.0 {
+                    input_buttons |= INPUT_MOVE_POS_V;
+                }
+            } else if stick_y < 0.0 {
+                input_buttons |= INPUT_MOVE_NEG_U;
+            } else if stick_y > 0.0 {
+                input_buttons |= INPUT_MOVE_POS_U;
+            }
+            input_buttons |= ((buttons & ferripak::button::A != 0) as u16) * INPUT_ROTATE_SHARD
+                | ((buttons & ferripak::button::B != 0) as u16) * INPUT_HOLD
+                | ((buttons & ferripak::button::X != 0) as u16) * INPUT_ROTATE_GRAVITY
+                | ((buttons & ferripak::button::Y != 0) as u16) * INPUT_SHOCKWAVE
+                | ((buttons & ferripak::button::L != 0) as u16) * INPUT_SOFT_DROP
+                | ((buttons & ferripak::button::R != 0) as u16) * INPUT_HARD_DROP
+                | ((buttons & ferripak::button::START != 0) as u16) * INPUT_START
+                | ((buttons & SELECT != 0) as u16) * INPUT_SELECT;
+            let input = InputFrame {
+                buttons: input_buttons,
+            };
+            if input_buttons != 0 {
+                self.gameplay.disable_bot();
+            }
+            let previous_best = self.gameplay.snapshot().best_score;
+            let snapshot = if input_buttons == 0 && self.gameplay.bot_active() {
+                self.gameplay.tick()
+            } else {
+                self.gameplay.tick_with_input(input)
+            };
+            if snapshot.best_score > previous_best {
+                ferripak::save::write(&encode_high_score(snapshot.best_score));
+            }
             self.visuals.draw(&snapshot);
             self.fx_audio.update();
+        }
+
+        fn save_state(&self) -> Option<Vec<u8>> {
+            Some(self.gameplay.save_state())
+        }
+
+        fn load_state(&mut self, data: &[u8]) -> bool {
+            let persistent_best = self.gameplay.snapshot().best_score;
+            match self.gameplay.load_state(data) {
+                Ok(()) => {
+                    self.gameplay.set_best_score(persistent_best);
+                    let best_score = self.gameplay.snapshot().best_score;
+                    if best_score > persistent_best {
+                        ferripak::save::write(&encode_high_score(best_score));
+                    }
+                    self.visuals = Visuals::new();
+                    self.fx_audio = FxAudio::new();
+                    true
+                }
+                Err(error) => {
+                    ferripak::trace(&format!("Rejected Tetrad Well save state: {error:?}"));
+                    false
+                }
+            }
         }
     }
 

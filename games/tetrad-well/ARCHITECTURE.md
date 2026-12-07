@@ -1,17 +1,22 @@
 # Tetrad Well 3D Architecture
 
-This scaffold proposes the module boundaries for the research in
-[`RESEARCH.md`](RESEARCH.md). It is an architecture-review candidate, not a
-playable game. Gameplay rules, rendering, audio, and the final save format are
-left for their owning lanes after Architect approval.
+This document defines the module boundaries for the research in
+[`RESEARCH.md`](RESEARCH.md). The gameplay simulation and TWD3 v1 save codec
+are implemented under `src/gameplay/`; rendering, audio, and full presentation
+remain scaffolded, so this is not yet a playable game or a platform-parity
+claim.
 
 ## Ownership
 
 | Domain | Owner | Modules |
 | --- | --- | --- |
-| Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,stages,bot,save}` |
+| Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,actions,progression,stages,bot,bot::tuning,save}` |
 | Rendering | Visual Artist | `visuals::{scene,meshes,shaders,postfx,hud}` |
 | Sound and presentation FX | Sound and FX | `fx_audio::{synth,camera}` |
+
+`gameplay::actions` owns input-driven movement, shard rotation and hold, gravity
+redirection, and shockwaves. `gameplay::progression` owns gravity and lock
+timing, lock resolution, clear/cascade scoring, and stage advancement.
 
 `src/lib.rs` is a thin Ferripak adapter. It translates host input and lifecycle
 calls, advances gameplay, and passes an immutable `&GameSnapshot` to visuals.
@@ -37,9 +42,12 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
   deterministic frame and returns a `GameSnapshot`; `snapshot()` returns the
   same read-only projection without advancing simulation. `GameMode` and
   `GameSnapshot` are gameplay-owned value types.
-- `gameplay::save::{SaveState, SaveError}` own the provisional save-codec
-  boundary. Replace its schema with the researched v1 format before gameplay
-  implementation; do not make renderer or audio state part of the save.
+- `gameplay::save` owns the TWD3 v1 save-state codec and TWH1 high-score
+  record. Save states contain a 20-byte header and 416-byte deterministic
+  payload; persistent high scores use Ferripak save RAM. Presentation state is
+  never serialized. Since combo is capped at 255, its 16-bit payload word uses
+  the low byte for combo and the high byte for the current 0-9 stage-layer
+  progress.
 - `visuals::Visuals::draw(&GameSnapshot)` consumes snapshots without changing
   them. Its implementation owns and explicitly releases any GPU resources.
 - `fx_audio::SoundEvent` is the event vocabulary; `FxAudio` owns presentation
@@ -56,10 +64,9 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
 - Keep `src/lib.rs` at or below 180 lines.
 - Put tests in `tests/*.rs`; do not put inline `#[cfg(test)]` modules or
   `#[test]` functions in production `src/**/*.rs` files.
-- The initial integration tests validate public gameplay access and the
-  provisional save-codec seam. The codec is not the final format: before
-  gameplay is implemented, replace or extend it to satisfy the versioned
-  `TWD3` format and validation requirements in `RESEARCH.md`.
+- Integration tests cover deterministic rules, bot progress, save-state
+  validation and round trips. Keep new tests in the cartridge's `tests/`
+  directory.
 
 ## Proposed source layout
 
@@ -72,8 +79,12 @@ src/
     entities.rs
     rules.rs
     physics.rs
+    actions.rs
+    progression.rs
     stages.rs
     bot.rs
+    bot/
+      tuning.rs
     save.rs
   visuals/
     mod.rs
@@ -87,6 +98,7 @@ src/
     synth.rs
     camera.rs
 tests/
-  gameplay_smoke.rs
+  gameplay_rules.rs
+  bot_determinism.rs
   save_roundtrip.rs
 ```

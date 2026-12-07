@@ -51,9 +51,9 @@ impl Gameplay {
     fn repeat_axis(&mut self, direction: i8, is_u: bool, pressed: u16) {
         if direction == 0 {
             if is_u {
-                self.repeat_u = 0;
+                self.timing.repeat_u = 0;
             } else {
-                self.repeat_v = 0;
+                self.timing.repeat_v = 0;
             }
             return;
         }
@@ -68,15 +68,19 @@ impl Gameplay {
         } else {
             INPUT_MOVE_POS_V
         };
-        let repeat = if is_u { self.repeat_u } else { self.repeat_v };
+        let repeat = if is_u {
+            self.timing.repeat_u
+        } else {
+            self.timing.repeat_v
+        };
         let due = pressed & mask != 0
             || repeat == 0
             || repeat >= HORIZONTAL_REPEAT_DELAY
                 && (repeat - HORIZONTAL_REPEAT_DELAY) % HORIZONTAL_REPEAT_RATE == 0;
         if is_u {
-            self.repeat_u = repeat.saturating_add(1);
+            self.timing.repeat_u = repeat.saturating_add(1);
         } else {
-            self.repeat_v = repeat.saturating_add(1);
+            self.timing.repeat_v = repeat.saturating_add(1);
         }
         if due {
             self.try_move(direction, is_u);
@@ -84,32 +88,32 @@ impl Gameplay {
     }
 
     pub(super) fn try_move(&mut self, direction: i8, is_u: bool) {
-        let Some(mut piece) = self.active else {
+        let Some(mut piece) = self.well.active else {
             return;
         };
-        let grounded = !self.can_step(piece, self.gravity.delta());
+        let grounded = !self.can_step(piece, self.well.gravity.delta());
         let delta = if is_u {
             Coord::new(0, direction, 0)
-        } else if self.gravity.axis() == 0 {
+        } else if self.well.gravity.axis() == 0 {
             Coord::new(0, 0, direction)
         } else {
             Coord::new(direction, 0, 0)
         };
         piece.anchor = piece.anchor.shifted(delta);
-        if can_place(&self.board, piece, self.gravity) {
-            self.active = Some(piece);
+        if can_place(&self.well.board, piece, self.well.gravity) {
+            self.well.active = Some(piece);
             self.emit(GameEvent::Moved);
             self.reset_lock_if_allowed(grounded);
         }
     }
 
     pub(super) fn rotate_active(&mut self) {
-        let Some(mut piece) = self.active else {
+        let Some(mut piece) = self.well.active else {
             return;
         };
-        let grounded = !self.can_step(piece, self.gravity.delta());
+        let grounded = !self.can_step(piece, self.well.gravity.delta());
         piece.orientation = piece.orientation.wrapping_add(1) & 3;
-        let lateral = if self.gravity.axis() == 0 {
+        let lateral = if self.well.gravity.axis() == 0 {
             Coord::new(0, 0, 1)
         } else {
             Coord::new(1, 0, 0)
@@ -125,72 +129,73 @@ impl Gameplay {
         ];
         if let Some(offset) = candidates.into_iter().find(|offset| {
             can_place(
-                &self.board,
+                &self.well.board,
                 piece.at_anchor(piece.anchor.shifted(*offset)),
-                self.gravity,
+                self.well.gravity,
             )
         }) {
             piece.anchor = piece.anchor.shifted(offset);
-            self.active = Some(piece);
+            self.well.active = Some(piece);
             self.emit(GameEvent::ShardRotated);
             self.reset_lock_if_allowed(grounded);
         }
     }
 
     fn hold_active(&mut self) {
-        if self.hold_used {
+        if self.queue.hold_used {
             return;
         }
-        let Some(mut current) = self.active.take() else {
+        let Some(mut current) = self.well.active.take() else {
             return;
         };
         current.orientation = 0;
         current.anchor = self.spawn_anchor();
-        let replacement = self.held.take().unwrap_or_else(|| self.take_piece());
-        self.held = Some(current);
+        let replacement = self.well.held.take().unwrap_or_else(|| self.take_piece());
+        self.well.held = Some(current);
         let spawned = self.spawn_piece(replacement);
-        if can_place(&self.board, spawned, self.gravity) {
-            self.active = Some(spawned);
+        if can_place(&self.well.board, spawned, self.well.gravity) {
+            self.well.active = Some(spawned);
         } else {
-            self.active = None;
-            self.mode = GameMode::GameOver;
+            self.well.active = None;
+            self.run.mode = GameMode::GameOver;
             self.emit(GameEvent::GameOver);
         }
-        self.hold_used = true;
-        self.lock_frames = 0;
-        self.lock_resets = 0;
-        self.bot_target = None;
+        self.queue.hold_used = true;
+        self.timing.lock_frames = 0;
+        self.timing.lock_resets = 0;
+        self.bot.target = None;
         self.emit(GameEvent::Held);
     }
 
     fn rotate_gravity(&mut self) {
-        if self.rotation_cooldown != 0 || self.mode != GameMode::Playing {
+        if self.timing.rotation_cooldown != 0 || self.run.mode != GameMode::Playing {
             return;
         }
-        let Some(mut active) = self.active else {
+        let Some(mut active) = self.well.active else {
             return;
         };
-        self.gravity = self.gravity.next();
-        self.bot_target = None;
+        self.well.gravity = self.well.gravity.next();
+        self.bot.target = None;
         self.emit(GameEvent::GravityChanged);
-        self.rotation_cooldown = GRAVITY_ROTATION_COOLDOWN;
-        super::physics::move_board_with_gravity(&mut self.board, self.gravity);
+        self.timing.rotation_cooldown = GRAVITY_ROTATION_COOLDOWN;
+        super::physics::move_board_with_gravity(&mut self.well.board, self.well.gravity);
         active.anchor = self.spawn_anchor();
         active.orientation = 0;
-        if can_place(&self.board, active, self.gravity) {
-            self.active = Some(active);
+        if can_place(&self.well.board, active, self.well.gravity) {
+            self.well.active = Some(active);
         } else {
-            self.mode = GameMode::GameOver;
-            self.active = None;
+            self.run.mode = GameMode::GameOver;
+            self.well.active = None;
             self.emit(GameEvent::GameOver);
             return;
         }
-        let cleared = super::physics::complete_layers(&self.board, self.gravity).len() as u8;
+        let cleared =
+            super::physics::complete_layers(&self.well.board, self.well.gravity).len() as u8;
         if cleared > 0 {
             self.emit(GameEvent::LayerCleared);
-            self.clear_layers = cleared;
-            self.clear_timer = super::rules::CLEAR_ANIMATION_FRAMES;
-            self.mode = GameMode::StageClear;
+            self.timing.clear_layers = cleared;
+            self.timing.clear_timer = super::rules::CLEAR_ANIMATION_FRAMES;
+            self.run.mode = GameMode::StageClear;
         }
     }
 
@@ -199,14 +204,15 @@ impl Gameplay {
             return;
         }
         let Some(landing) = self
+            .well
             .active
-            .map(|piece| landing_shard(&self.board, piece, self.gravity))
+            .map(|piece| landing_shard(&self.well.board, piece, self.well.gravity))
         else {
             return;
         };
-        let cells = shard_cells(landing, self.gravity);
+        let cells = shard_cells(landing, self.well.gravity);
         let (sum_u, sum_v) = cells.iter().fold((0i16, 0i16), |(u, v), cell| {
-            if self.gravity.axis() == 0 {
+            if self.well.gravity.axis() == 0 {
                 (u + i16::from(cell.y), v + i16::from(cell.z))
             } else {
                 (u + i16::from(cell.y), v + i16::from(cell.x))
@@ -214,35 +220,35 @@ impl Gameplay {
         });
         let center_u = (sum_u / 4) as i8;
         let center_v = (sum_v / 4) as i8;
-        let axis = if self.gravity.axis() == 0 {
+        let axis = if self.well.gravity.axis() == 0 {
             cells[0].x
         } else {
             cells[0].z
         };
         for du in -1..=1 {
             for dv in -1..=1 {
-                let cell = if self.gravity.axis() == 0 {
+                let cell = if self.well.gravity.axis() == 0 {
                     Coord::new(axis, center_u + du, center_v + dv)
                 } else {
                     Coord::new(center_v + dv, center_u + du, axis)
                 };
-                self.board.set(cell, false);
+                self.well.board.set(cell, false);
             }
         }
-        resolve_cascades(&mut self.board, self.gravity);
-        self.charge = 0;
-        self.bot_target = None;
+        resolve_cascades(&mut self.well.board, self.well.gravity);
+        self.progression.charge = 0;
+        self.bot.target = None;
         self.emit(GameEvent::Shockwave);
     }
 
     fn hard_drop(&mut self) {
-        let Some(piece) = self.active else {
+        let Some(piece) = self.well.active else {
             return;
         };
-        let landing = landing_shard(&self.board, piece, self.gravity);
+        let landing = landing_shard(&self.well.board, piece, self.well.gravity);
         let distance = (piece.anchor.x - landing.anchor.x).unsigned_abs() as u64
             + (piece.anchor.z - landing.anchor.z).unsigned_abs() as u64;
-        self.score = self.score.saturating_add(distance * 2);
+        self.progression.score = self.progression.score.saturating_add(distance * 2);
         self.emit(GameEvent::HardDrop);
         self.lock_piece(landing);
     }

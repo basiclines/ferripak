@@ -32,7 +32,7 @@ impl AttractBot {
     }
 
     pub fn tick(&mut self, game: &mut Gameplay) -> GameSnapshot {
-        game.bot_active = true;
+        game.bot.active = true;
         let input = input_for_seed(game, self.seed);
         let snapshot = game.tick_with_input(input);
         self.ticks = self.ticks.saturating_add(1);
@@ -49,28 +49,28 @@ struct Target {
 }
 
 pub(crate) fn input_for(game: &mut Gameplay) -> InputFrame {
-    let seed = game.bot_rng_state;
+    let seed = game.bot.rng_state;
     input_for_seed(game, seed)
 }
 
 fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
-    if matches!(game.mode, GameMode::GameOver | GameMode::Title) {
+    if matches!(game.run.mode, GameMode::GameOver | GameMode::Title) {
         return button(INPUT_START);
     }
-    if game.mode != GameMode::Playing {
+    if game.run.mode != GameMode::Playing {
         return InputFrame::default();
     }
-    if game.charge >= 4 && game.bag_cursor % 7 == 0 {
+    if game.progression.charge >= 4 && game.queue.bag_cursor % 7 == 0 {
         return edge_or_release(game, INPUT_SHOCKWAVE);
     }
-    if game.rotation_cooldown == 0 && game.frame % 480 == 3 {
+    if game.timing.rotation_cooldown == 0 && game.run.frame % 480 == 3 {
         return edge_or_release(game, INPUT_ROTATE_GRAVITY);
     }
 
-    let Some(active) = game.active else {
+    let Some(active) = game.well.active else {
         return InputFrame::default();
     };
-    let target = match game.bot_target {
+    let target = match game.bot.target {
         Some(shard) => Target {
             orientation: shard.orientation,
             anchor: shard.anchor,
@@ -81,7 +81,7 @@ fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
             let Some(target) = choose_target(game, active, seed) else {
                 return edge_or_release(game, INPUT_HARD_DROP);
             };
-            game.bot_target = Some(Shard {
+            game.bot.target = Some(Shard {
                 orientation: target.orientation,
                 anchor: target.anchor,
                 ..active
@@ -103,11 +103,11 @@ fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
         };
         return edge_or_release(game, mask);
     }
-    let current_v = match game.gravity.axis() {
+    let current_v = match game.well.gravity.axis() {
         0 => active.anchor.z,
         _ => active.anchor.x,
     };
-    let target_v = match game.gravity.axis() {
+    let target_v = match game.well.gravity.axis() {
         0 => target.anchor.z,
         _ => target.anchor.x,
     };
@@ -123,8 +123,8 @@ fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
 }
 
 fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
-    let axis = game.gravity.axis();
-    let boundary = match game.gravity {
+    let axis = game.well.gravity.axis();
+    let boundary = match game.well.gravity {
         Gravity::PositiveX | Gravity::PositiveZ => 7,
         Gravity::NegativeX | Gravity::NegativeZ => 0,
     };
@@ -144,21 +144,21 @@ fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
                     orientation,
                     ..piece
                 };
-                if !can_place(&game.board, candidate, game.gravity) {
+                if !can_place(&game.well.board, candidate, game.well.gravity) {
                     continue;
                 }
-                let cells = shard_cells(candidate, game.gravity);
+                let cells = shard_cells(candidate, game.well.gravity);
                 let mut score = placement_score(game, &cells);
                 if frontier_count >= 48 {
-                    let mut projected = game.board;
-                    if !place_shard(&mut projected, candidate, game.gravity) {
+                    let mut projected = game.well.board;
+                    if !place_shard(&mut projected, candidate, game.well.gravity) {
                         continue;
                     }
                     if frontier_count + 4 == 128 {
-                        clear_complete_layers(&mut projected, game.gravity);
+                        clear_complete_layers(&mut projected, game.well.gravity);
                     }
                     if let Some(next) = next_piece {
-                        if !frontier_has_placement(&projected, next, game.gravity) {
+                        if !frontier_has_placement(&projected, next, game.well.gravity) {
                             score -= 20_000;
                         }
                     }
@@ -183,7 +183,7 @@ fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
         }
     }
     best.or_else(|| {
-        let landing = landing_shard(&game.board, piece, game.gravity);
+        let landing = landing_shard(&game.well.board, piece, game.well.gravity);
         Some(Target {
             orientation: landing.orientation,
             anchor: landing.anchor,
@@ -194,24 +194,24 @@ fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
 }
 
 fn following_piece(game: &Gameplay) -> Option<Shard> {
-    if let Some(piece) = game.bag.get(game.bag_cursor as usize) {
+    if let Some(piece) = game.queue.bag.get(game.queue.bag_cursor as usize) {
         return Some(*piece);
     }
-    Some(super::stages::shuffled_bag(game.rng_state).0[0])
+    Some(super::stages::shuffled_bag(game.queue.rng_state).0[0])
 }
 
 fn frontier_occupancy(game: &Gameplay) -> u32 {
-    let boundary = match game.gravity {
+    let boundary = match game.well.gravity {
         Gravity::PositiveX | Gravity::PositiveZ => 7,
         Gravity::NegativeX | Gravity::NegativeZ => 0,
     };
     (0..16)
         .flat_map(|y| (0..8).map(move |lateral| (y, lateral)))
         .filter(|(y, lateral)| {
-            if game.gravity.axis() == 0 {
-                game.board.contains(Coord::new(boundary, *y, *lateral))
+            if game.well.gravity.axis() == 0 {
+                game.well.board.contains(Coord::new(boundary, *y, *lateral))
             } else {
-                game.board.contains(Coord::new(*lateral, *y, boundary))
+                game.well.board.contains(Coord::new(*lateral, *y, boundary))
             }
         })
         .count() as u32
@@ -249,7 +249,7 @@ fn placement_score(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
     let mut column_add = [0i8; 8];
     for cell in cells {
         row_add[cell.y as usize] += 1;
-        let column = if game.gravity.axis() == 0 {
+        let column = if game.well.gravity.axis() == 0 {
             cell.z
         } else {
             cell.x
@@ -294,7 +294,7 @@ fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
             let occupied = plane_cell(game, y, lateral)
                 || cells.iter().any(|cell| {
                     cell.y == y
-                        && if game.gravity.axis() == 0 {
+                        && if game.well.gravity.axis() == 0 {
                             cell.z == lateral
                         } else {
                             cell.x == lateral
@@ -349,11 +349,11 @@ fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
 }
 
 fn plane_cell(game: &Gameplay, row: i8, column: i8) -> bool {
-    match (game.gravity.axis(), game.gravity.is_positive()) {
-        (0, true) => game.board.contains(Coord::new(7, row, column)),
-        (0, false) => game.board.contains(Coord::new(0, row, column)),
-        (_, true) => game.board.contains(Coord::new(column, row, 7)),
-        (_, false) => game.board.contains(Coord::new(column, row, 0)),
+    match (game.well.gravity.axis(), game.well.gravity.is_positive()) {
+        (0, true) => game.well.board.contains(Coord::new(7, row, column)),
+        (0, false) => game.well.board.contains(Coord::new(0, row, column)),
+        (_, true) => game.well.board.contains(Coord::new(column, row, 7)),
+        (_, false) => game.well.board.contains(Coord::new(column, row, 0)),
     }
 }
 
@@ -371,7 +371,7 @@ fn adjacent_cells(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
             ];
             neighbors
                 .iter()
-                .filter(|neighbor| game.board.contains(**neighbor))
+                .filter(|neighbor| game.well.board.contains(**neighbor))
                 .count() as i32
         })
         .sum()
@@ -389,7 +389,7 @@ fn completed_blocks(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
             ];
             if block
                 .iter()
-                .all(|point| game.board.contains(*point) || cells.contains(point))
+                .all(|point| game.well.board.contains(*point) || cells.contains(point))
             {
                 completed += 1;
             }
@@ -399,7 +399,7 @@ fn completed_blocks(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
 }
 
 fn plane_point(game: &Gameplay, y: i8, lateral: i8) -> Coord {
-    match (game.gravity.axis(), game.gravity.is_positive()) {
+    match (game.well.gravity.axis(), game.well.gravity.is_positive()) {
         (0, true) => Coord::new(7, y, lateral),
         (0, false) => Coord::new(0, y, lateral),
         (_, true) => Coord::new(lateral, y, 7),
@@ -408,7 +408,7 @@ fn plane_point(game: &Gameplay, y: i8, lateral: i8) -> Coord {
 }
 
 fn edge_or_release(game: &Gameplay, mask: u16) -> InputFrame {
-    if game.previous_buttons & (mask | RELEASE_MASK) != 0 {
+    if game.timing.previous_buttons & (mask | RELEASE_MASK) != 0 {
         InputFrame::default()
     } else {
         button(mask)

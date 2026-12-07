@@ -1,7 +1,9 @@
 use super::{
     entities::{BAG_SIZE, Board, Coord, GameMode, Gravity, Shard},
     physics::can_place,
-    state::Gameplay,
+    state::{
+        BotState, Gameplay, PieceQueueState, ProgressionState, RunState, TimingState, WellState,
+    },
 };
 
 pub const MAGIC: [u8; 4] = *b"TWD3";
@@ -96,46 +98,46 @@ pub(crate) fn decode_gameplay(bytes: &[u8]) -> Result<Gameplay, SaveError> {
 }
 
 fn encode_payload(game: &Gameplay, payload: &mut [u8; PAYLOAD_LEN]) {
-    payload[0] = game.mode as u8;
-    payload[1] = game.prior_mode as u8;
-    payload[2] = game.gravity as u8;
-    payload[3] = u8::from(game.hold_used) | (u8::from(game.bot_active) << 1);
-    put_u64(payload, 4, game.frame);
-    put_u64(payload, 12, game.score);
-    put_u64(payload, 20, game.best_score);
-    put_u16(payload, 28, game.stage);
+    payload[0] = game.run.mode as u8;
+    payload[1] = game.run.prior_mode as u8;
+    payload[2] = game.well.gravity as u8;
+    payload[3] = u8::from(game.queue.hold_used) | (u8::from(game.bot.active) << 1);
+    put_u64(payload, 4, game.run.frame);
+    put_u64(payload, 12, game.progression.score);
+    put_u64(payload, 20, game.progression.best_score);
+    put_u16(payload, 28, game.progression.stage);
     put_u16(
         payload,
         30,
-        (game.stage_layers as u16) << 8 | game.combo.min(255),
+        (game.progression.stage_layers as u16) << 8 | game.progression.combo.min(255),
     );
-    payload[32] = game.charge.min(4);
-    put_u16(payload, 33, game.gravity_counter);
-    payload[35] = game.lock_frames;
-    payload[36] = game.lock_resets;
-    payload[37] = game.repeat_u;
-    payload[38] = game.repeat_v;
-    payload[39] = game.rotation_cooldown;
-    payload[40] = game.clear_timer;
-    payload[41] = game.clear_layers;
-    payload[42] = game.bag_cursor;
-    payload[43] = game.buffer_move as u8;
-    payload[44] = game.buffer_rotation as u8;
-    payload[45] = game.buffer_age;
-    put_u16(payload, 46, game.previous_buttons & BUTTON_MASK);
-    put_u32(payload, 48, game.rng_state);
-    put_u32(payload, 52, game.bot_rng_state);
-    encode_board(&game.board, &mut payload[BOARD_OFFSET..ACTIVE_OFFSET]);
+    payload[32] = game.progression.charge.min(4);
+    put_u16(payload, 33, game.timing.gravity_counter);
+    payload[35] = game.timing.lock_frames;
+    payload[36] = game.timing.lock_resets;
+    payload[37] = game.timing.repeat_u;
+    payload[38] = game.timing.repeat_v;
+    payload[39] = game.timing.rotation_cooldown;
+    payload[40] = game.timing.clear_timer;
+    payload[41] = game.timing.clear_layers;
+    payload[42] = game.queue.bag_cursor;
+    payload[43] = game.timing.buffer_move as u8;
+    payload[44] = game.timing.buffer_rotation as u8;
+    payload[45] = game.timing.buffer_age;
+    put_u16(payload, 46, game.timing.previous_buttons & BUTTON_MASK);
+    put_u32(payload, 48, game.queue.rng_state);
+    put_u32(payload, 52, game.bot.rng_state);
+    encode_board(&game.well.board, &mut payload[BOARD_OFFSET..ACTIVE_OFFSET]);
     encode_shard(
-        game.active.unwrap_or_default(),
+        game.well.active.unwrap_or_default(),
         &mut payload[ACTIVE_OFFSET..HELD_OFFSET],
     );
-    if let Some(held) = game.held {
+    if let Some(held) = game.well.held {
         encode_shard(held, &mut payload[HELD_OFFSET..BAG_OFFSET]);
     } else {
         payload[HELD_OFFSET + 15] = u8::MAX;
     }
-    for (index, piece) in game.bag.iter().copied().enumerate() {
+    for (index, piece) in game.queue.bag.iter().copied().enumerate() {
         let start = BAG_OFFSET + index * 16;
         encode_shard(piece, &mut payload[start..start + 12]);
         payload[start + 12] = piece.orientation;
@@ -179,42 +181,54 @@ fn decode_payload(payload: &[u8]) -> Result<Gameplay, SaveError> {
     let stage = get_u16(payload, 28);
     let total_clears = u32::from(stage) * 10 + u32::from(stage_layers);
     Ok(Gameplay {
-        frame: get_u64(payload, 4),
-        score: get_u64(payload, 12),
-        best_score: get_u64(payload, 20),
-        stage,
-        combo,
-        charge: payload[32],
-        stage_layers,
-        total_clears,
-        mode,
-        prior_mode,
-        gravity,
-        board: pieces.board,
-        active: pieces.active,
-        held: pieces.held,
-        bag: pieces.bag,
-        bag_cursor: payload[42],
-        rng_state: get_u32(payload, 48),
-        bot_rng_state: get_u32(payload, 52),
-        gravity_counter: get_u16(payload, 33),
-        lock_frames: payload[35],
-        lock_resets: payload[36],
-        repeat_u: payload[37],
-        repeat_v: payload[38],
-        rotation_cooldown: payload[39],
-        clear_timer: payload[40],
-        clear_layers: payload[41],
-        buffer_move: payload[43] as i8,
-        buffer_rotation: payload[44] as i8,
-        buffer_age: payload[45],
-        previous_buttons: get_u16(payload, 46),
-        hold_used: payload[3] & 1 != 0,
-        bot_active: payload[3] & 2 != 0,
-        spawn_serial: 0,
-        locks: 0,
-        event_flags: 0,
-        bot_target: None,
+        run: RunState {
+            frame: get_u64(payload, 4),
+            mode,
+            prior_mode,
+            event_flags: 0,
+        },
+        progression: ProgressionState {
+            score: get_u64(payload, 12),
+            best_score: get_u64(payload, 20),
+            stage,
+            combo,
+            charge: payload[32],
+            stage_layers,
+            total_clears,
+        },
+        well: WellState {
+            gravity,
+            board: pieces.board,
+            active: pieces.active,
+            held: pieces.held,
+        },
+        queue: PieceQueueState {
+            bag: pieces.bag,
+            bag_cursor: payload[42],
+            rng_state: get_u32(payload, 48),
+            spawn_serial: 0,
+            locks: 0,
+            hold_used: payload[3] & 1 != 0,
+        },
+        timing: TimingState {
+            gravity_counter: get_u16(payload, 33),
+            lock_frames: payload[35],
+            lock_resets: payload[36],
+            repeat_u: payload[37],
+            repeat_v: payload[38],
+            rotation_cooldown: payload[39],
+            clear_timer: payload[40],
+            clear_layers: payload[41],
+            buffer_move: payload[43] as i8,
+            buffer_rotation: payload[44] as i8,
+            buffer_age: payload[45],
+            previous_buttons: get_u16(payload, 46),
+        },
+        bot: BotState {
+            rng_state: get_u32(payload, 52),
+            active: payload[3] & 2 != 0,
+            target: None,
+        },
     })
 }
 

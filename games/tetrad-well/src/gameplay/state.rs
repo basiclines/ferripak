@@ -13,7 +13,24 @@ const TITLE_ATTRACT_DELAY: u64 = 300;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gameplay {
+    pub(crate) run: RunState,
+    pub(crate) progression: ProgressionState,
+    pub(crate) well: WellState,
+    pub(crate) queue: PieceQueueState,
+    pub(crate) timing: TimingState,
+    pub(crate) bot: BotState,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RunState {
     pub(crate) frame: u64,
+    pub(crate) mode: GameMode,
+    pub(crate) prior_mode: GameMode,
+    pub(crate) event_flags: u16,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ProgressionState {
     pub(crate) score: u64,
     pub(crate) best_score: u64,
     pub(crate) stage: u16,
@@ -21,16 +38,28 @@ pub struct Gameplay {
     pub(crate) charge: u8,
     pub(crate) stage_layers: u8,
     pub(crate) total_clears: u32,
-    pub(crate) mode: GameMode,
-    pub(crate) prior_mode: GameMode,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WellState {
     pub(crate) gravity: Gravity,
     pub(crate) board: Board,
     pub(crate) active: Option<Shard>,
     pub(crate) held: Option<Shard>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PieceQueueState {
     pub(crate) bag: [Shard; 12],
     pub(crate) bag_cursor: u8,
     pub(crate) rng_state: u32,
-    pub(crate) bot_rng_state: u32,
+    pub(crate) spawn_serial: u32,
+    pub(crate) locks: u32,
+    pub(crate) hold_used: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TimingState {
     pub(crate) gravity_counter: u16,
     pub(crate) lock_frames: u8,
     pub(crate) lock_resets: u8,
@@ -43,35 +72,33 @@ pub struct Gameplay {
     pub(crate) buffer_rotation: i8,
     pub(crate) buffer_age: u8,
     pub(crate) previous_buttons: u16,
-    pub(crate) hold_used: bool,
-    pub(crate) bot_active: bool,
-    pub(crate) spawn_serial: u32,
-    pub(crate) locks: u32,
-    pub(crate) event_flags: u16,
-    pub(crate) bot_target: Option<Shard>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BotState {
+    pub(crate) rng_state: u32,
+    pub(crate) active: bool,
+    pub(crate) target: Option<Shard>,
 }
 
 impl Default for Gameplay {
     fn default() -> Self {
         let mut game = Self {
-            frame: 0,
-            score: 0,
-            best_score: 0,
-            stage: 0,
-            combo: 0,
-            charge: 0,
-            stage_layers: 0,
-            total_clears: 0,
-            mode: GameMode::Title,
-            prior_mode: GameMode::Title,
-            gravity: Gravity::PositiveX,
-            board: Board::default(),
-            active: None,
-            held: None,
-            bag: [Shard::default(); 12],
-            bag_cursor: 0,
-            rng_state: 1,
-            bot_rng_state: 0x5445_5452,
+            run: RunState::default(),
+            progression: ProgressionState::default(),
+            well: WellState::default(),
+            queue: PieceQueueState::default(),
+            timing: TimingState::default(),
+            bot: BotState::default(),
+        };
+        game.refill_bag();
+        game
+    }
+}
+
+impl Default for TimingState {
+    fn default() -> Self {
+        Self {
             gravity_counter: 0,
             lock_frames: 0,
             lock_resets: 0,
@@ -84,15 +111,17 @@ impl Default for Gameplay {
             buffer_rotation: -1,
             buffer_age: 0,
             previous_buttons: 0,
-            hold_used: false,
-            bot_active: false,
-            spawn_serial: 0,
-            locks: 0,
-            event_flags: 0,
-            bot_target: None,
-        };
-        game.refill_bag();
-        game
+        }
+    }
+}
+
+impl Default for BotState {
+    fn default() -> Self {
+        Self {
+            rng_state: 0x5445_5452,
+            active: false,
+            target: None,
+        }
     }
 }
 
@@ -102,23 +131,20 @@ impl Gameplay {
     }
 
     pub fn start_run(&mut self, seed: u32) {
-        let best_score = self.best_score;
+        let best_score = self.progression.best_score;
         let seed = seed.max(1);
-        *self = Self {
-            best_score,
-            mode: GameMode::Playing,
-            prior_mode: GameMode::Title,
-            gravity: Gravity::PositiveX,
-            rng_state: seed,
-            bot_rng_state: seed ^ 0x9E37_79B9,
-            ..Self::default()
-        };
+        *self = Self::default();
+        self.progression.best_score = best_score;
+        self.run.mode = GameMode::Playing;
+        self.well.gravity = Gravity::PositiveX;
+        self.queue.rng_state = seed;
+        self.bot.rng_state = seed ^ 0x9E37_79B9;
         self.refill_bag();
         self.spawn_next();
     }
 
     pub fn tick(&mut self) -> GameSnapshot {
-        if self.bot_active {
+        if self.bot.active {
             let input = super::bot::input_for(self);
             return self.tick_with_input(input);
         }
@@ -126,85 +152,86 @@ impl Gameplay {
     }
 
     pub fn tick_with_input(&mut self, input: InputFrame) -> GameSnapshot {
-        self.event_flags = 0;
-        let pressed = input.buttons & !self.previous_buttons;
-        if self.mode == GameMode::Paused {
+        self.run.event_flags = 0;
+        let pressed = input.buttons & !self.timing.previous_buttons;
+        if self.run.mode == GameMode::Paused {
             if pressed & INPUT_START != 0 {
-                self.mode = self.prior_mode;
+                self.run.mode = self.run.prior_mode;
             }
-            self.previous_buttons = input.buttons;
+            self.timing.previous_buttons = input.buttons;
             return self.snapshot();
         }
-        if self.mode == GameMode::Title {
+        if self.run.mode == GameMode::Title {
             if input.buttons != 0 {
-                self.start_run(self.rng_state.max(1));
-                self.previous_buttons = input.buttons;
+                self.start_run(self.queue.rng_state.max(1));
+                self.timing.previous_buttons = input.buttons;
                 return self.snapshot();
             }
-            self.frame = self.frame.saturating_add(1);
-            if self.frame >= TITLE_ATTRACT_DELAY {
+            self.run.frame = self.run.frame.saturating_add(1);
+            if self.run.frame >= TITLE_ATTRACT_DELAY {
                 self.start_run(0x5445_5452);
-                self.bot_active = true;
+                self.bot.active = true;
             }
-            self.previous_buttons = input.buttons;
+            self.timing.previous_buttons = input.buttons;
             return self.snapshot();
         }
-        if self.mode == GameMode::GameOver {
+        if self.run.mode == GameMode::GameOver {
             if input.buttons != 0 {
-                self.mode = GameMode::Title;
-                self.frame = 0;
-                self.active = None;
-                self.previous_buttons = input.buttons;
+                self.run.mode = GameMode::Title;
+                self.run.frame = 0;
+                self.well.active = None;
+                self.timing.previous_buttons = input.buttons;
             }
             return self.snapshot();
         }
         if pressed & INPUT_START != 0 {
-            self.prior_mode = self.mode;
-            self.mode = GameMode::Paused;
+            self.run.prior_mode = self.run.mode;
+            self.run.mode = GameMode::Paused;
             self.emit(GameEvent::Paused);
-            self.previous_buttons = input.buttons;
+            self.timing.previous_buttons = input.buttons;
             return self.snapshot();
         }
 
-        self.frame = self.frame.saturating_add(1);
+        self.run.frame = self.run.frame.saturating_add(1);
         self.decay_cooldowns();
-        if self.mode == GameMode::StageClear {
+        if self.run.mode == GameMode::StageClear {
             self.buffer_clear_input(input);
             self.advance_clear();
-            self.previous_buttons = input.buttons;
+            self.timing.previous_buttons = input.buttons;
             return self.snapshot();
         }
 
-        let locks_before = self.locks;
+        let locks_before = self.queue.locks;
         self.apply_inputs(input, pressed);
-        if self.mode == GameMode::Playing && self.locks == locks_before {
+        if self.run.mode == GameMode::Playing && self.queue.locks == locks_before {
             self.advance_gravity(input.buttons & INPUT_SOFT_DROP != 0);
             self.advance_lock_timer();
         }
-        self.best_score = self.best_score.max(self.score);
-        self.previous_buttons = input.buttons;
+        self.progression.best_score = self.progression.best_score.max(self.progression.score);
+        self.timing.previous_buttons = input.buttons;
         self.snapshot()
     }
 
     pub fn snapshot(&self) -> GameSnapshot {
         let ghost = self
+            .well
             .active
-            .map(|piece| landing_shard(&self.board, piece, self.gravity));
+            .map(|piece| landing_shard(&self.well.board, piece, self.well.gravity));
         GameSnapshot {
-            frame: self.frame,
-            score: self.score,
-            best_score: self.best_score,
-            stage: self.stage,
-            combo: self.combo,
+            frame: self.run.frame,
+            score: self.progression.score,
+            best_score: self.progression.best_score,
+            stage: self.progression.stage,
+            combo: self.progression.combo,
             charge: self.charge(),
-            mode: self.mode,
-            gravity: self.gravity,
-            occupied: self.board.words,
-            active: self.active,
+            mode: self.run.mode,
+            gravity: self.well.gravity,
+            occupied: self.well.board.words,
+            active: self.well.active,
             ghost,
             next: self.next_piece(),
-            held: self.held,
-            cleared_layers: self.total_clears,
+            held: self.well.held,
+            cleared_layers: self.progression.total_clears,
         }
     }
 
@@ -219,61 +246,61 @@ impl Gameplay {
     }
 
     pub fn bot_active(&self) -> bool {
-        self.bot_active
+        self.bot.active
     }
 
     pub fn disable_bot(&mut self) {
-        self.bot_active = false;
-        self.bot_target = None;
+        self.bot.active = false;
+        self.bot.target = None;
     }
 
     pub fn mode(&self) -> GameMode {
-        self.mode
+        self.run.mode
     }
 
     pub fn score(&self) -> u64 {
-        self.score
+        self.progression.score
     }
 
     pub fn set_best_score(&mut self, best_score: u64) {
-        self.best_score = self.best_score.max(best_score);
+        self.progression.best_score = self.progression.best_score.max(best_score);
     }
 
     pub fn lock_count(&self) -> u32 {
-        self.locks
+        self.queue.locks
     }
 
     pub fn gravity(&self) -> Gravity {
-        self.gravity
+        self.well.gravity
     }
 
     pub fn occupied(&self, cell: Coord) -> bool {
-        self.board.contains(cell)
+        self.well.board.contains(cell)
     }
 
     pub fn events(&self) -> u16 {
-        self.event_flags
+        self.run.event_flags
     }
 
     pub(crate) fn charge(&self) -> u8 {
-        self.charge
+        self.progression.charge
     }
 
     pub(super) fn emit(&mut self, event: GameEvent) {
-        self.event_flags |= event.flag();
+        self.run.event_flags |= event.flag();
     }
 
     pub(super) fn spawn_next(&mut self) {
-        self.bot_target = None;
+        self.bot.target = None;
         let piece = self.take_piece();
         let spawned = self.spawn_piece(piece);
-        if can_place(&self.board, spawned, self.gravity) {
-            self.active = Some(spawned);
-            self.gravity_counter = 0;
+        if can_place(&self.well.board, spawned, self.well.gravity) {
+            self.well.active = Some(spawned);
+            self.timing.gravity_counter = 0;
             self.apply_buffered_input();
         } else {
-            self.active = None;
-            self.mode = GameMode::GameOver;
+            self.well.active = None;
+            self.run.mode = GameMode::GameOver;
             self.emit(GameEvent::GameOver);
         }
     }
@@ -281,12 +308,12 @@ impl Gameplay {
     pub(super) fn spawn_piece(&mut self, mut piece: Shard) -> Shard {
         piece.anchor = self.spawn_anchor();
         piece.orientation = 0;
-        self.spawn_serial = self.spawn_serial.saturating_add(1);
+        self.queue.spawn_serial = self.queue.spawn_serial.saturating_add(1);
         piece
     }
 
     pub(super) fn spawn_anchor(&self) -> Coord {
-        match self.gravity {
+        match self.well.gravity {
             Gravity::PositiveX => Coord::new(0, 6, 2),
             Gravity::PositiveZ => Coord::new(2, 6, 0),
             Gravity::NegativeX => Coord::new(7, 6, 2),
@@ -295,35 +322,35 @@ impl Gameplay {
     }
 
     pub(super) fn take_piece(&mut self) -> Shard {
-        if self.bag_cursor >= self.bag.len() as u8 {
+        if self.queue.bag_cursor >= self.queue.bag.len() as u8 {
             self.refill_bag();
         }
-        let piece = self.bag[self.bag_cursor as usize];
-        self.bag_cursor += 1;
+        let piece = self.queue.bag[self.queue.bag_cursor as usize];
+        self.queue.bag_cursor += 1;
         piece
     }
 
     fn next_piece(&self) -> Option<Shard> {
-        self.bag.get(self.bag_cursor as usize).copied()
+        self.queue.bag.get(self.queue.bag_cursor as usize).copied()
     }
 
     fn refill_bag(&mut self) {
-        let (bag, next_seed) = shuffled_bag(self.rng_state.max(1));
-        self.bag = bag;
-        self.bag_cursor = 0;
-        self.rng_state = next_seed;
-        let mut bot_rng = DeterministicRng::new(self.bot_rng_state.max(1));
-        self.bot_rng_state = bot_rng.next_u32();
+        let (bag, next_seed) = shuffled_bag(self.queue.rng_state.max(1));
+        self.queue.bag = bag;
+        self.queue.bag_cursor = 0;
+        self.queue.rng_state = next_seed;
+        let mut bot_rng = DeterministicRng::new(self.bot.rng_state.max(1));
+        self.bot.rng_state = bot_rng.next_u32();
     }
 
     fn apply_buffered_input(&mut self) {
-        if self.buffer_age > INPUT_BUFFER_FRAMES {
-            self.buffer_move = -1;
-            self.buffer_rotation = -1;
+        if self.timing.buffer_age > INPUT_BUFFER_FRAMES {
+            self.timing.buffer_move = -1;
+            self.timing.buffer_rotation = -1;
             return;
         }
-        if self.buffer_move >= 0 {
-            let (direction, is_u) = match self.buffer_move {
+        if self.timing.buffer_move >= 0 {
+            let (direction, is_u) = match self.timing.buffer_move {
                 0 => (-1, true),
                 1 => (1, true),
                 2 => (-1, false),
@@ -331,12 +358,12 @@ impl Gameplay {
             };
             self.try_move(direction, is_u);
         }
-        if self.buffer_rotation >= 0 {
+        if self.timing.buffer_rotation >= 0 {
             self.rotate_active();
         }
-        self.buffer_move = -1;
-        self.buffer_rotation = -1;
-        self.buffer_age = 0;
+        self.timing.buffer_move = -1;
+        self.timing.buffer_rotation = -1;
+        self.timing.buffer_age = 0;
     }
 
     fn buffer_clear_input(&mut self, input: InputFrame) {
@@ -350,36 +377,36 @@ impl Gameplay {
             .into_iter()
             .find(|(mask, _)| input.buttons & mask != 0)
         {
-            self.buffer_move = direction;
-            self.buffer_age = 0;
-        } else if self.buffer_move >= 0 {
-            self.buffer_age = self.buffer_age.saturating_add(1);
+            self.timing.buffer_move = direction;
+            self.timing.buffer_age = 0;
+        } else if self.timing.buffer_move >= 0 {
+            self.timing.buffer_age = self.timing.buffer_age.saturating_add(1);
         }
         if input.buttons & INPUT_ROTATE_SHARD != 0 {
-            self.buffer_rotation = 0;
-            self.buffer_age = 0;
+            self.timing.buffer_rotation = 0;
+            self.timing.buffer_age = 0;
         }
     }
 
     pub(super) fn can_step(&self, piece: Shard, delta: Coord) -> bool {
         can_place(
-            &self.board,
+            &self.well.board,
             piece.at_anchor(piece.anchor.shifted(delta)),
-            self.gravity,
+            self.well.gravity,
         )
     }
 
     pub(super) fn reset_lock_if_allowed(&mut self, was_grounded: bool) {
-        if was_grounded && self.lock_resets < MAX_LOCK_RESETS {
-            self.lock_frames = 0;
-            self.lock_resets += 1;
+        if was_grounded && self.timing.lock_resets < MAX_LOCK_RESETS {
+            self.timing.lock_frames = 0;
+            self.timing.lock_resets += 1;
         }
     }
 
     fn decay_cooldowns(&mut self) {
-        self.rotation_cooldown = self.rotation_cooldown.saturating_sub(1);
-        if self.buffer_age > 0 {
-            self.buffer_age -= 1;
+        self.timing.rotation_cooldown = self.timing.rotation_cooldown.saturating_sub(1);
+        if self.timing.buffer_age > 0 {
+            self.timing.buffer_age -= 1;
         }
     }
 }

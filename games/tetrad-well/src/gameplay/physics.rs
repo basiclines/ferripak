@@ -1,5 +1,5 @@
 use super::{
-    entities::{Board, Coord, Gravity, Shard},
+    entities::{Board, CELL_COUNT, Coord, Gravity, Shard},
     rules::{WELL_DEPTH, WELL_HEIGHT, WELL_WIDTH, shard_cells},
 };
 
@@ -30,7 +30,12 @@ pub fn move_board_with_gravity(board: &mut Board, gravity: Gravity) -> u32 {
     let mut moved = 0;
     loop {
         let mut pass_moved = false;
-        for index in scan_order(gravity) {
+        for offset in 0..CELL_COUNT {
+            let index = if gravity.is_positive() {
+                CELL_COUNT - offset - 1
+            } else {
+                offset
+            };
             let Some(cell) = Board::cell_at(index) else {
                 continue;
             };
@@ -125,20 +130,5 @@ fn clear_plane(board: &mut Board, gravity: Gravity, axis: i8) {
                 }
             }
         }
-    }
-}
-
-fn scan_order(gravity: Gravity) -> Box<dyn Iterator<Item = usize>> {
-    let cells = (0..super::entities::CELL_COUNT).collect::<Vec<_>>();
-    if gravity.is_positive() {
-        let axis = gravity.axis();
-        Box::new(cells.into_iter().rev().filter(move |&index| {
-            Board::cell_at(index).is_some_and(|cell| match axis {
-                0 => cell.x >= 0,
-                _ => cell.z >= 0,
-            })
-        }))
-    } else {
-        Box::new(cells.into_iter())
     }
 }

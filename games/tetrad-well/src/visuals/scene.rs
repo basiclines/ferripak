@@ -52,7 +52,7 @@ mod platform {
             if matches!(active, FxQuality::High | FxQuality::Ultra) {
                 self.draw_reflection(snapshot, camera, active, reduced_motion);
             }
-            if active == FxQuality::Low {
+            if active == FxQuality::Low && !self.postfx.picture_available() {
                 self.world
                     .draw(snapshot, camera, active, None, reduced_motion, effects);
             } else {
@@ -71,7 +71,11 @@ mod platform {
                     effects,
                 );
                 EndTextureMode();
-                self.postfx.finish(active);
+                if active.uses_post_processing() {
+                    self.postfx.finish(active);
+                } else {
+                    self.postfx.finish_low();
+                }
             }
             hud::draw(
                 snapshot,

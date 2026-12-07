@@ -106,6 +106,10 @@ mod platform {
             self.picture
         }
 
+        pub fn picture_available(&self) -> bool {
+            self.picture.id != 0 && self.picture.texture.id != 0
+        }
+
         pub fn reflection(&self) -> RenderTexture {
             self.reflection
         }
@@ -124,12 +128,7 @@ mod platform {
             if self.grade_texture >= 0 {
                 BeginShaderMode(self.grade);
             }
-            blit(
-                self.picture.texture,
-                screen_width(),
-                screen_height(),
-                Color::WHITE,
-            );
+            self.present_picture();
             if self.grade_texture >= 0 {
                 EndShaderMode();
             }
@@ -149,6 +148,19 @@ mod platform {
                 },
             );
             EndBlendMode();
+        }
+
+        pub fn finish_low(&self) {
+            self.present_picture();
+        }
+
+        fn present_picture(&self) {
+            blit(
+                self.picture.texture,
+                screen_width(),
+                screen_height(),
+                Color::WHITE,
+            );
         }
 
         fn glow(&self, bloom: &Bloom) {

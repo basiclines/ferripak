@@ -39,10 +39,12 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
   When enabled, Ultra camera orbit, animated light pulses, background sway and
   clear sparkles stop; the HUD shows the setting and R3's Controls label names
   the toggle.
-- Low renders the lit well directly; Medium adds quarter-resolution bloom and
-  grading; High adds a half-resolution reflection target and bloom; Ultra
-  keeps High effects and adds detailed mineral meshes, metallic highlights,
-  soft contact shadows and restrained camera motion.
+- Low renders the lit well to a full-resolution scene target and presents it
+  without post-processing; if that target is unavailable, it draws directly as
+  a fallback. Medium adds quarter-resolution bloom and grading; High adds a
+  half-resolution reflection target and bloom; Ultra keeps High effects and
+  adds detailed mineral meshes, metallic highlights, soft contact shadows and
+  restrained camera motion.
 - Visual render targets are recreated on resolution changes and released with
   their shaders and models. The read-only snapshot remains the only gameplay
   input to rendering.

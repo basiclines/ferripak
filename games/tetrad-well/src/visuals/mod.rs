@@ -47,6 +47,10 @@ impl FxQuality {
         }
     }
 
+    pub const fn uses_post_processing(self) -> bool {
+        !matches!(self, Self::Low)
+    }
+
     pub const fn particle_budget(self) -> usize {
         match self {
             Self::Low => 12,

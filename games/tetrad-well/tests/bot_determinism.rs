@@ -1,4 +1,4 @@
-use tetrad_well::gameplay::{AttractBot, GameEvent, Gameplay};
+use tetrad_well::gameplay::{AttractBot, GameEvent, GameMode, Gameplay};
 
 #[test]
 fn seeded_bot_trace_is_repeatable_for_1800_ticks() {
@@ -31,4 +31,36 @@ fn seeded_bot_trace_is_repeatable_for_1800_ticks() {
     assert_ne!(event_flags & GameEvent::GravityChanged.flag(), 0);
     assert_ne!(trace_hash, 0xcbf2_9ce4_8422_2325);
     assert_eq!(left_game.save_state(), right_game.save_state());
+}
+
+#[test]
+fn runtime_bot_restarts_after_game_over() {
+    let mut game = Gameplay::new();
+    for _ in 0..300 {
+        game.tick();
+    }
+    assert!(game.bot_active());
+
+    for _ in 0..10_000 {
+        if game.mode() == GameMode::GameOver {
+            break;
+        }
+        game.tick();
+    }
+    assert_eq!(game.mode(), GameMode::GameOver);
+
+    game.tick();
+    assert_eq!(game.mode(), GameMode::Title);
+    game.tick();
+    assert_eq!(game.mode(), GameMode::Playing);
+    assert!(game.bot_active());
+
+    let locks_before = game.lock_count();
+    for _ in 0..180 {
+        game.tick();
+        if game.lock_count() > locks_before {
+            return;
+        }
+    }
+    panic!("runtime bot did not lock a shard after restarting");
 }

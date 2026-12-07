@@ -2,8 +2,10 @@
 
 This document defines the module boundaries for the research in
 [`RESEARCH.md`](RESEARCH.md). The gameplay simulation, TWD3 v1 save codec and
-four-tier renderer are implemented under `src/`; audio and remaining
-presentation are still in progress. This is not a platform-parity claim.
+four-tier renderer, event-driven audio synthesis, camera modes and presentation
+FX are implemented under `src/`. Remaining QA includes the deterministic
+1,800-frame bot trace and four-tier screenshots; broader platform/frontend
+parity remains unverified.
 
 ## Ownership
 

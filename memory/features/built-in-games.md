@@ -53,6 +53,7 @@ Play
   Prism Breaker R3 -> toggle camera shake and other reduced-motion movement
   Tetrad Well L3 -> switch between Arcade and Showcase camera unless the Core Camera Mode option overrides it
   Tetrad Well R3 -> stop camera shake, sweeps and event bursts without hiding the landing guide
+  Tetrad Well attract play -> after GameOver, return through Title to Playing and continue placing pieces without player input
   Tetrad Well quality -> Low draws the lit well without post-processing; Medium adds quarter-resolution bloom; High adds half-resolution reflection and bloom; Ultra keeps High effects and adds showcase meshes
   Tetrad Well Showcase camera -> use restrained movement unless R3 reduced motion is enabled
   Tetrad Well post-processing failure -> use the available lower preset and identify it on the HUD
@@ -86,4 +87,5 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - During Tetrad Well play, gameplay events produce bounded, synthesized cues through the 48 kHz SDK audio path.
 - In Tetrad Well, L3 switches between Arcade and Showcase when the Core Camera Mode is Game Default; a selected Core camera mode overrides L3. Arcade stays steady as gravity changes, and Showcase eases toward the active face.
 - In Tetrad Well, R3 stops camera shake, stage sweeps and effect bursts while keeping the landing guide visible.
+- Unattended Tetrad Well attract play resumes after GameOver → Title → Playing and continues placing pieces.
 - Tetrad Well's Low preset draws the lit well without post-processing; Medium adds quarter-resolution bloom; High adds half-resolution bloom and floor reflection; Ultra keeps High effects and adds detailed showcase meshes. Showcase camera movement stays restrained and R3 can stop it. Missing post-processing falls back to a lower preset shown on the HUD.

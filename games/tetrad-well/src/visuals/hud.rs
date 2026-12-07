@@ -24,7 +24,12 @@ mod platform {
     const DIM: Color = Color::hex(0x9bb3bd);
     const PANEL: Color = Color::hex(0x08131e);
 
-    pub fn draw(snapshot: &GameSnapshot, requested: FxQuality, active: FxQuality) {
+    pub fn draw(
+        snapshot: &GameSnapshot,
+        requested: FxQuality,
+        active: FxQuality,
+        reduced_motion: bool,
+    ) {
         let (width, height) = (screen_width(), screen_height());
         let scale = ((width / 640).min(height / 360)).clamp(1, 4);
         let margin = 16 * scale;
@@ -33,7 +38,15 @@ mod platform {
         draw_bands(width, height, scale, footer_height, accent);
         draw_heading(requested, active, margin, scale, accent);
         draw_stats(snapshot, width, scale);
-        draw_footer(snapshot, height, footer_height, margin, scale, accent);
+        draw_footer(
+            snapshot,
+            height,
+            footer_height,
+            margin,
+            scale,
+            accent,
+            reduced_motion,
+        );
         draw_previews(snapshot, width, scale, accent);
         draw_status(snapshot.mode, width, height, scale, accent);
     }
@@ -108,6 +121,7 @@ mod platform {
         margin: i32,
         scale: i32,
         accent: Color,
+        reduced_motion: bool,
     ) {
         let charge_x = margin;
         let charge_y = height - footer - 13 * scale;
@@ -144,7 +158,11 @@ mod platform {
             DIM,
         );
         text(
-            "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y SHOCKWAVE   L/R DROP",
+            if reduced_motion {
+                "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y WAVE   L/R DROP   R3 MOTION ON"
+            } else {
+                "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y WAVE   L/R DROP   R3 MOTION"
+            },
             margin,
             height - 19 * scale,
             7 * scale,

@@ -112,7 +112,13 @@ impl World {
         self.program.ready()
     }
 
-    pub fn draw_reflection(&self, snapshot: &GameSnapshot, camera: Camera3D, quality: FxQuality) {
+    pub fn draw_reflection(
+        &self,
+        snapshot: &GameSnapshot,
+        camera: Camera3D,
+        quality: FxQuality,
+        reduced_motion: bool,
+    ) {
         BeginMode3D(camera);
         rlDisableBackfaceCulling();
         rlPushMatrix();
@@ -120,7 +126,7 @@ impl World {
         rlScalef(1.0, -1.0, 1.0);
         self.program
             .set_frame(camera, palette(snapshot.stage), snapshot.gravity);
-        self.draw_arena(snapshot, quality);
+        self.draw_arena(snapshot, quality, reduced_motion);
         rlPopMatrix();
         rlEnableBackfaceCulling();
         EndMode3D();
@@ -132,6 +138,7 @@ impl World {
         camera: Camera3D,
         quality: FxQuality,
         reflection: Option<Texture>,
+        reduced_motion: bool,
     ) {
         let colors = palette(snapshot.stage);
         ClearBackground(Color::hex(colors.sky));
@@ -160,12 +167,12 @@ impl World {
             [0.0; 3],
             false,
         );
-        self.draw_backdrop(snapshot.frame, quality, colors);
-        self.draw_arena(snapshot, quality);
+        self.draw_backdrop(snapshot.frame, quality, colors, reduced_motion);
+        self.draw_arena(snapshot, quality, reduced_motion);
         EndMode3D();
     }
 
-    fn draw_backdrop(&self, frame: u64, quality: FxQuality, colors: Palette) {
+    fn draw_backdrop(&self, frame: u64, quality: FxQuality, colors: Palette, reduced_motion: bool) {
         let detail = quality == FxQuality::Ultra;
         self.program
             .surface(0.68, 0.55, rgb_linear(colors.light), false);
@@ -179,7 +186,7 @@ impl World {
         .enumerate()
         {
             let quality_boost = if detail { 1.0 } else { 0.5 };
-            let wobble = if detail {
+            let wobble = if detail && !reduced_motion {
                 ((frame as f32 * 0.015) + index as f32).sin() * 0.12
             } else {
                 0.0
@@ -197,21 +204,21 @@ impl World {
         }
     }
 
-    fn draw_arena(&self, snapshot: &GameSnapshot, quality: FxQuality) {
+    fn draw_arena(&self, snapshot: &GameSnapshot, quality: FxQuality, reduced_motion: bool) {
         let colors = palette(snapshot.stage);
-        self.draw_rails(snapshot.frame, colors);
+        self.draw_rails(snapshot.frame, colors, reduced_motion);
         if quality == FxQuality::Ultra {
             self.draw_contact_shadows(snapshot);
         }
         self.draw_occupied(snapshot, quality, colors);
         self.draw_ghost(snapshot, colors);
-        self.draw_active(snapshot, quality, colors);
-        if snapshot.mode == GameMode::StageClear {
+        self.draw_active(snapshot, quality, colors, reduced_motion);
+        if snapshot.mode == GameMode::StageClear && !reduced_motion {
             self.draw_clear_sparkles(snapshot.frame, colors);
         }
     }
 
-    fn draw_rails(&self, frame: u64, colors: Palette) {
+    fn draw_rails(&self, frame: u64, colors: Palette, reduced_motion: bool) {
         self.program.surface(0.52, 0.18, [0.0; 3], false);
         let rail = Color::hex(colors.rail);
         for side in [-1.0, 1.0] {
@@ -225,7 +232,7 @@ impl World {
             [8.45, 0.12, 8.45],
             Color { a: 220, ..rail },
         );
-        self.draw_rail_lights(frame, colors);
+        self.draw_rail_lights(frame, colors, reduced_motion);
     }
 
     fn draw_contact_shadows(&self, snapshot: &GameSnapshot) {
@@ -291,7 +298,13 @@ impl World {
         }
     }
 
-    fn draw_active(&self, snapshot: &GameSnapshot, quality: FxQuality, colors: Palette) {
+    fn draw_active(
+        &self,
+        snapshot: &GameSnapshot,
+        quality: FxQuality,
+        colors: Palette,
+        reduced_motion: bool,
+    ) {
         let Some(active) = snapshot.active else {
             return;
         };
@@ -299,8 +312,13 @@ impl World {
         self.program.surface(
             if ultra { 0.72 } else { 0.25 },
             if ultra { 0.62 } else { 0.18 },
-            rgb_linear(colors.light)
-                .map(|value| value * (0.78 + (snapshot.frame as f32 * 0.09).sin().abs() * 0.22)),
+            rgb_linear(colors.light).map(|value| {
+                if reduced_motion {
+                    value * 0.88
+                } else {
+                    value * (0.78 + (snapshot.frame as f32 * 0.09).sin().abs() * 0.22)
+                }
+            }),
             false,
         );
         for cell in shard_cells(active, snapshot.gravity) {
@@ -313,12 +331,14 @@ impl World {
         }
     }
 
-    fn draw_rail_lights(&self, frame: u64, colors: Palette) {
+    fn draw_rail_lights(&self, frame: u64, colors: Palette, reduced_motion: bool) {
         self.program
             .surface(0.12, 0.22, rgb_linear(colors.accent), false);
         for index in 0..8 {
             let t = index as f32 / 7.0;
-            let pulse = if index == ((frame / 8) % 8) as usize {
+            let pulse = if reduced_motion {
+                0.72
+            } else if index == ((frame / 8) % 8) as usize {
                 1.0
             } else {
                 0.5

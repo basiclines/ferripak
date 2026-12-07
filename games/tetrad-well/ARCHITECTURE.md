@@ -30,6 +30,10 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
   quality setting, defaults to High, and cycles locally with Select. A
   post-processing or shader resource failure lowers the active tier and
   identifies the fallback in the HUD.
+- R3 toggles reduced motion without adding gameplay input or save-state data.
+  When enabled, Ultra camera orbit, animated light pulses, background sway and
+  clear sparkles stop; the HUD shows the setting and R3's Controls label names
+  the toggle.
 - Low renders the lit well directly; Medium adds quarter-resolution bloom and
   grading; High adds a half-resolution reflection target and bloom; Ultra
   keeps High effects and adds detailed mineral meshes, metallic highlights,

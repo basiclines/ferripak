@@ -11,7 +11,7 @@ mod platform {
 
     use crate::gameplay::GameSnapshot;
 
-    use super::{FxQuality, world::World};
+    use super::{FxQuality, showcase_orbit, world::World};
     use crate::visuals::{hud, postfx::PostFx};
 
     const UP: Vector3 = vec3(0.0, 1.0, 0.0);
@@ -31,20 +31,26 @@ mod platform {
             }
         }
 
-        pub fn draw(&mut self, snapshot: &GameSnapshot, requested: FxQuality) {
+        pub fn draw(
+            &mut self,
+            snapshot: &GameSnapshot,
+            requested: FxQuality,
+            reduced_motion: bool,
+        ) {
             self.postfx.resize();
             let active = self
                 .postfx
                 .active_quality(requested, self.world.shader_ready());
             self.log_fallback(requested, active);
-            let camera = camera(snapshot.frame, active);
+            let camera = camera(snapshot.frame, active, reduced_motion);
 
             BeginDrawing();
             if matches!(active, FxQuality::High | FxQuality::Ultra) {
-                self.draw_reflection(snapshot, camera, active);
+                self.draw_reflection(snapshot, camera, active, reduced_motion);
             }
             if active == FxQuality::Low {
-                self.world.draw(snapshot, camera, active, None);
+                self.world
+                    .draw(snapshot, camera, active, None, reduced_motion);
             } else {
                 BeginTextureMode(self.postfx.picture());
                 let reflection = if matches!(active, FxQuality::High | FxQuality::Ultra) {
@@ -52,11 +58,12 @@ mod platform {
                 } else {
                     None
                 };
-                self.world.draw(snapshot, camera, active, reflection);
+                self.world
+                    .draw(snapshot, camera, active, reflection, reduced_motion);
                 EndTextureMode();
                 self.postfx.finish(active);
             }
-            hud::draw(snapshot, requested, active);
+            hud::draw(snapshot, requested, active, reduced_motion);
             EndDrawing();
         }
 
@@ -76,21 +83,28 @@ mod platform {
             }
         }
 
-        fn draw_reflection(&self, snapshot: &GameSnapshot, camera: Camera3D, quality: FxQuality) {
+        fn draw_reflection(
+            &self,
+            snapshot: &GameSnapshot,
+            camera: Camera3D,
+            quality: FxQuality,
+            reduced_motion: bool,
+        ) {
             let target = self.postfx.reflection();
             if !self.postfx.record_reflection() {
                 return;
             }
             BeginTextureMode(target);
             ClearBackground(Color::BLACK);
-            self.world.draw_reflection(snapshot, camera, quality);
+            self.world
+                .draw_reflection(snapshot, camera, quality, reduced_motion);
             EndTextureMode();
         }
     }
 
-    fn camera(frame: u64, quality: FxQuality) -> Camera3D {
+    fn camera(frame: u64, quality: FxQuality, reduced_motion: bool) -> Camera3D {
         let orbit = if quality == FxQuality::Ultra {
-            (frame as f32 / 60.0 * 0.12).sin() * 0.45
+            showcase_orbit(frame, reduced_motion)
         } else {
             0.0
         };
@@ -120,5 +134,14 @@ impl Scene {
         Self
     }
 
-    pub fn draw(&mut self, _snapshot: &GameSnapshot, _requested: FxQuality) {}
+    pub fn draw(&mut self, _snapshot: &GameSnapshot, _requested: FxQuality, _reduced_motion: bool) {
+    }
+}
+
+pub fn showcase_orbit(frame: u64, reduced_motion: bool) -> f32 {
+    if reduced_motion {
+        0.0
+    } else {
+        (frame as f32 / 60.0 * 0.12).sin() * 0.45
+    }
 }

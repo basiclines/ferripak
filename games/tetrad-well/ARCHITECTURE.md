@@ -69,9 +69,10 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
   progress.
 - `visuals::Visuals::draw(&GameSnapshot)` consumes snapshots without changing
   them. Its implementation owns and explicitly releases any GPU resources.
-- `fx_audio::SoundEvent` is the event vocabulary; `FxAudio` owns presentation
-  cooldowns and `CameraMode`. Synthesis consumes events and returns bounded
-  samples; only the wasm host adapter schedules them through the SDK.
+- `gameplay::entities::GameEvent` defines the event vocabulary; `synth` and
+  `camera` consume its event flags directly. `FxAudio` owns presentation
+  cooldowns and `CameraMode`; synthesis returns bounded sound cues, and only
+  the wasm host adapter schedules them through the SDK.
 - No public traits are needed in this scaffold. Keep domain-facing APIs small
   and value-oriented; introduce traits only for a concrete tested seam.
 

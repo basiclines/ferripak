@@ -10,7 +10,7 @@ claim.
 
 | Domain | Owner | Modules |
 | --- | --- | --- |
-| Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,actions,progression,stages,bot,save}` |
+| Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,actions,progression,stages,bot,bot::tuning,save}` |
 | Rendering | Visual Artist | `visuals::{scene,meshes,shaders,postfx,hud}` |
 | Sound and presentation FX | Sound and FX | `fx_audio::{synth,camera}` |
 
@@ -83,6 +83,8 @@ src/
     progression.rs
     stages.rs
     bot.rs
+    bot/
+      tuning.rs
     save.rs
   visuals/
     mod.rs

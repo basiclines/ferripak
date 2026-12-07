@@ -1,13 +1,16 @@
+use self::tuning::*;
 use super::{
     entities::{
         Coord, GameMode, GameSnapshot, Gravity, INPUT_HARD_DROP, INPUT_MOVE_NEG_U,
         INPUT_MOVE_NEG_V, INPUT_MOVE_POS_U, INPUT_MOVE_POS_V, INPUT_ROTATE_GRAVITY,
-        INPUT_ROTATE_SHARD, INPUT_SHOCKWAVE, INPUT_START, InputFrame, Shard,
+        INPUT_ROTATE_SHARD, INPUT_SHOCKWAVE, INPUT_START, InputFrame, SHARD_CELLS, Shard,
     },
     physics::{can_place, clear_complete_layers, landing_shard, place_shard},
-    rules::shard_cells,
+    rules::{WELL_DEPTH, WELL_HEIGHT, WELL_WIDTH, shard_cells},
     state::Gameplay,
 };
+
+mod tuning;
 
 const RELEASE_MASK: u16 =
     INPUT_MOVE_NEG_U | INPUT_MOVE_POS_U | INPUT_MOVE_NEG_V | INPUT_MOVE_POS_V | INPUT_ROTATE_SHARD;
@@ -60,10 +63,14 @@ fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
     if game.run.mode != GameMode::Playing {
         return InputFrame::default();
     }
-    if game.progression.charge >= 4 && game.queue.bag_cursor % 7 == 0 {
+    if game.progression.charge >= SHOCKWAVE_CHARGE_THRESHOLD
+        && game.queue.bag_cursor % BOT_SHOCKWAVE_PIECE_INTERVAL == 0
+    {
         return edge_or_release(game, INPUT_SHOCKWAVE);
     }
-    if game.timing.rotation_cooldown == 0 && game.run.frame % 480 == 3 {
+    if game.timing.rotation_cooldown == 0
+        && game.run.frame % BOT_GRAVITY_ROTATION_INTERVAL == BOT_GRAVITY_ROTATION_PHASE
+    {
         return edge_or_release(game, INPUT_ROTATE_GRAVITY);
     }
 
@@ -89,7 +96,7 @@ fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
             target
         }
     };
-    if target.score == i32::MIN {
+    if target.score == NO_PLACEMENT_SCORE {
         return edge_or_release(game, INPUT_HARD_DROP);
     }
     if active.orientation != target.orientation {
@@ -124,16 +131,13 @@ fn input_for_seed(game: &mut Gameplay, seed: u32) -> InputFrame {
 
 fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
     let axis = game.well.gravity.axis();
-    let boundary = match game.well.gravity {
-        Gravity::PositiveX | Gravity::PositiveZ => 7,
-        Gravity::NegativeX | Gravity::NegativeZ => 0,
-    };
+    let boundary = frontier_boundary(game.well.gravity);
     let frontier_count = frontier_occupancy(game);
     let next_piece = following_piece(game);
     let mut best = None;
-    for orientation in 0..4 {
-        for y in 0..16 {
-            for lateral in 0..8 {
+    for orientation in 0..SHARD_ORIENTATIONS {
+        for y in 0..WELL_HEIGHT as i8 {
+            for lateral in 0..lateral_extent(game.well.gravity) {
                 let anchor = if axis == 0 {
                     Coord::new(boundary, y, lateral)
                 } else {
@@ -149,24 +153,24 @@ fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
                 }
                 let cells = shard_cells(candidate, game.well.gravity);
                 let mut score = placement_score(game, &cells);
-                if frontier_count >= 48 {
+                if frontier_count >= BOT_FRONTIER_TACTICAL_THRESHOLD {
                     let mut projected = game.well.board;
                     if !place_shard(&mut projected, candidate, game.well.gravity) {
                         continue;
                     }
-                    if frontier_count + 4 == 128 {
+                    if frontier_count + SHARD_CELLS as u32 == BOT_PLANE_CAPACITY as u32 {
                         clear_complete_layers(&mut projected, game.well.gravity);
                     }
                     if let Some(next) = next_piece {
                         if !frontier_has_placement(&projected, next, game.well.gravity) {
-                            score -= 20_000;
+                            score -= BOT_FRONTIER_BLOCKED_PENALTY;
                         }
                     }
                 }
                 let tie_break = seed
-                    ^ u32::from(orientation).wrapping_mul(0x9E37_79B9)
-                    ^ (y as u32).wrapping_mul(0x85EB_CA6B)
-                    ^ (lateral as u32).wrapping_mul(0xC2B2_AE35);
+                    ^ u32::from(orientation).wrapping_mul(BOT_TIE_ORIENTATION_SALT)
+                    ^ (y as u32).wrapping_mul(BOT_TIE_ROW_SALT)
+                    ^ (lateral as u32).wrapping_mul(BOT_TIE_COLUMN_SALT);
                 let current = Target {
                     orientation,
                     anchor,
@@ -187,7 +191,7 @@ fn choose_target(game: &Gameplay, piece: Shard, seed: u32) -> Option<Target> {
         Some(Target {
             orientation: landing.orientation,
             anchor: landing.anchor,
-            score: i32::MIN,
+            score: NO_PLACEMENT_SCORE,
             tie_break: 0,
         })
     })
@@ -201,12 +205,9 @@ fn following_piece(game: &Gameplay) -> Option<Shard> {
 }
 
 fn frontier_occupancy(game: &Gameplay) -> u32 {
-    let boundary = match game.well.gravity {
-        Gravity::PositiveX | Gravity::PositiveZ => 7,
-        Gravity::NegativeX | Gravity::NegativeZ => 0,
-    };
-    (0..16)
-        .flat_map(|y| (0..8).map(move |lateral| (y, lateral)))
+    let boundary = frontier_boundary(game.well.gravity);
+    (0..WELL_HEIGHT as i8)
+        .flat_map(|y| (0..lateral_extent(game.well.gravity)).map(move |lateral| (y, lateral)))
         .filter(|(y, lateral)| {
             if game.well.gravity.axis() == 0 {
                 game.well.board.contains(Coord::new(boundary, *y, *lateral))
@@ -218,13 +219,10 @@ fn frontier_occupancy(game: &Gameplay) -> u32 {
 }
 
 fn frontier_has_placement(board: &super::entities::Board, piece: Shard, gravity: Gravity) -> bool {
-    let boundary = match gravity {
-        Gravity::PositiveX | Gravity::PositiveZ => 7,
-        Gravity::NegativeX | Gravity::NegativeZ => 0,
-    };
-    (0..4).any(|orientation| {
-        (0..16).any(|y| {
-            (0..8).any(|lateral| {
+    let boundary = frontier_boundary(gravity);
+    (0..SHARD_ORIENTATIONS).any(|orientation| {
+        (0..WELL_HEIGHT as i8).any(|y| {
+            (0..lateral_extent(gravity)).any(|lateral| {
                 let anchor = if gravity.axis() == 0 {
                     Coord::new(boundary, y, lateral)
                 } else {
@@ -244,9 +242,9 @@ fn frontier_has_placement(board: &super::entities::Board, piece: Shard, gravity:
     })
 }
 
-fn placement_score(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
-    let mut row_add = [0i8; 16];
-    let mut column_add = [0i8; 8];
+fn placement_score(game: &Gameplay, cells: &[Coord; SHARD_CELLS]) -> i32 {
+    let mut row_add = [0i8; WELL_HEIGHT as usize];
+    let mut column_add = [0i8; MAX_LATERAL_EXTENT];
     for cell in cells {
         row_add[cell.y as usize] += 1;
         let column = if game.well.gravity.axis() == 0 {
@@ -261,36 +259,38 @@ fn placement_score(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
         if addition == 0 {
             continue;
         }
-        let filled = (0..8)
+        let filled = (0..lateral_extent(game.well.gravity))
             .filter(|&column| plane_cell(game, row as i8, column as i8))
             .count() as i32;
         let after = filled + i32::from(addition);
         score += after * after - filled * filled;
-        if after == 8 {
-            score += 240;
+        if after == i32::from(lateral_extent(game.well.gravity)) {
+            score += BOT_ROW_COMPLETION_BONUS;
         }
     }
     for (column, addition) in column_add.iter().copied().enumerate() {
         if addition == 0 {
             continue;
         }
-        let filled = (0..16)
+        let filled = (0..WELL_HEIGHT)
             .filter(|&row| plane_cell(game, row as i8, column as i8))
             .count() as i32;
         let after = filled + i32::from(addition);
-        score += (after * after - filled * filled) / 2;
-        if after == 16 {
-            score += 320;
+        score += (after * after - filled * filled) / BOT_COLUMN_FILL_DIVISOR;
+        if after == i32::from(WELL_HEIGHT) {
+            score += BOT_COLUMN_COMPLETION_BONUS;
         }
     }
-    score + adjacent_cells(game, cells) * 3 + completed_blocks(game, cells) * 16
+    score
+        + adjacent_cells(game, cells) * BOT_ADJACENCY_WEIGHT
+        + completed_blocks(game, cells) * BOT_COMPLETED_BLOCK_WEIGHT
         - hole_penalty(game, cells)
 }
 
-fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
-    let mut empty = [false; 128];
-    for y in 0..16 {
-        for lateral in 0..8 {
+fn hole_penalty(game: &Gameplay, cells: &[Coord; SHARD_CELLS]) -> i32 {
+    let mut empty = [false; BOT_PLANE_CAPACITY];
+    for y in 0..WELL_HEIGHT as i8 {
+        for lateral in 0..lateral_extent(game.well.gravity) {
             let occupied = plane_cell(game, y, lateral)
                 || cells.iter().any(|cell| {
                     cell.y == y
@@ -300,17 +300,20 @@ fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
                             cell.x == lateral
                         }
                 });
-            empty[y as usize * 8 + lateral as usize] = !occupied;
+            empty[y as usize * lateral_extent(game.well.gravity) as usize + lateral as usize] =
+                !occupied;
         }
     }
 
-    let mut visited = [false; 128];
+    let mut visited = [false; BOT_PLANE_CAPACITY];
     let mut penalty = 0;
-    for start in 0..128 {
+    let lateral_count = lateral_extent(game.well.gravity) as usize;
+    let plane_cells = WELL_HEIGHT as usize * lateral_count;
+    for start in 0..plane_cells {
         if !empty[start] || visited[start] {
             continue;
         }
-        let mut stack = [0usize; 128];
+        let mut stack = [0usize; BOT_PLANE_CAPACITY];
         let mut stack_len = 1;
         let mut component_size = 0;
         stack[0] = start;
@@ -319,13 +322,13 @@ fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
             stack_len -= 1;
             let index = stack[stack_len];
             component_size += 1;
-            let row = index / 8;
-            let column = index % 8;
+            let row = index / lateral_count;
+            let column = index % lateral_count;
             for neighbor in [
-                (row > 0).then(|| index - 8),
-                (row < 15).then(|| index + 8),
+                (row > 0).then(|| index - lateral_count),
+                (row + 1 < WELL_HEIGHT as usize).then(|| index + lateral_count),
                 (column > 0).then(|| index - 1),
-                (column < 7).then(|| index + 1),
+                (column + 1 < lateral_count).then(|| index + 1),
             ]
             .into_iter()
             .flatten()
@@ -337,12 +340,12 @@ fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
                 }
             }
         }
-        let remainder = component_size % 4;
+        let remainder = component_size % SHARD_CELLS;
         if remainder != 0 {
-            penalty += (4 - remainder) as i32 * 240;
+            penalty += (SHARD_CELLS - remainder) as i32 * BOT_FRAGMENTED_VOID_WEIGHT;
         }
-        if component_size < 4 {
-            penalty += 480;
+        if component_size < SHARD_CELLS {
+            penalty += BOT_SMALL_VOID_PENALTY;
         }
     }
     penalty
@@ -350,14 +353,20 @@ fn hole_penalty(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
 
 fn plane_cell(game: &Gameplay, row: i8, column: i8) -> bool {
     match (game.well.gravity.axis(), game.well.gravity.is_positive()) {
-        (0, true) => game.well.board.contains(Coord::new(7, row, column)),
+        (0, true) => game
+            .well
+            .board
+            .contains(Coord::new(WELL_WIDTH as i8 - 1, row, column)),
         (0, false) => game.well.board.contains(Coord::new(0, row, column)),
-        (_, true) => game.well.board.contains(Coord::new(column, row, 7)),
+        (_, true) => game
+            .well
+            .board
+            .contains(Coord::new(column, row, WELL_DEPTH as i8 - 1)),
         (_, false) => game.well.board.contains(Coord::new(column, row, 0)),
     }
 }
 
-fn adjacent_cells(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
+fn adjacent_cells(game: &Gameplay, cells: &[Coord; SHARD_CELLS]) -> i32 {
     cells
         .iter()
         .map(|cell| {
@@ -377,10 +386,10 @@ fn adjacent_cells(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
         .sum()
 }
 
-fn completed_blocks(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
+fn completed_blocks(game: &Gameplay, cells: &[Coord; SHARD_CELLS]) -> i32 {
     let mut completed = 0;
-    for y in 0..15 {
-        for v in 0..7 {
+    for y in 0..(WELL_HEIGHT as i8 - 1) {
+        for v in 0..(lateral_extent(game.well.gravity) - 1) {
             let block = [
                 plane_point(game, y, v),
                 plane_point(game, y + 1, v),
@@ -400,10 +409,31 @@ fn completed_blocks(game: &Gameplay, cells: &[Coord; 4]) -> i32 {
 
 fn plane_point(game: &Gameplay, y: i8, lateral: i8) -> Coord {
     match (game.well.gravity.axis(), game.well.gravity.is_positive()) {
-        (0, true) => Coord::new(7, y, lateral),
+        (0, true) => Coord::new(WELL_WIDTH as i8 - 1, y, lateral),
         (0, false) => Coord::new(0, y, lateral),
-        (_, true) => Coord::new(lateral, y, 7),
+        (_, true) => Coord::new(lateral, y, WELL_DEPTH as i8 - 1),
         (_, false) => Coord::new(lateral, y, 0),
+    }
+}
+
+fn frontier_boundary(gravity: Gravity) -> i8 {
+    if gravity.is_positive() {
+        let extent = if gravity.axis() == 0 {
+            WELL_WIDTH
+        } else {
+            WELL_DEPTH
+        };
+        extent as i8 - 1
+    } else {
+        0
+    }
+}
+
+const fn lateral_extent(gravity: Gravity) -> i8 {
+    if gravity.axis() == 0 {
+        WELL_DEPTH as i8
+    } else {
+        WELL_WIDTH as i8
     }
 }
 

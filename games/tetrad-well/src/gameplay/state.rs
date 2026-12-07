@@ -132,6 +132,7 @@ impl Gameplay {
 
     pub fn start_run(&mut self, seed: u32) {
         let best_score = self.progression.best_score;
+        let bot_active = self.bot.active;
         let seed = seed.max(1);
         *self = Self::default();
         self.progression.best_score = best_score;
@@ -139,6 +140,7 @@ impl Gameplay {
         self.well.gravity = Gravity::PositiveX;
         self.queue.rng_state = seed;
         self.bot.rng_state = seed ^ 0x9E37_79B9;
+        self.bot.active = bot_active;
         self.refill_bag();
         self.spawn_next();
     }

@@ -10,7 +10,7 @@ presentation are still in progress. This is not a platform-parity claim.
 | Domain | Owner | Modules |
 | --- | --- | --- |
 | Gameplay | Gameplay | `gameplay::{state,entities,rules,physics,actions,progression,stages,bot,bot::tuning,save}` |
-| Rendering | Visual Artist | `visuals::{scene,meshes,shaders,postfx,hud}` |
+| Rendering | Visual Artist; Sound and FX owns presentation effects | `visuals::{scene,meshes,shaders,postfx,hud,effects}` |
 | Sound and presentation FX | Sound and FX | `fx_audio::{synth,camera}` |
 
 `gameplay::actions` owns input-driven movement, shard rotation and hold, gravity
@@ -26,6 +26,9 @@ The host adapter, not gameplay, schedules generated samples with the SDK.
 - `gameplay/` is deterministic domain code: no `raylib`, `visuals`, wall-clock
   reads, or rendering callbacks.
 - `visuals/` may read `&GameSnapshot`; it must not mutate gameplay state.
+- `visuals::effects::VisualEffects` reads the gameplay snapshot and event flags
+  to update particle and flash presentation state only. It never mutates the
+  simulation.
 - `visuals::Visuals::draw` selects Low, Medium, High or Ultra from the Core
   quality setting, defaults to High, and cycles locally with Select. A
   post-processing or shader resource failure lowers the active tier and
@@ -107,6 +110,7 @@ src/
     shaders.rs
     postfx.rs
     hud.rs
+    effects.rs
   fx_audio/
     mod.rs
     synth.rs

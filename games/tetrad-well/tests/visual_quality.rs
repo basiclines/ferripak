@@ -1,5 +1,5 @@
 use ferripak::Quality;
-use tetrad_well::visuals::{FxQuality, scene::showcase_orbit, toggle_on_press};
+use tetrad_well::visuals::{FxQuality, toggle_on_press};
 
 #[test]
 fn all_four_presets_have_distinct_labels_and_cycle_in_order() {
@@ -22,16 +22,6 @@ fn core_quality_maps_to_the_matching_visual_preset() {
 }
 
 #[test]
-fn reduced_motion_disables_showcase_camera_orbit() {
-    for frame in [0, 60, 300, 1_800, u64::MAX] {
-        assert_eq!(showcase_orbit(frame, true), 0.0);
-    }
-
-    assert_ne!(showcase_orbit(60, false), 0.0);
-    assert_ne!(showcase_orbit(60, false), showcase_orbit(300, false));
-}
-
-#[test]
 fn reduced_motion_toggle_is_edge_triggered() {
     let enabled = toggle_on_press(false, true, false);
     assert!(enabled);
@@ -40,4 +30,13 @@ fn reduced_motion_toggle_is_edge_triggered() {
     let released = toggle_on_press(enabled, false, true);
     assert!(released);
     assert!(!toggle_on_press(released, true, false));
+}
+
+#[test]
+fn particle_budget_scales_with_each_visual_preset() {
+    let budgets: Vec<_> = FxQuality::ALL
+        .into_iter()
+        .map(FxQuality::particle_budget)
+        .collect();
+    assert_eq!(budgets, [12, 36, 64, 96]);
 }

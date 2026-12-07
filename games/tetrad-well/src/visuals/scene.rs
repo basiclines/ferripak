@@ -1,4 +1,6 @@
-use super::FxQuality;
+use super::{FxQuality, effects::VisualEffects};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::fx_audio::camera::{CameraMode, CameraPose};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::gameplay::GameSnapshot;
 
@@ -11,10 +13,9 @@ mod platform {
 
     use crate::gameplay::GameSnapshot;
 
-    use super::{FxQuality, showcase_orbit, world::World};
+    use super::{FxQuality, VisualEffects, world::World};
+    use crate::fx_audio::camera::{CameraMode, CameraPose};
     use crate::visuals::{hud, postfx::PostFx};
-
-    const UP: Vector3 = vec3(0.0, 1.0, 0.0);
 
     pub struct Scene {
         world: World,
@@ -36,13 +37,16 @@ mod platform {
             snapshot: &GameSnapshot,
             requested: FxQuality,
             reduced_motion: bool,
+            camera_pose: CameraPose,
+            camera_mode: CameraMode,
+            effects: &VisualEffects,
         ) {
             self.postfx.resize();
             let active = self
                 .postfx
                 .active_quality(requested, self.world.shader_ready());
             self.log_fallback(requested, active);
-            let camera = camera(snapshot.frame, active, reduced_motion);
+            let camera = camera(camera_pose);
 
             BeginDrawing();
             if matches!(active, FxQuality::High | FxQuality::Ultra) {
@@ -50,7 +54,7 @@ mod platform {
             }
             if active == FxQuality::Low {
                 self.world
-                    .draw(snapshot, camera, active, None, reduced_motion);
+                    .draw(snapshot, camera, active, None, reduced_motion, effects);
             } else {
                 BeginTextureMode(self.postfx.picture());
                 let reflection = if matches!(active, FxQuality::High | FxQuality::Ultra) {
@@ -58,12 +62,25 @@ mod platform {
                 } else {
                     None
                 };
-                self.world
-                    .draw(snapshot, camera, active, reflection, reduced_motion);
+                self.world.draw(
+                    snapshot,
+                    camera,
+                    active,
+                    reflection,
+                    reduced_motion,
+                    effects,
+                );
                 EndTextureMode();
                 self.postfx.finish(active);
             }
-            hud::draw(snapshot, requested, active, reduced_motion);
+            hud::draw(
+                snapshot,
+                requested,
+                active,
+                reduced_motion,
+                camera_mode,
+                effects.flash_alpha(),
+            );
             EndDrawing();
         }
 
@@ -102,21 +119,12 @@ mod platform {
         }
     }
 
-    fn camera(frame: u64, quality: FxQuality, reduced_motion: bool) -> Camera3D {
-        let orbit = if quality == FxQuality::Ultra {
-            showcase_orbit(frame, reduced_motion)
-        } else {
-            0.0
-        };
+    fn camera(pose: CameraPose) -> Camera3D {
         Camera3D {
-            position: vec3(14.0 + orbit, 20.0, 23.0 - orbit * 0.3),
-            target: vec3(0.0, 7.2, 0.0),
-            up: UP,
-            fovy: if quality == FxQuality::Ultra {
-                39.0
-            } else {
-                43.0
-            },
+            position: vec3(pose.position[0], pose.position[1], pose.position[2]),
+            target: vec3(pose.target[0], pose.target[1], pose.target[2]),
+            up: vec3(pose.up[0], pose.up[1], pose.up[2]),
+            fovy: pose.fovy,
             projection: CAMERA_PERSPECTIVE,
         }
     }
@@ -134,14 +142,14 @@ impl Scene {
         Self
     }
 
-    pub fn draw(&mut self, _snapshot: &GameSnapshot, _requested: FxQuality, _reduced_motion: bool) {
-    }
-}
-
-pub fn showcase_orbit(frame: u64, reduced_motion: bool) -> f32 {
-    if reduced_motion {
-        0.0
-    } else {
-        (frame as f32 / 60.0 * 0.12).sin() * 0.45
+    pub fn draw(
+        &mut self,
+        _snapshot: &GameSnapshot,
+        _requested: FxQuality,
+        _reduced_motion: bool,
+        _camera: CameraPose,
+        _camera_mode: CameraMode,
+        _effects: &VisualEffects,
+    ) {
     }
 }

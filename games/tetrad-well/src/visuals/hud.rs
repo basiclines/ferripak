@@ -1,6 +1,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 use super::FxQuality;
 #[cfg(not(target_arch = "wasm32"))]
+use crate::fx_audio::camera::CameraMode;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::gameplay::GameSnapshot;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +21,7 @@ mod platform {
     use crate::gameplay::{GameMode, GameSnapshot, Gravity, Shard};
 
     use super::super::FxQuality;
+    use crate::fx_audio::camera::CameraMode;
 
     const INK: Color = Color::hex(0xe9f3f5);
     const DIM: Color = Color::hex(0x9bb3bd);
@@ -29,6 +32,8 @@ mod platform {
         requested: FxQuality,
         active: FxQuality,
         reduced_motion: bool,
+        camera_mode: CameraMode,
+        flash_alpha: u8,
     ) {
         let (width, height) = (screen_width(), screen_height());
         let scale = ((width / 640).min(height / 360)).clamp(1, 4);
@@ -36,8 +41,9 @@ mod platform {
         let footer_height = 42 * scale;
         let accent = accent(snapshot.stage);
         draw_bands(width, height, scale, footer_height, accent);
+        draw_flash(width, height, flash_alpha, accent);
         draw_heading(requested, active, margin, scale, accent);
-        draw_stats(snapshot, width, scale);
+        draw_stats(snapshot, width, scale, camera_mode);
         draw_footer(
             snapshot,
             height,
@@ -57,6 +63,21 @@ mod platform {
         DrawRectangle(0, header, width, 2 * scale, accent);
         DrawRectangle(0, height - footer, width, footer, Color { a: 232, ..PANEL });
         DrawRectangle(0, height - footer, width, scale, Color { a: 200, ..accent });
+    }
+
+    fn draw_flash(width: i32, height: i32, alpha: u8, accent: Color) {
+        if alpha > 0 {
+            DrawRectangle(
+                0,
+                56,
+                width,
+                height - 98,
+                Color {
+                    a: alpha.min(36),
+                    ..accent
+                },
+            );
+        }
     }
 
     fn draw_heading(
@@ -92,7 +113,7 @@ mod platform {
         }
     }
 
-    fn draw_stats(snapshot: &GameSnapshot, width: i32, scale: i32) {
+    fn draw_stats(snapshot: &GameSnapshot, width: i32, scale: i32, camera_mode: CameraMode) {
         text(
             &format!("SCORE {:06}", snapshot.score),
             width / 2 - 100 * scale,
@@ -102,10 +123,11 @@ mod platform {
         );
         text(
             &format!(
-                "BEST {:06}  STAGE {:02}  GRAVITY {}",
+                "BEST {:06}  STAGE {:02}  GRAVITY {}  {} CAM",
                 snapshot.best_score,
                 snapshot.stage,
-                gravity_label(snapshot.gravity)
+                gravity_label(snapshot.gravity),
+                camera_mode.label()
             ),
             width / 2 - 95 * scale,
             30 * scale,
@@ -159,9 +181,9 @@ mod platform {
         );
         text(
             if reduced_motion {
-                "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y WAVE   L/R DROP   R3 MOTION ON"
+                "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y WAVE   L/R DROP   L3 CAMERA   R3 MOTION ON"
             } else {
-                "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y WAVE   L/R DROP   R3 MOTION"
+                "D-PAD MOVE   A ROTATE   B HOLD   X GRAVITY   Y WAVE   L/R DROP   L3 CAMERA   R3 MOTION"
             },
             margin,
             height - 19 * scale,
@@ -290,4 +312,12 @@ mod platform {
 pub use platform::draw;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn draw(_snapshot: &GameSnapshot, _requested: FxQuality, _active: FxQuality) {}
+pub fn draw(
+    _snapshot: &GameSnapshot,
+    _requested: FxQuality,
+    _active: FxQuality,
+    _reduced_motion: bool,
+    _camera_mode: CameraMode,
+    _flash_alpha: u8,
+) {
+}

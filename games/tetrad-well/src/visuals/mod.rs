@@ -1,9 +1,11 @@
+pub mod effects;
 pub mod hud;
 pub mod meshes;
 pub mod postfx;
 pub mod scene;
 pub mod shaders;
 
+use crate::fx_audio::camera::CameraPose;
 use crate::gameplay::GameSnapshot;
 use ferripak::Quality;
 
@@ -44,6 +46,15 @@ impl FxQuality {
             Self::Ultra => "FX ULTRA",
         }
     }
+
+    pub const fn particle_budget(self) -> usize {
+        match self {
+            Self::Low => 12,
+            Self::Medium => 36,
+            Self::High => 64,
+            Self::Ultra => 96,
+        }
+    }
 }
 
 pub const fn toggle_on_press(active: bool, down: bool, was_down: bool) -> bool {
@@ -56,6 +67,7 @@ pub struct Visuals {
     select_was_down: bool,
     r3_was_down: bool,
     reduced_motion: bool,
+    effects: effects::VisualEffects,
     #[cfg(target_arch = "wasm32")]
     scene: scene::Scene,
 }
@@ -70,6 +82,7 @@ impl Visuals {
             select_was_down: false,
             r3_was_down: false,
             reduced_motion: false,
+            effects: effects::VisualEffects::default(),
             #[cfg(target_arch = "wasm32")]
             scene: scene::Scene::new(),
         }
@@ -83,14 +96,13 @@ impl Visuals {
         self.reduced_motion
     }
 
-    pub fn draw(&mut self, snapshot: &GameSnapshot) {
+    pub fn update(&mut self, snapshot: &GameSnapshot, events: u16, buttons: u16) {
         let core_quality = ferripak::quality();
         if core_quality != self.last_core_quality {
             self.quality = core_quality.map_or(FxQuality::High, FxQuality::from_core);
             self.last_core_quality = core_quality;
         }
 
-        let buttons = ferripak::buttons(0);
         let select_down = buttons & ferripak::button::SELECT != 0;
         if select_down && !self.select_was_down {
             self.quality = self.quality.next();
@@ -101,12 +113,29 @@ impl Visuals {
         self.reduced_motion = toggle_on_press(self.reduced_motion, r3_down, self.r3_was_down);
         self.r3_was_down = r3_down;
 
+        self.effects
+            .update(events, snapshot, self.quality, self.reduced_motion);
+    }
+
+    pub fn draw(
+        &mut self,
+        snapshot: &GameSnapshot,
+        camera: CameraPose,
+        camera_mode: crate::fx_audio::camera::CameraMode,
+    ) {
         #[cfg(target_arch = "wasm32")]
-        self.scene.draw(snapshot, self.quality, self.reduced_motion);
+        self.scene.draw(
+            snapshot,
+            self.quality,
+            self.reduced_motion,
+            camera,
+            camera_mode,
+            &self.effects,
+        );
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let _ = (snapshot, self.reduced_motion);
+            let _ = (snapshot, camera, camera_mode, self.reduced_motion);
             ferripak::gpu::clear([8.0 / 255.0, 12.0 / 255.0, 24.0 / 255.0, 1.0]);
         }
     }

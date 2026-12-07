@@ -790,6 +790,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tetrad-well"
+version = "0.1.0"
+dependencies = [
+ "ferripak-raylib",
+ "ferripak-sdk",
+]
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"

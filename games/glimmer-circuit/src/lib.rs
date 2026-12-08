@@ -3,19 +3,24 @@ pub mod gameplay;
 pub mod visuals;
 
 #[cfg(target_arch = "wasm32")]
+mod cartridge_input;
+
+#[cfg(target_arch = "wasm32")]
 mod cartridge {
     use super::{
-        fx_audio::FxAudio,
+        cartridge_input::{read_input, set_controller_labels},
+        fx_audio::{
+            FxAudio,
+            camera::{self, CameraMode},
+        },
         gameplay::{
             Gameplay,
-            input::{self, DpadInput},
-            rules::InputFrame,
             save::{self, PersistentRecord},
         },
         visuals::{QualityTier, Visuals},
     };
     use ferripak::Game;
-    use ferripak::button::{A, B, DOWN, L, LEFT, R, RIGHT, SELECT, START, UP, X};
+    use ferripak::button::SELECT;
     use raylib::InitWindow;
 
     struct GlimmerCircuit {
@@ -32,6 +37,7 @@ mod cartridge {
 
         fn start() -> Self {
             InitWindow();
+            camera::reset();
             set_controller_labels();
             let mut gameplay = Gameplay::new();
             let quality_tier = ferripak::quality()
@@ -79,12 +85,19 @@ mod cartridge {
             self.sync_quality(held & SELECT != 0, ferripak::quality());
             let frame = self.gameplay.tick(read_input(held));
             self.persist_record();
+            camera::prepare(
+                &frame.snapshot,
+                CameraMode::from(self.gameplay.state().run.camera_mode),
+                false,
+                &frame.events,
+            );
             self.visuals.draw(&frame.snapshot);
             self.fx_audio.update(&frame.events);
         }
 
         fn reset(&mut self) -> bool {
             self.gameplay = Gameplay::new();
+            camera::reset();
             self.gameplay.state_mut().run.best_score = self.record.best_score;
             self.gameplay.state_mut().run.furthest_stage = self.record.furthest_stage;
             true
@@ -98,6 +111,7 @@ mod cartridge {
             if self.gameplay.load_state(data).is_err() {
                 return false;
             }
+            camera::reset();
             let best_score = self
                 .gameplay
                 .state()
@@ -132,45 +146,6 @@ mod cartridge {
                 ferripak::save::write(&save::encode_record(next));
                 self.record = next;
             }
-        }
-    }
-
-    fn set_controller_labels() {
-        ferripak::set_button_label(0, UP, "Move North");
-        ferripak::set_button_label(0, DOWN, "Move South");
-        ferripak::set_button_label(0, LEFT, "Move West");
-        ferripak::set_button_label(0, RIGHT, "Move East");
-        ferripak::set_button_label(0, A, "Open Phase Gate");
-        ferripak::set_button_label(0, B, "Place Light Ribbon");
-        ferripak::set_button_label(0, L, "Short Ribbon");
-        ferripak::set_button_label(0, R, "Long Ribbon");
-        ferripak::set_button_label(0, X, "Toggle Camera");
-        ferripak::set_button_label(0, START, "Start / Pause");
-        ferripak::set_button_label(0, SELECT, "Cycle FX Quality");
-    }
-
-    fn read_input(held: u16) -> InputFrame {
-        let direction = match input::dpad_direction(held) {
-            DpadInput::Direction(direction) => Some(direction),
-            DpadInput::Conflicting => None,
-            DpadInput::NoInput => {
-                let (x, y) = ferripak::stick_left(0);
-                let magnitude = (x * x + y * y).sqrt();
-                if ferripak::apply_deadzone(magnitude, input::STICK_DEADZONE) > 0.0 {
-                    input::analog_direction(x, y)
-                } else {
-                    None
-                }
-            }
-        };
-        InputFrame {
-            direction,
-            start: held & START != 0,
-            open_gate: held & A != 0,
-            place_ribbon: held & B != 0,
-            short_ribbon: held & L != 0,
-            long_ribbon: held & R != 0,
-            toggle_camera: held & X != 0,
         }
     }
 

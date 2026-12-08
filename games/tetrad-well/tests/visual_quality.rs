@@ -18,6 +18,27 @@ fn all_four_presets_have_distinct_labels_and_cycle_in_order() {
 }
 
 #[test]
+fn each_preset_selects_a_distinct_bloom_and_reflection_profile() {
+    let qualities = FxQuality::ALL;
+
+    assert_eq!(qualities.map(FxQuality::bloom_strength), [0, 210, 142, 112]);
+    assert_eq!(
+        qualities.map(FxQuality::bloom_threshold),
+        [1.0, 0.42, 0.62, 0.68]
+    );
+    assert_eq!(
+        qualities.map(FxQuality::uses_reflection),
+        [false, false, true, true]
+    );
+    assert_eq!(
+        qualities.map(FxQuality::uses_showcase_meshes),
+        [false, false, false, true]
+    );
+    assert!(FxQuality::Medium.bloom_threshold() < FxQuality::High.bloom_threshold());
+    assert!(FxQuality::Medium.bloom_strength() > FxQuality::High.bloom_strength());
+}
+
+#[test]
 fn core_quality_maps_to_the_matching_visual_preset() {
     assert_eq!(FxQuality::from_core(Quality::Low), FxQuality::Low);
     assert_eq!(FxQuality::from_core(Quality::Medium), FxQuality::Medium);

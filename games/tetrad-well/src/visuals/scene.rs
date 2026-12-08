@@ -49,7 +49,7 @@ mod platform {
             let camera = camera(camera_pose);
 
             BeginDrawing();
-            if matches!(active, FxQuality::High | FxQuality::Ultra) {
+            if active.uses_reflection() {
                 self.draw_reflection(snapshot, camera, active, reduced_motion);
             }
             if active == FxQuality::Low && !self.postfx.picture_available() {
@@ -57,7 +57,7 @@ mod platform {
                     .draw(snapshot, camera, active, None, reduced_motion, effects);
             } else {
                 BeginTextureMode(self.postfx.picture());
-                let reflection = if matches!(active, FxQuality::High | FxQuality::Ultra) {
+                let reflection = if active.uses_reflection() {
                     Some(self.postfx.reflection().texture)
                 } else {
                     None

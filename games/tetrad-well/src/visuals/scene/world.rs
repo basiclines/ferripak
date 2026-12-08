@@ -146,8 +146,9 @@ impl World {
         ClearBackground(Color::hex(colors.sky));
         BeginMode3D(camera);
         self.program.set_frame(camera, colors, snapshot.gravity);
+        let floor_metallic = if reflection.is_some() { 0.82 } else { 0.18 };
         self.program
-            .surface(0.18, 0.06, [0.0; 3], reflection.is_some());
+            .surface(floor_metallic, 0.06, [0.0; 3], reflection.is_some());
         self.meshes.draw_floor(
             Color {
                 a: if reflection.is_some() { 184 } else { 255 },
@@ -192,7 +193,7 @@ impl World {
     }
 
     fn draw_backdrop(&self, frame: u64, quality: FxQuality, colors: Palette, reduced_motion: bool) {
-        let detail = quality == FxQuality::Ultra;
+        let detail = quality.uses_showcase_meshes();
         self.program
             .surface(0.68, 0.55, rgb_linear(colors.light), false);
         for (index, (x, z, height)) in [
@@ -277,7 +278,7 @@ impl World {
     }
 
     fn draw_occupied(&self, snapshot: &GameSnapshot, quality: FxQuality, colors: Palette) {
-        let ultra = quality == FxQuality::Ultra;
+        let ultra = quality.uses_showcase_meshes();
         self.program.surface(
             if ultra { 0.48 } else { 0.14 },
             if ultra { 0.38 } else { 0.0 },
@@ -327,7 +328,7 @@ impl World {
         let Some(active) = snapshot.active else {
             return;
         };
-        let ultra = quality == FxQuality::Ultra;
+        let ultra = quality.uses_showcase_meshes();
         self.program.surface(
             if ultra { 0.72 } else { 0.25 },
             if ultra { 0.62 } else { 0.18 },

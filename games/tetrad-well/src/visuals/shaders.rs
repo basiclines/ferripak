@@ -52,7 +52,7 @@ void main() {
     if (floorSurface > 0.5) {
         vec2 uv = screenPosition.xy / screenPosition.w * 0.5 + 0.5;
         vec3 reflection = texture2D(texture1, vec2(uv.x, 1.0 - uv.y)).rgb;
-        color = mix(color, reflection, 0.48 + 0.24 * fresnel);
+        color = mix(color, reflection, clamp(0.42 + 0.42 * metallic + 0.14 * fresnel, 0.0, 0.92));
     }
     float distanceToEye = length(eye - worldPosition);
     color = mix(color, skyColor, smoothstep(25.0, 54.0, distanceToEye));
@@ -65,10 +65,11 @@ precision mediump float;
 varying vec2 fragTexCoord;
 uniform sampler2D texture0;
 uniform vec2 texel;
+uniform float threshold;
 vec3 bright(vec2 at) {
     vec3 color = texture2D(texture0, at).rgb;
     float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    return color * smoothstep(0.62, 1.05, luminance);
+    return color * smoothstep(threshold, threshold + 0.30, luminance);
 }
 void main() {
     vec3 color = bright(fragTexCoord + vec2(texel.x, texel.y))

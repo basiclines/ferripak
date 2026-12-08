@@ -51,6 +51,32 @@ impl FxQuality {
         !matches!(self, Self::Low)
     }
 
+    pub const fn uses_reflection(self) -> bool {
+        matches!(self, Self::High | Self::Ultra)
+    }
+
+    pub const fn uses_showcase_meshes(self) -> bool {
+        matches!(self, Self::Ultra)
+    }
+
+    pub const fn bloom_threshold(self) -> f32 {
+        match self {
+            Self::Low => 1.0,
+            Self::Medium => 0.42,
+            Self::High => 0.62,
+            Self::Ultra => 0.68,
+        }
+    }
+
+    pub const fn bloom_strength(self) -> u8 {
+        match self {
+            Self::Low => 0,
+            Self::Medium => 210,
+            Self::High => 142,
+            Self::Ultra => 112,
+        }
+    }
+
     pub const fn particle_budget(self) -> usize {
         match self {
             Self::Low => 12,

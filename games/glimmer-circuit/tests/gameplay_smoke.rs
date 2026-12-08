@@ -18,3 +18,16 @@ fn native_gameplay_modules_share_a_stable_snapshot_boundary() {
     assert_eq!(ticked[0].tick, 1);
     assert_eq!(state.snapshot().elapsed_ticks, 1);
 }
+
+#[test]
+fn gameplay_frame_preserves_events_for_the_effects_lane() {
+    let mut gameplay = Gameplay::new();
+    let frame = gameplay.tick(InputFrame {
+        start: true,
+        ..InputFrame::default()
+    });
+
+    assert_eq!(frame.snapshot.mode, GameMode::Playing);
+    assert_eq!(frame.events.len(), 1);
+    assert_eq!(frame.events[0].kind, GameEventKind::RunStarted);
+}

@@ -9,6 +9,11 @@ pub use entities::{Direction, Position};
 pub use rules::{GameEvent, GameEventKind, InputFrame};
 pub use state::{GameMode, GameSnapshot, GameState};
 
+pub struct GameplayFrame {
+    pub snapshot: GameSnapshot,
+    pub events: Vec<GameEvent>,
+}
+
 pub struct Gameplay {
     state: GameState,
 }
@@ -20,9 +25,12 @@ impl Gameplay {
         }
     }
 
-    pub fn tick(&mut self) -> GameSnapshot {
-        rules::step(&mut self.state, InputFrame::default());
-        self.state.snapshot()
+    pub fn tick(&mut self, input: InputFrame) -> GameplayFrame {
+        let events = rules::step(&mut self.state, input);
+        GameplayFrame {
+            snapshot: self.state.snapshot(),
+            events,
+        }
     }
 
     pub fn state(&self) -> &GameState {

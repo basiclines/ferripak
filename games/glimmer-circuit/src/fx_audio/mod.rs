@@ -1,6 +1,8 @@
 pub mod camera;
 pub mod synth;
 
+use crate::gameplay::GameEvent;
+
 pub struct FxAudio;
 
 impl FxAudio {
@@ -8,7 +10,7 @@ impl FxAudio {
         Self
     }
 
-    pub fn update(&mut self) {}
+    pub fn update(&mut self, _events: &[GameEvent]) {}
 }
 
 impl Default for FxAudio {

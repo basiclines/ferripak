@@ -48,10 +48,11 @@ imports.
 
 - `gameplay::GameState` owns mutable simulation state; `GameSnapshot` is the
   immutable view passed to visuals and camera selection.
-- `gameplay::rules::step` is the sole simulation advancement entry point and
-  returns ordered `GameEvent` values for the effects lane.
+- `gameplay::rules::step` is the sole simulation advancement entry point.
+  `Gameplay::tick(InputFrame)` returns a `GameplayFrame` that keeps the
+  immutable snapshot and ordered `GameEvent` values together for the shell.
 - `gameplay::save` owns the state wire format and must reject invalid data
   without mutating a live state.
-- `visuals::Visuals::draw(&GameSnapshot)` and `fx_audio::FxAudio::update` are
-  cartridge-facing presentation seams. Their implementation remains local to
-  their respective lanes.
+- `visuals::Visuals::draw(&GameSnapshot)` and
+  `fx_audio::FxAudio::update(&[GameEvent])` are cartridge-facing presentation
+  seams. Their implementation remains local to their respective lanes.

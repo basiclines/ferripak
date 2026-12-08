@@ -27,9 +27,9 @@ mod cartridge {
         }
 
         fn update(&mut self) {
-            let snapshot = self.gameplay.tick();
-            self.visuals.draw(&snapshot);
-            self.fx_audio.update();
+            let frame = self.gameplay.tick(Default::default());
+            self.visuals.draw(&frame.snapshot);
+            self.fx_audio.update(&frame.events);
         }
     }
 

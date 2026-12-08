@@ -60,7 +60,8 @@ imports.
   `Gameplay::tick(InputFrame)` returns a `GameplayFrame` that keeps the
   immutable snapshot and ordered `GameEvent` values together for the shell.
 - `gameplay::save` owns the state wire format and must reject invalid data
-  without mutating a live state.
+  without mutating a live state. In attract mode, an open gate keeps the
+  `INTERMISSION_TIMER_BASE` timer sentinel until the attract loop resets.
 - `visuals::Visuals::draw(&GameSnapshot)` and
   `fx_audio::FxAudio::update(&[GameEvent])` are cartridge-facing presentation
   seams. Their implementation remains local to their respective lanes.

@@ -245,6 +245,9 @@ fn live_tick(
 }
 
 fn intermission_tick(state: &mut GameState, events: &mut Vec<GameEvent>) -> bool {
+    if state.run.mode == GameMode::Attract {
+        return false;
+    }
     if state.run.mode != GameMode::Playing
         || !state.objectives.gate.open
         || state.timing.mode_timer < INTERMISSION_TIMER_BASE

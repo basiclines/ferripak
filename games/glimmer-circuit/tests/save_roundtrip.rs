@@ -59,6 +59,39 @@ fn game_state_round_trips_and_replays_identical_future_ticks() {
 }
 
 #[test]
+fn attract_gate_open_state_round_trips_before_and_after_the_next_tick() {
+    let mut game = Gameplay::new();
+    game.start_attract();
+    let state = game.state_mut();
+    state.objectives.collected_mask = (1 << 12) - 1;
+    state.objectives.gate.charge = 3;
+    state.objectives.gate_charges[0] = 3;
+    state.player.position = state.objectives.gate_position;
+
+    let opened = game.tick(InputFrame {
+        open_gate: true,
+        ..InputFrame::default()
+    });
+    assert!(
+        opened
+            .events
+            .iter()
+            .any(|event| event.kind == glimmer_circuit::gameplay::rules::GameEventKind::GateOpened)
+    );
+    assert_eq!(game.state().timing.mode_timer, 256);
+    assert!(game.state().objectives.gate.open);
+    assert_attract_save_round_trips(&game);
+
+    game.tick(InputFrame {
+        direction: Some(Direction::East),
+        ..InputFrame::default()
+    });
+    assert_eq!(game.state().timing.mode_timer, 256);
+    assert!(game.state().objectives.gate.open);
+    assert_attract_save_round_trips(&game);
+}
+
+#[test]
 fn invalid_state_is_rejected_without_mutating_the_live_game() {
     let mut live = GameState::new();
     let before = live.clone();
@@ -111,6 +144,14 @@ fn direction_for(tick: u32) -> Direction {
         2 => Direction::West,
         _ => Direction::North,
     }
+}
+
+fn assert_attract_save_round_trips(game: &Gameplay) {
+    let bytes = game.save_state();
+    let mut restored = Gameplay::new();
+    restored.load_state(&bytes).unwrap();
+    assert_eq!(restored.save_state(), bytes);
+    assert!(restored.state().objectives.gate.open);
 }
 
 fn rewrite_checksum(bytes: &mut [u8]) {

@@ -1,4 +1,4 @@
-use crate::gameplay::GameSnapshot;
+use crate::{gameplay::GameSnapshot, visuals::QualityTier};
 
 #[derive(Default)]
 pub struct Scene;
@@ -8,5 +8,5 @@ impl Scene {
         Self
     }
 
-    pub fn draw(&mut self, _snapshot: &GameSnapshot) {}
+    pub fn draw(&mut self, _snapshot: &GameSnapshot, _quality_tier: QualityTier) {}
 }

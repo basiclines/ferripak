@@ -1,4 +1,13 @@
-use glimmer_circuit::gameplay::save::{SAVE_SIZE, SaveError, decode_payload, encode_payload};
+use glimmer_circuit::gameplay::{
+    Gameplay,
+    entities::Direction,
+    rules::InputFrame,
+    save::{
+        PersistentRecord, SAVE_SIZE, SaveError, decode_payload, decode_record, decode_state,
+        encode_payload, encode_record, encode_state, load_state,
+    },
+    state::GameState,
+};
 
 #[test]
 fn fixed_save_envelope_round_trips_payload_and_rejects_corruption() {
@@ -14,4 +23,86 @@ fn fixed_save_envelope_round_trips_payload_and_rejects_corruption() {
     let mut corrupted = encoded;
     corrupted[24] ^= 0x80;
     assert_eq!(decode_payload(&corrupted), Err(SaveError::InvalidChecksum));
+}
+
+#[test]
+fn game_state_round_trips_and_replays_identical_future_ticks() {
+    let mut original = Gameplay::new();
+    original.tick(InputFrame {
+        start: true,
+        ..InputFrame::default()
+    });
+    for tick in 0..240 {
+        original.tick(InputFrame {
+            direction: Some(direction_for(tick)),
+            ..InputFrame::default()
+        });
+    }
+
+    let encoded = original.save_state();
+    assert_eq!(encoded.len(), 144);
+    assert_eq!(&encoded[..4], b"GLC1");
+    let decoded = decode_state(&encoded).unwrap();
+    assert_eq!(encode_state(&decoded), encoded);
+
+    let mut restored = Gameplay::new();
+    restored.load_state(&encoded).unwrap();
+    for tick in 0..1_800 {
+        let input = InputFrame {
+            direction: Some(direction_for(tick)),
+            ..InputFrame::default()
+        };
+        original.tick(input);
+        restored.tick(input);
+    }
+    assert_eq!(original.save_state(), restored.save_state());
+}
+
+#[test]
+fn invalid_state_is_rejected_without_mutating_the_live_game() {
+    let mut live = GameState::new();
+    let before = live.clone();
+    let mut bytes = encode_state(&live);
+    bytes[16 + 122] = 1;
+    rewrite_checksum(&mut bytes);
+
+    assert_eq!(
+        load_state(&mut live, &bytes),
+        Err(SaveError::InvalidReserved)
+    );
+    assert_eq!(live, before);
+}
+
+#[test]
+fn persistent_score_record_is_versioned_and_checksummed() {
+    let record = PersistentRecord {
+        best_score: 12_345,
+        furthest_stage: 7,
+    };
+    let bytes = encode_record(record);
+    assert_eq!(decode_record(&bytes), Ok(record));
+
+    let mut corrupt = bytes;
+    corrupt[20] ^= 1;
+    assert_eq!(decode_record(&corrupt), Err(SaveError::InvalidChecksum));
+}
+
+fn direction_for(tick: u32) -> Direction {
+    match (tick / 60) % 4 {
+        0 => Direction::East,
+        1 => Direction::South,
+        2 => Direction::West,
+        _ => Direction::North,
+    }
+}
+
+fn rewrite_checksum(bytes: &mut [u8]) {
+    let mut crc = !0_u32;
+    for byte in &bytes[16..] {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & (0_u32.wrapping_sub(crc & 1)));
+        }
+    }
+    bytes[12..16].copy_from_slice(&(!crc).to_le_bytes());
 }

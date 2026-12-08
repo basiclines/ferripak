@@ -1,7 +1,8 @@
 use glimmer_circuit::{
     fx_audio::{
+        FxAudio,
         camera::{self, CameraMode, CameraRig, CoreCameraMode},
-        synth::{self, FxAudio, Wave},
+        synth::{self, Wave},
     },
     gameplay::{
         GameEvent, GameEventKind, GameMode, GameSnapshot,
@@ -161,16 +162,16 @@ fn camera_selection_obeys_toggle_and_core_option_precedence() {
         ),
         CameraMode::DynamicChase
     );
-    assert_eq!(
-        camera::intent_for(&snapshot(GameMode::Attract)).mode,
-        CameraMode::ArcadeOverhead
-    );
 }
 
 #[test]
 fn prepared_camera_intent_uses_gameplay_toggle_mode_and_keeps_visuals_read_only() {
     let playing = snapshot(GameMode::Playing);
     camera::reset();
+    assert_eq!(
+        camera::intent_for(&snapshot(GameMode::Attract)).mode,
+        CameraMode::ArcadeOverhead
+    );
     camera::prepare(&playing, CameraMode::ArcadeOverhead, false, &[]);
     let arcade = camera::intent_for(&playing);
     assert_eq!(arcade.mode, CameraMode::ArcadeOverhead);

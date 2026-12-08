@@ -148,6 +148,10 @@ pub struct FxAudio {
 }
 
 impl FxAudio {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
     pub fn active_voices(&self) -> usize {
         self.voices
             .iter()

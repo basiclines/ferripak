@@ -117,8 +117,8 @@ impl Lighting {
         SetShaderValue(shader, self.metallic, &0.12_f32);
         SetShaderValue(shader, self.fresnel, &0.08_f32);
         SetShaderValue(shader, self.mirror, &1.0_f32);
-        SetShaderValue(shader, self.fog_start, &20.0_f32);
-        SetShaderValue(shader, self.fog_end, &34.0_f32);
+        SetShaderValue(shader, self.fog_start, &18.0_f32);
+        SetShaderValue(shader, self.fog_end, &32.0_f32);
     }
 
     fn material(&self, emission: [f32; 3], metallic: f32, fresnel: f32) {
@@ -273,12 +273,14 @@ impl Scene {
             return;
         }
         self.lighting.mirror(-1.0);
+        rlDisableDepthMask();
         rlDisableBackfaceCulling();
         rlPushMatrix();
         rlScalef(1.0, -1.0, 1.0);
         self.draw_entities(snapshot, tier, palette);
         rlPopMatrix();
         rlEnableBackfaceCulling();
+        rlEnableDepthMask();
         self.lighting.mirror(1.0);
     }
 

@@ -61,6 +61,7 @@ fn shader_sources_match_their_graphics_api_versions() {
     assert!(vertex.contains("attribute") && vertex.contains("varying"));
     assert!(fragment.contains("precision mediump float"));
     assert!(fragment.contains("gl_FragColor"));
+    assert!(fragment.contains("0.48 + 0.82 * diffuse"));
 
     let gl33 = visuals::shaders::lit_sources(visuals::shaders::ShaderVariant::Gl33);
     assert!(
@@ -71,6 +72,7 @@ fn shader_sources_match_their_graphics_api_versions() {
     );
     let fragment = gl33.fragment.to_str().unwrap();
     assert!(fragment.contains("out vec4 finalColor"));
+    assert!(fragment.contains("0.48 + 0.82 * diffuse"));
     assert!(
         visuals::shaders::POST_FRAGMENT_GL33
             .to_str()

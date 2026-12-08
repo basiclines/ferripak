@@ -6,6 +6,31 @@ use raylib::*;
 #[cfg(target_arch = "wasm32")]
 use super::shaders::{self, ShaderVariant};
 
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy)]
+struct BloomSettings {
+    downsample: i32,
+    composite_alpha: u8,
+}
+
+#[cfg(target_arch = "wasm32")]
+const MEDIUM_BLOOM: BloomSettings = BloomSettings {
+    downsample: 4,
+    composite_alpha: 155,
+};
+
+#[cfg(target_arch = "wasm32")]
+const HIGH_BLOOM: BloomSettings = BloomSettings {
+    downsample: 2,
+    composite_alpha: 155,
+};
+
+#[cfg(target_arch = "wasm32")]
+const ULTRA_BLOOM: BloomSettings = BloomSettings {
+    downsample: 2,
+    composite_alpha: 90,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PostFxPlan {
     pub bloom: bool,
@@ -124,8 +149,14 @@ impl PostFx {
         let shadow_ready = GetShaderLocation(shadow_shader, c"colDiffuse") >= 0;
         Self {
             scene: target(size.0, size.1),
-            quarter: BloomTargets::new(size.0 / 4, size.1 / 4),
-            half: BloomTargets::new(size.0 / 2, size.1 / 2),
+            quarter: BloomTargets::new(
+                size.0 / MEDIUM_BLOOM.downsample,
+                size.1 / MEDIUM_BLOOM.downsample,
+            ),
+            half: BloomTargets::new(
+                size.0 / HIGH_BLOOM.downsample,
+                size.1 / HIGH_BLOOM.downsample,
+            ),
             size,
             bright_shader,
             blur_shader,
@@ -147,8 +178,14 @@ impl PostFx {
         }
         self.unload_targets();
         self.scene = target(size.0, size.1);
-        self.quarter = BloomTargets::new(size.0 / 4, size.1 / 4);
-        self.half = BloomTargets::new(size.0 / 2, size.1 / 2);
+        self.quarter = BloomTargets::new(
+            size.0 / MEDIUM_BLOOM.downsample,
+            size.1 / MEDIUM_BLOOM.downsample,
+        );
+        self.half = BloomTargets::new(
+            size.0 / HIGH_BLOOM.downsample,
+            size.1 / HIGH_BLOOM.downsample,
+        );
         self.size = size;
     }
 
@@ -184,7 +221,8 @@ impl PostFx {
     }
 
     pub fn finish(&self, tier: QualityTier) {
-        let bloom = if tier == QualityTier::Medium {
+        let settings = bloom_settings(tier);
+        let bloom = if settings.downsample == MEDIUM_BLOOM.downsample {
             &self.quarter
         } else {
             &self.half
@@ -199,13 +237,12 @@ impl PostFx {
         );
         EndShaderMode();
         BeginBlendMode(BLEND_ADDITIVE);
-        let strength = if tier == QualityTier::Ultra { 90 } else { 155 };
         blit(
             bloom.bright.texture,
             screen_width(),
             screen_height(),
             Color {
-                a: strength,
+                a: settings.composite_alpha,
                 ..Color::WHITE
             },
         );
@@ -265,6 +302,16 @@ impl Drop for PostFx {
             unload_shader(self.grade_shader);
             unload_shader(self.shadow_shader);
         }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn bloom_settings(tier: QualityTier) -> BloomSettings {
+    match tier {
+        QualityTier::Medium => MEDIUM_BLOOM,
+        QualityTier::High => HIGH_BLOOM,
+        QualityTier::Ultra => ULTRA_BLOOM,
+        QualityTier::Low => HIGH_BLOOM,
     }
 }
 

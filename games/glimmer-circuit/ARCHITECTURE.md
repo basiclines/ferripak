@@ -22,7 +22,8 @@ through immutable snapshots and event values.
 | Gameplay | `gameplay/save/record.rs` | Versioned persistent high-score and furthest-stage record. |
 | Cartridge | `src/lib.rs` | SDK input/option synchronization, labels, save RAM/state hooks, and snapshot/event forwarding. |
 | Visual Artist | `visuals/scene.rs` | Read-only scene assembly from `&GameSnapshot`; it cannot mutate gameplay. |
-| Visual Artist | `visuals/meshes.rs` | Procedural geometry for the board, moth, sprites, gates, lights, and Warden. |
+| Visual Artist | `visuals/meshes.rs`, `visuals/meshes/entities.rs` | Shared mesh resources and procedural geometry for the moth, sprites, gates, lights, and Warden. |
+| Visual Artist | `visuals/meshes/world.rs`, `visuals/meshes/tuning.rs` | Board and glasshouse geometry with named mesh, animation, and effect tuning. |
 | Visual Artist | `visuals/shaders.rs` | Matching GLES2 and GL33 shader variants; never pass GLES2 source to a GL33 core context. |
 | Visual Artist | `visuals/postfx.rs` | Quality-tier render targets, bloom, reflection, and safe effect fallback. |
 | Visual Artist | `visuals/hud.rs` | Objective, score, heart, combo, ribbon, gate, and quality presentation. |

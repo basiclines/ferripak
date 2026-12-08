@@ -1,14 +1,17 @@
 use crate::gameplay::stages::{BOARD_COLUMNS, BOARD_ROWS, Board};
 use raylib::*;
 
-use super::{Meshes, Palette, QualityTier};
+use super::super::QualityTier;
+use super::{Meshes, Palette, tuning};
 
 impl Meshes {
     pub fn draw_board(&self, board: &Board, tier: QualityTier, frame: u32, palette: Palette) {
+        use tuning::world;
+
         let alpha = if matches!(tier, QualityTier::High | QualityTier::Ultra) {
-            178
+            world::FLOOR_ALPHA
         } else {
-            255
+            world::OPAQUE_ALPHA
         };
         self.draw_model(
             self.plane,
@@ -31,22 +34,38 @@ impl Meshes {
         }
 
         let grid_color = Color {
-            a: 42,
+            a: world::GRID_ALPHA,
             ..Color::hex(palette.grid)
         };
         for row in 0..=BOARD_ROWS {
             self.draw_model(
                 self.cube,
-                vec3(0.0, 0.014, row as f32 - BOARD_ROWS as f32 * 0.5),
-                vec3(BOARD_COLUMNS as f32, 0.012, 0.012),
+                vec3(
+                    0.0,
+                    world::GRID_HEIGHT,
+                    row as f32 - BOARD_ROWS as f32 * 0.5,
+                ),
+                vec3(
+                    BOARD_COLUMNS as f32,
+                    world::GRID_THICKNESS,
+                    world::GRID_THICKNESS,
+                ),
                 grid_color,
             );
         }
         for column in 0..=BOARD_COLUMNS {
             self.draw_model(
                 self.cube,
-                vec3(column as f32 - BOARD_COLUMNS as f32 * 0.5, 0.014, 0.0),
-                vec3(0.012, 0.012, BOARD_ROWS as f32),
+                vec3(
+                    column as f32 - BOARD_COLUMNS as f32 * 0.5,
+                    world::GRID_HEIGHT,
+                    0.0,
+                ),
+                vec3(
+                    world::GRID_THICKNESS,
+                    world::GRID_THICKNESS,
+                    BOARD_ROWS as f32,
+                ),
                 grid_color,
             );
         }
@@ -54,6 +73,8 @@ impl Meshes {
     }
 
     fn draw_hedge(&self, x: f32, z: f32, alternate: bool, tier: QualityTier, palette: Palette) {
+        use tuning::world;
+
         let shade = if alternate {
             palette.hedge
         } else {
@@ -61,33 +82,54 @@ impl Meshes {
         };
         self.draw_model(
             self.cube,
-            vec3(x, 0.28, z),
-            vec3(0.9, 0.56, 0.9),
+            vec3(x, world::HEDGE_CENTER_HEIGHT, z),
+            vec3(world::HEDGE_WIDTH, world::HEDGE_HEIGHT, world::HEDGE_WIDTH),
             Color::hex(shade),
         );
         if tier != QualityTier::Low {
             self.draw_model(
                 self.cube,
-                vec3(x, 0.59, z),
-                vec3(0.66, 0.035, 0.66),
+                vec3(x, world::HEDGE_CROWN_HEIGHT, z),
+                vec3(
+                    world::HEDGE_CROWN_WIDTH,
+                    world::HEDGE_CROWN_THICKNESS,
+                    world::HEDGE_CROWN_WIDTH,
+                ),
                 Color::hex(palette.accent),
             );
         }
     }
 
     fn draw_glasshouse(&self, tier: QualityTier, frame: u32, palette: Palette) {
-        let pulse = 0.72 + (frame as f32 * 0.025).sin().abs() * 0.28;
+        use tuning::world;
+
+        let pulse = world::GLASSHOUSE_PULSE_BASE
+            + (frame as f32 * world::GLASSHOUSE_PULSE_RATE).sin().abs()
+                * world::GLASSHOUSE_PULSE_AMPLITUDE;
         let beam = Color {
-            a: 220,
+            a: world::GLASSHOUSE_FRAME_ALPHA,
             ..Color::hex(palette.frame)
         };
-        for x in [-12.0, 12.0] {
-            for z in [-11.0, 11.0] {
-                self.draw_model(self.cylinder, vec3(x, 1.2, z), vec3(0.16, 2.4, 0.16), beam);
+        for x in [-world::GLASSHOUSE_CORNER_X, world::GLASSHOUSE_CORNER_X] {
+            for z in [-world::GLASSHOUSE_CORNER_Z, world::GLASSHOUSE_CORNER_Z] {
+                self.draw_model(
+                    self.cylinder,
+                    vec3(x, world::GLASSHOUSE_POST_CENTER_HEIGHT, z),
+                    vec3(
+                        world::GLASSHOUSE_POST_RADIUS,
+                        world::GLASSHOUSE_POST_HEIGHT,
+                        world::GLASSHOUSE_POST_RADIUS,
+                    ),
+                    beam,
+                );
                 self.draw_model(
                     self.sphere,
-                    vec3(x, 2.46, z),
-                    vec3(0.28, 0.18, 0.28),
+                    vec3(x, world::GLASSHOUSE_CAP_HEIGHT, z),
+                    vec3(
+                        world::GLASSHOUSE_CAP_WIDTH,
+                        world::GLASSHOUSE_CAP_HEIGHT_SCALE,
+                        world::GLASSHOUSE_CAP_WIDTH,
+                    ),
                     Color {
                         a: 230,
                         ..Color::hex(palette.accent)
@@ -95,11 +137,29 @@ impl Meshes {
                 );
             }
         }
-        for z in [-11.0, 11.0] {
-            self.draw_model(self.cube, vec3(0.0, 2.34, z), vec3(24.0, 0.16, 0.16), beam);
+        for z in [-world::GLASSHOUSE_CORNER_Z, world::GLASSHOUSE_CORNER_Z] {
+            self.draw_model(
+                self.cube,
+                vec3(0.0, world::GLASSHOUSE_BEAM_HEIGHT, z),
+                vec3(
+                    world::GLASSHOUSE_BEAM_SPAN,
+                    world::GLASSHOUSE_BEAM_THICKNESS,
+                    world::GLASSHOUSE_BEAM_THICKNESS,
+                ),
+                beam,
+            );
         }
-        for x in [-12.0, 12.0] {
-            self.draw_model(self.cube, vec3(x, 2.34, 0.0), vec3(0.16, 0.16, 22.0), beam);
+        for x in [-world::GLASSHOUSE_CORNER_X, world::GLASSHOUSE_CORNER_X] {
+            self.draw_model(
+                self.cube,
+                vec3(x, world::GLASSHOUSE_BEAM_HEIGHT, 0.0),
+                vec3(
+                    world::GLASSHOUSE_BEAM_THICKNESS,
+                    world::GLASSHOUSE_BEAM_THICKNESS,
+                    world::GLASSHOUSE_BEAM_DEPTH,
+                ),
+                beam,
+            );
         }
         if tier != QualityTier::Low {
             self.draw_rib_lights(pulse, palette);
@@ -110,38 +170,66 @@ impl Meshes {
     }
 
     fn draw_rib_lights(&self, pulse: f32, palette: Palette) {
+        use tuning::world;
+
         for side in [-1.0, 1.0] {
             let color = Color {
-                a: (90.0 * pulse) as u8,
+                a: (world::GLASSHOUSE_RIB_ALPHA * pulse) as u8,
                 ..Color::hex(palette.accent)
             };
             self.draw_model(
                 self.cube,
-                vec3(side * 12.0, 1.25, 0.0),
-                vec3(0.025, 2.2, 20.0),
+                vec3(
+                    side * world::GLASSHOUSE_RIB_X,
+                    world::GLASSHOUSE_RIB_HEIGHT,
+                    0.0,
+                ),
+                vec3(
+                    world::GLASSHOUSE_RIB_THICKNESS,
+                    world::GLASSHOUSE_RIB_SIZE_HEIGHT,
+                    world::GLASSHOUSE_RIB_SPAN,
+                ),
                 color,
             );
         }
     }
 
     fn draw_garden_props(&self, palette: Palette) {
+        use tuning::world;
+
         for side in [-1.0, 1.0] {
-            for offset in [-7.0, -3.5, 0.0, 3.5, 7.0] {
+            for offset in world::GARDEN_PROP_OFFSETS {
                 self.draw_model(
                     self.cylinder,
-                    vec3(side * 11.75, 0.35, offset),
-                    vec3(0.07, 0.7, 0.07),
+                    vec3(
+                        side * world::GARDEN_STEM_X,
+                        world::GARDEN_STEM_HEIGHT,
+                        offset,
+                    ),
+                    vec3(
+                        world::GARDEN_STEM_RADIUS,
+                        world::GARDEN_STEM_LENGTH,
+                        world::GARDEN_STEM_RADIUS,
+                    ),
                     Color {
-                        a: 210,
+                        a: world::GARDEN_STEM_ALPHA,
                         ..Color::hex(palette.plant)
                     },
                 );
                 self.draw_model(
                     self.sphere,
-                    vec3(side * 11.4, 0.66, offset),
-                    vec3(0.36, 0.14, 0.22),
+                    vec3(
+                        side * world::GARDEN_LEAF_X,
+                        world::GARDEN_LEAF_HEIGHT,
+                        offset,
+                    ),
+                    vec3(
+                        world::GARDEN_LEAF_WIDTH,
+                        world::GARDEN_LEAF_THICKNESS,
+                        world::GARDEN_LEAF_LENGTH,
+                    ),
                     Color {
-                        a: 205,
+                        a: world::GARDEN_PROP_ALPHA,
                         ..Color::hex(palette.plant)
                     },
                 );

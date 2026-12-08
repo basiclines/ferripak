@@ -16,12 +16,12 @@ pub struct CameraIntent {
 
 pub const fn intent_for(snapshot: &GameSnapshot) -> CameraIntent {
     CameraIntent {
-        mode: if matches!(snapshot.mode, GameMode::Attract) {
+        mode: if matches!(snapshot.run.mode, GameMode::Attract) {
             CameraMode::ArcadeOverhead
         } else {
             CameraMode::DynamicChase
         },
-        focus_x: snapshot.player_position.x,
-        focus_y: snapshot.player_position.y,
+        focus_x: snapshot.player.position.x,
+        focus_y: snapshot.player.position.y,
     }
 }

@@ -13,12 +13,12 @@ pub struct HudModel {
 
 pub const fn from_snapshot(snapshot: &GameSnapshot, quality_tier: QualityTier) -> HudModel {
     HudModel {
-        stage: snapshot.stage,
-        wave: snapshot.wave,
-        score: snapshot.score,
-        hearts: snapshot.hearts,
-        dew_lights: snapshot.dew_lights,
-        gate_charge: snapshot.gate_charge,
+        stage: snapshot.run.stage,
+        wave: snapshot.run.wave,
+        score: snapshot.run.score,
+        hearts: snapshot.player.hearts,
+        dew_lights: snapshot.objectives.dew_lights,
+        gate_charge: snapshot.objectives.gate_charge,
         quality_tier,
     }
 }

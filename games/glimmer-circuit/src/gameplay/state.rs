@@ -49,25 +49,50 @@ impl CameraMode {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GameSnapshot {
+    pub run: RunSnapshot,
+    pub timing: TimingSnapshot,
+    pub player: PlayerSnapshot,
+    pub objectives: ObjectiveSnapshot,
+    pub enemies: EnemySnapshot,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunSnapshot {
     pub mode: GameMode,
     pub stage: u8,
     pub wave: u8,
-    pub elapsed_ticks: u32,
     pub score: u32,
     pub best_score: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TimingSnapshot {
+    pub elapsed_ticks: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlayerSnapshot {
     pub hearts: u8,
+    pub position: Position,
+    pub heading: Direction,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ObjectiveSnapshot {
     pub combo: u8,
     pub ribbon_charges: u8,
     pub dew_lights: u8,
     pub gate_charge: u8,
     pub gate_open: bool,
-    pub player_position: Position,
-    pub player_heading: Direction,
-    pub hunter_positions: [Position; MAX_HUNTERS],
-    pub hunter_count: u8,
     pub light_positions: [Position; DEW_LIGHTS_PER_WAVE],
     pub gate_position: Position,
     pub ribbon: Option<Ribbon>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EnemySnapshot {
+    pub hunter_positions: [Position; MAX_HUNTERS],
+    pub hunter_count: u8,
     pub warden_plates: u8,
 }
 
@@ -208,26 +233,36 @@ impl GameState {
 
     pub fn snapshot(&self) -> GameSnapshot {
         GameSnapshot {
-            mode: self.run.mode,
-            stage: self.run.stage,
-            wave: self.run.wave,
-            elapsed_ticks: self.timing.elapsed_ticks,
-            score: self.run.score,
-            best_score: self.run.best_score,
-            hearts: self.player.hearts,
-            combo: self.objectives.combo,
-            ribbon_charges: self.objectives.ribbon_charges,
-            dew_lights: self.objectives.collected_mask.count_ones() as u8,
-            gate_charge: self.objectives.gate.charge,
-            gate_open: self.objectives.gate.open,
-            player_position: self.player.position,
-            player_heading: self.player.heading,
-            hunter_positions: core::array::from_fn(|i| self.enemies.hunters[i].position),
-            hunter_count: self.enemies.hunter_count,
-            light_positions: core::array::from_fn(|i| self.objectives.lights[i].position),
-            gate_position: self.objectives.gate_position,
-            ribbon: self.objectives.ribbon,
-            warden_plates: self.enemies.warden_plates,
+            run: RunSnapshot {
+                mode: self.run.mode,
+                stage: self.run.stage,
+                wave: self.run.wave,
+                score: self.run.score,
+                best_score: self.run.best_score,
+            },
+            timing: TimingSnapshot {
+                elapsed_ticks: self.timing.elapsed_ticks,
+            },
+            player: PlayerSnapshot {
+                hearts: self.player.hearts,
+                position: self.player.position,
+                heading: self.player.heading,
+            },
+            objectives: ObjectiveSnapshot {
+                combo: self.objectives.combo,
+                ribbon_charges: self.objectives.ribbon_charges,
+                dew_lights: self.objectives.collected_mask.count_ones() as u8,
+                gate_charge: self.objectives.gate.charge,
+                gate_open: self.objectives.gate.open,
+                light_positions: core::array::from_fn(|i| self.objectives.lights[i].position),
+                gate_position: self.objectives.gate_position,
+                ribbon: self.objectives.ribbon,
+            },
+            enemies: EnemySnapshot {
+                hunter_positions: core::array::from_fn(|i| self.enemies.hunters[i].position),
+                hunter_count: self.enemies.hunter_count,
+                warden_plates: self.enemies.warden_plates,
+            },
         }
     }
 

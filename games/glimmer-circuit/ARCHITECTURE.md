@@ -8,7 +8,7 @@ through immutable snapshots and event values.
 
 | Domain | Owned modules | Responsibility |
 | --- | --- | --- |
-| Gameplay | `gameplay/state.rs` | Cohesive run, player, input, objective, enemy, timing, and stage-world state groups; immutable `GameSnapshot`. |
+| Gameplay | `gameplay/state.rs` | Cohesive run, player, input, objective, enemy, timing, and stage-world state groups; grouped immutable run, timing, player, objective, and enemy snapshots. |
 | Gameplay | `gameplay/entities.rs` | Integer board coordinates, directions, hunters, lights, ribbons, and gates. |
 | Gameplay | `gameplay/input.rs` | Controller-agnostic mapping from sampled controls to gameplay input. |
 | Gameplay | `gameplay/physics.rs` | Cardinal movement, junction snapping, distance checks, and turn-buffer limits. |
@@ -53,8 +53,9 @@ imports.
 
 ## Public seams
 
-- `gameplay::GameState` owns mutable simulation state; `GameSnapshot` is the
-  immutable view passed to visuals and camera selection.
+- `gameplay::GameState` owns mutable simulation state; `GameSnapshot` groups
+  immutable run, timing, player, objective, and enemy views for visuals and
+  camera selection.
 - `gameplay::rules::step` is the sole simulation advancement entry point.
   `Gameplay::tick(InputFrame)` returns a `GameplayFrame` that keeps the
   immutable snapshot and ordered `GameEvent` values together for the shell.

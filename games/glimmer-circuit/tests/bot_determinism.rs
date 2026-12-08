@@ -27,9 +27,9 @@ fn run_attract() -> (Vec<(u32, i32, u8)>, Vec<GameEventKind>, Vec<u8>, u32) {
     for _ in 0..ATTRACT_TICKS {
         let frame = game.tick(Default::default());
         trace.push((
-            frame.snapshot.elapsed_ticks,
-            frame.snapshot.player_position.x,
-            frame.snapshot.dew_lights,
+            frame.snapshot.timing.elapsed_ticks,
+            frame.snapshot.player.position.x,
+            frame.snapshot.objectives.dew_lights,
         ));
         events.extend(frame.events.iter().map(|event| event.kind));
     }

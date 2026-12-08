@@ -3,6 +3,9 @@ use crate::gameplay::GameSnapshot;
 use super::{QualityTier, meshes, palette};
 
 #[cfg(target_arch = "wasm32")]
+mod tuning;
+
+#[cfg(target_arch = "wasm32")]
 pub struct Effects {
     previous_lights: u8,
     previous_hearts: u8,
@@ -28,9 +31,9 @@ impl Effects {
             previous_lights: 0,
             previous_hearts: 3,
             collected_lights: [false; 12],
-            sparks: Vec::new(),
+            sparks: Vec::with_capacity(tuning::SPARK_CAPACITY),
             random: 0x474c_4341,
-            shake: 0.0,
+            shake: tuning::SHAKE_INITIAL,
             priming: true,
         }
     }
@@ -61,20 +64,21 @@ impl Effects {
         }
 
         self.shake = if snapshot.player.hearts < self.previous_hearts {
-            1.0
+            tuning::SHAKE_ON_HIT
         } else {
-            self.shake * 0.82
+            self.shake * tuning::SHAKE_DAMPING
         };
         for spark in &mut self.sparks {
-            spark.velocity[1] -= 0.003;
+            spark.velocity[1] -= tuning::SPARK_GRAVITY;
             for axis in 0..3 {
                 spark.position[axis] += spark.velocity[axis];
             }
-            spark.life -= 0.035;
+            spark.life -= tuning::SPARK_LIFETIME_STEP;
         }
         self.sparks.retain(|spark| spark.life > 0.0);
-        if self.sparks.len() > 36 {
-            self.sparks.drain(..self.sparks.len() - 36);
+        if self.sparks.len() > tuning::SPARK_CAPACITY {
+            self.sparks
+                .drain(..self.sparks.len() - tuning::SPARK_CAPACITY);
         }
         self.previous_lights = collected;
         self.previous_hearts = snapshot.player.hearts;
@@ -90,7 +94,12 @@ impl Effects {
             return;
         }
         let (x, z) = meshes::world_position(snapshot.player.position);
-        meshes.draw_shadow(x, z, 1.6, 165);
+        meshes.draw_shadow(
+            x,
+            z,
+            tuning::PLAYER_SHADOW_SIZE,
+            tuning::PLAYER_SHADOW_ALPHA,
+        );
         for position in snapshot
             .enemies
             .hunter_positions
@@ -98,16 +107,25 @@ impl Effects {
             .take(snapshot.enemies.hunter_count as usize)
         {
             let (x, z) = meshes::world_position(*position);
-            meshes.draw_shadow(x, z, 1.4, 135);
+            meshes.draw_shadow(
+                x,
+                z,
+                tuning::HUNTER_SHADOW_SIZE,
+                tuning::HUNTER_SHADOW_ALPHA,
+            );
         }
     }
 
     pub fn draw_sparks(&self, tier: QualityTier, meshes: &meshes::Meshes) {
-        let limit = if tier == QualityTier::Low { 8 } else { 36 };
+        let limit = if tier == QualityTier::Low {
+            tuning::SPARK_LIMIT_LOW
+        } else {
+            tuning::SPARK_CAPACITY
+        };
         for spark in self.sparks.iter().rev().take(limit) {
             meshes.draw_spark(
                 spark.position,
-                0.07 + spark.life * 0.06,
+                tuning::SPARK_RADIUS_BASE + spark.life * tuning::SPARK_RADIUS_LIFE_SCALE,
                 spark.color,
                 spark.life,
             );
@@ -117,18 +135,18 @@ impl Effects {
     fn burst(&mut self, snapshot: &GameSnapshot) {
         let (x, z) = meshes::world_position(snapshot.player.position);
         let color = palette::for_stage(snapshot.run.stage, snapshot.run.wave).dew;
-        for _ in 0..12 {
+        for _ in 0..tuning::SPARK_BURST_COUNT {
             let angle = self.random();
-            let speed = 0.035 + self.random() * 0.055;
-            let rise = 0.045 + self.random() * 0.055;
+            let speed = tuning::SPARK_SPEED_BASE + self.random() * tuning::SPARK_SPEED_VARIANCE;
+            let rise = tuning::SPARK_RISE_BASE + self.random() * tuning::SPARK_RISE_VARIANCE;
             self.sparks.push(Spark {
-                position: [x, 0.55, z],
+                position: [x, tuning::SPARK_START_HEIGHT, z],
                 velocity: [
                     (angle * core::f32::consts::TAU).cos() * speed,
                     rise,
                     (angle * core::f32::consts::TAU).sin() * speed,
                 ],
-                life: 1.0,
+                life: tuning::SPARK_INITIAL_LIFE,
                 color,
             });
         }

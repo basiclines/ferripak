@@ -15,7 +15,7 @@ use crate::{
 use raylib::*;
 
 #[cfg(target_arch = "wasm32")]
-use super::{effects::Effects, hud, meshes, palette, postfx::PostFx, shaders};
+use super::{effects::Effects, hud, lighting::Lighting, meshes, palette, postfx::PostFx};
 
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
@@ -28,121 +28,6 @@ impl Scene {
     }
 
     pub fn draw(&mut self, _snapshot: &GameSnapshot, _quality_tier: QualityTier) {}
-}
-
-#[cfg(target_arch = "wasm32")]
-unsafe extern "C" {
-    #[link_name = "UnloadShader"]
-    fn unload_shader(shader: Shader);
-}
-
-#[cfg(target_arch = "wasm32")]
-struct Lighting {
-    shader: Option<Shader>,
-    valid: bool,
-    variant: shaders::ShaderVariant,
-    eye: i32,
-    sky: i32,
-    emission: i32,
-    metallic: i32,
-    fresnel: i32,
-    mirror: i32,
-    fog_start: i32,
-    fog_end: i32,
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Lighting {
-    fn new() -> Self {
-        // Linux requests GLES2; macOS exposes GLES2 through its Vulkan compatibility layer.
-        let variant = shaders::ShaderVariant::Gles2;
-        let sources = shaders::lit_sources(variant);
-        let shader = LoadShaderFromMemory(Some(sources.vertex), sources.fragment);
-        let locations = [
-            GetShaderLocation(shader, c"eye"),
-            GetShaderLocation(shader, c"skyColor"),
-            GetShaderLocation(shader, c"emission"),
-            GetShaderLocation(shader, c"metallic"),
-            GetShaderLocation(shader, c"fresnel"),
-            GetShaderLocation(shader, c"mirror"),
-            GetShaderLocation(shader, c"fogStart"),
-            GetShaderLocation(shader, c"fogEnd"),
-        ];
-        if locations.into_iter().all(|location| location >= 0) {
-            return Self {
-                shader: Some(shader),
-                valid: true,
-                variant,
-                eye: locations[0],
-                sky: locations[1],
-                emission: locations[2],
-                metallic: locations[3],
-                fresnel: locations[4],
-                mirror: locations[5],
-                fog_start: locations[6],
-                fog_end: locations[7],
-            };
-        }
-        unsafe { unload_shader(shader) };
-        Self::unavailable(variant)
-    }
-
-    fn unavailable(variant: shaders::ShaderVariant) -> Self {
-        Self {
-            shader: None,
-            valid: false,
-            variant,
-            eye: -1,
-            sky: -1,
-            emission: -1,
-            metallic: -1,
-            fresnel: -1,
-            mirror: -1,
-            fog_start: -1,
-            fog_end: -1,
-        }
-    }
-
-    fn frame(&self, camera: Camera3D, palette: meshes::Palette) {
-        let Some(shader) = self.shader else {
-            return;
-        };
-        SetShaderValue(
-            shader,
-            self.eye,
-            &[camera.position.x, camera.position.y, camera.position.z],
-        );
-        SetShaderValue(shader, self.sky, &palette::linear(palette.sky));
-        SetShaderValue(shader, self.emission, &[0.0_f32; 3]);
-        SetShaderValue(shader, self.metallic, &0.12_f32);
-        SetShaderValue(shader, self.fresnel, &0.08_f32);
-        SetShaderValue(shader, self.mirror, &1.0_f32);
-        SetShaderValue(shader, self.fog_start, &18.0_f32);
-        SetShaderValue(shader, self.fog_end, &32.0_f32);
-    }
-
-    fn material(&self, emission: [f32; 3], metallic: f32, fresnel: f32) {
-        if let Some(shader) = self.shader {
-            SetShaderValue(shader, self.emission, &emission);
-            SetShaderValue(shader, self.metallic, &metallic);
-            SetShaderValue(shader, self.fresnel, &fresnel);
-        }
-    }
-
-    fn mirror(&self, value: f32) {
-        if let Some(shader) = self.shader {
-            SetShaderValue(shader, self.mirror, &value);
-        }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for Lighting {
-    fn drop(&mut self) {
-        if let Some(shader) = self.shader {
-            unsafe { unload_shader(shader) };
-        }
-    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -202,7 +87,8 @@ impl Scene {
 
         let stage_colors = palette::for_stage(snapshot.run.stage, snapshot.run.wave);
         let camera = scene_camera(snapshot, self.effects.shake, self.frame);
-        self.lighting.frame(camera, stage_colors);
+        self.lighting
+            .frame(camera, stage_colors, snapshot, active, &self.effects);
         BeginDrawing();
         if active == QualityTier::Low {
             self.draw_world(snapshot, active, stage_colors, camera);

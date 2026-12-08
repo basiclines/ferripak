@@ -23,10 +23,10 @@ impl Meshes {
         palette: Palette,
     ) {
         let (gx, gz) = world_position(gate);
-        self.draw_gate(gx, gz, gate_charge, gate_open, frame, palette);
+        self.draw_gate(gx, gz, gate_charge, gate_open, frame, tier, palette);
         for (index, position) in lights.iter().enumerate() {
             let (x, z) = world_position(*position);
-            self.draw_dew_light(x, z, frame, index as u32, palette);
+            self.draw_dew_light(x, z, frame, index as u32, tier, palette);
         }
         if let Some((origin, direction, length, life)) = ribbon {
             self.draw_ribbon(origin, direction, length, life, palette);
@@ -36,15 +36,26 @@ impl Meshes {
             self.draw_dusk_sprite(x, z, index as u32, frame, tier, palette);
         }
         if warden_plates > 0 {
-            self.draw_warden(gx, gz, warden_plates, frame, palette);
+            self.draw_warden(gx, gz, warden_plates, frame, tier, palette);
         }
         let (x, z) = world_position(player);
         self.draw_moth(x, z, heading, frame, tier, palette);
     }
 
-    fn draw_gate(&self, x: f32, z: f32, charge: u8, open: bool, frame: u32, palette: Palette) {
+    fn draw_gate(
+        &self,
+        x: f32,
+        z: f32,
+        charge: u8,
+        open: bool,
+        frame: u32,
+        tier: QualityTier,
+        palette: Palette,
+    ) {
         use tuning::{animation, geometry};
 
+        let cylinder = self.detail_cylinder(tier);
+        let sphere = self.detail_sphere(tier);
         let gap = if open {
             geometry::GATE_OPEN_GAP
         } else {
@@ -60,7 +71,7 @@ impl Meshes {
         };
         for side in [-1.0, 1.0] {
             self.draw_model(
-                self.cylinder,
+                cylinder,
                 vec3(
                     x + side * (geometry::GATE_POST_OFFSET + gap),
                     geometry::GATE_POST_HEIGHT * 0.5,
@@ -88,7 +99,7 @@ impl Meshes {
             let lit = index < charge as usize;
             let y = geometry::GATE_INDICATOR_BASE + index as f32 * geometry::GATE_INDICATOR_SPACING;
             self.draw_model(
-                self.sphere,
+                sphere,
                 vec3(x, y, z - geometry::GATE_INDICATOR_DEPTH),
                 vec3(
                     geometry::GATE_INDICATOR_RADIUS,
@@ -103,7 +114,7 @@ impl Meshes {
                 + (frame as f32 * animation::GATE_PULSE_RATE).sin().abs()
                     * animation::GATE_PULSE_AMPLITUDE;
             self.draw_model(
-                self.sphere,
+                sphere,
                 vec3(x, geometry::GATE_PULSE_HEIGHT, z),
                 vec3(pulse, pulse, pulse),
                 Color {
@@ -114,21 +125,30 @@ impl Meshes {
         }
     }
 
-    fn draw_dew_light(&self, x: f32, z: f32, frame: u32, index: u32, palette: Palette) {
+    fn draw_dew_light(
+        &self,
+        x: f32,
+        z: f32,
+        frame: u32,
+        index: u32,
+        tier: QualityTier,
+        palette: Palette,
+    ) {
         use tuning::{animation, geometry};
 
+        let sphere = self.detail_sphere(tier);
         let phase =
             frame as f32 * animation::DEW_PHASE_RATE + index as f32 * animation::DEW_PHASE_OFFSET;
         let hover = animation::DEW_HOVER_BASE + phase.sin() * animation::DEW_HOVER_AMPLITUDE;
         let size = geometry::DEW_RADIUS_BASE + phase.cos().abs() * geometry::DEW_RADIUS_AMPLITUDE;
         self.draw_model(
-            self.sphere,
+            sphere,
             vec3(x, hover, z),
             vec3(size, size * geometry::DEW_HEIGHT_RATIO, size),
             Color::hex(palette.dew),
         );
         self.draw_model(
-            self.sphere,
+            sphere,
             vec3(x, hover, z),
             vec3(
                 size * geometry::DEW_GLOW_SCALE,
@@ -245,7 +265,7 @@ impl Meshes {
             );
         }
         self.draw_model(
-            self.sphere,
+            self.detail_sphere(tier),
             vec3(x, y + geometry::SPRITE_EYE_HEIGHT, z),
             vec3(
                 geometry::SPRITE_EYE_RADIUS,
@@ -256,13 +276,21 @@ impl Meshes {
         );
     }
 
-    fn draw_warden(&self, x: f32, z: f32, plates: u8, frame: u32, palette: Palette) {
+    fn draw_warden(
+        &self,
+        x: f32,
+        z: f32,
+        plates: u8,
+        frame: u32,
+        tier: QualityTier,
+        palette: Palette,
+    ) {
         use tuning::{animation, geometry};
 
         let bob = animation::WARDEN_BOB_BASE
             + (frame as f32 * animation::WARDEN_BOB_RATE).sin() * animation::WARDEN_BOB_AMPLITUDE;
         self.draw_model(
-            self.sphere,
+            self.detail_sphere(tier),
             vec3(x, bob, z - geometry::WARDEN_BODY_OFFSET),
             vec3(
                 geometry::WARDEN_BODY_WIDTH,
@@ -292,7 +320,7 @@ impl Meshes {
             );
         }
         self.draw_model(
-            self.sphere,
+            self.detail_sphere(tier),
             vec3(
                 x,
                 bob + geometry::WARDEN_EYE_HEIGHT,

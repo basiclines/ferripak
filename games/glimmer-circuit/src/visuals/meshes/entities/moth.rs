@@ -29,7 +29,7 @@ impl Meshes {
         rlPushMatrix();
         rlTranslatef(x, bob, z);
         rlRotatef(yaw, 0.0, 1.0, 0.0);
-        self.draw_moth_body(palette);
+        self.draw_moth_body(tier, palette);
         self.draw_moth_wings(wing, tier, palette);
         if tier == QualityTier::Ultra {
             self.draw_moth_antennae(palette);
@@ -37,11 +37,12 @@ impl Meshes {
         rlPopMatrix();
     }
 
-    fn draw_moth_body(&self, palette: Palette) {
+    fn draw_moth_body(&self, tier: QualityTier, palette: Palette) {
         use tuning::geometry;
 
+        let sphere = self.detail_sphere(tier);
         self.draw_model(
-            self.sphere,
+            sphere,
             vec3(0.0, 0.0, 0.0),
             vec3(
                 geometry::MOTH_BODY_WIDTH,
@@ -51,7 +52,7 @@ impl Meshes {
             Color::hex(palette.moth),
         );
         self.draw_model(
-            self.sphere,
+            sphere,
             vec3(geometry::MOTH_EYE_OFFSET, geometry::MOTH_EYE_HEIGHT, 0.0),
             vec3(
                 geometry::MOTH_EYE_RADIUS,
@@ -61,7 +62,7 @@ impl Meshes {
             Color::hex(palette.dew),
         );
         self.draw_model(
-            self.sphere,
+            sphere,
             vec3(-0.04, 0.12, 0.0),
             vec3(0.15, 0.15, 0.15),
             Color::hex(palette.gate_open),
@@ -102,7 +103,7 @@ impl Meshes {
             );
             if tier != QualityTier::Low {
                 self.draw_model(
-                    self.sphere,
+                    self.detail_sphere(tier),
                     vec3(
                         geometry::MOTH_WING_TIP_X,
                         geometry::MOTH_WING_TIP_Y,
@@ -124,7 +125,7 @@ impl Meshes {
         if tier == QualityTier::Ultra {
             for side in [-1.0, 1.0] {
                 self.draw_model(
-                    self.sphere,
+                    self.detail_sphere(tier),
                     vec3(-0.2, 0.0, side * 0.45),
                     vec3(0.16, 0.045, 0.21),
                     Color::hex(palette.accent),
@@ -137,7 +138,7 @@ impl Meshes {
         use tuning::geometry;
 
         self.draw_model(
-            self.cylinder,
+            self.detail_cylinder(QualityTier::Ultra),
             vec3(geometry::MOTH_ANTENNA_X, geometry::MOTH_ANTENNA_BASE_Y, 0.0),
             vec3(
                 geometry::MOTH_ANTENNA_RADIUS,
@@ -147,7 +148,7 @@ impl Meshes {
             Color::hex(palette.frame),
         );
         self.draw_model(
-            self.sphere,
+            self.detail_sphere(QualityTier::Ultra),
             vec3(
                 geometry::MOTH_ANTENNA_TIP_X,
                 geometry::MOTH_ANTENNA_TIP_Y,

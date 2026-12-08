@@ -74,6 +74,23 @@ fn invalid_state_is_rejected_without_mutating_the_live_game() {
 }
 
 #[test]
+fn warden_recoil_timer_round_trips_and_rejects_out_of_range_values() {
+    let mut state = GameState::new();
+    state.run.stage = 3;
+    state.run.wave = 3;
+    state.run.furthest_stage = 3;
+    state.initialize_wave();
+    state.enemies.hunters[3].decision_timer = 0x80 | 19;
+    let bytes = encode_state(&state);
+    assert_eq!(decode_state(&bytes).unwrap(), state);
+
+    let mut invalid = bytes;
+    invalid[16 + 52 + 3 * 10 + 9] = 0x80 | 31;
+    rewrite_checksum(&mut invalid);
+    assert_eq!(decode_state(&invalid), Err(SaveError::InvalidState));
+}
+
+#[test]
 fn persistent_score_record_is_versioned_and_checksummed() {
     let record = PersistentRecord {
         best_score: 12_345,

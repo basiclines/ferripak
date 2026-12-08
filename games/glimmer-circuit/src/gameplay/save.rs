@@ -30,31 +30,34 @@ pub enum SaveError {
 
 pub fn encode_state(state: &GameState) -> [u8; SAVE_SIZE] {
     let mut payload = [0; PAYLOAD_SIZE];
-    payload[0] = state.mode as u8;
-    payload[1] = state.camera_mode as u8;
-    payload[2] = state.stage;
-    payload[3] = state.wave;
-    payload[4] = state.hearts;
-    payload[5] = state.combo;
-    payload[6] = state.ribbon_charges;
+    payload[0] = state.run.mode as u8;
+    payload[1] = state.run.camera_mode as u8;
+    payload[2] = state.run.stage;
+    payload[3] = state.run.wave;
+    payload[4] = state.player.hearts;
+    payload[5] = state.objectives.combo;
+    payload[6] = state.objectives.ribbon_charges;
     payload[7] = flags_for(state);
-    write_i32(&mut payload, 8, state.player_position.x);
-    write_i32(&mut payload, 12, state.player_position.y);
-    payload[16] = state.buffered_direction.map_or(0xff, |value| value as u8);
-    payload[17] = state.buffer_age;
-    payload[18] = state.player_heading as u8;
-    payload[19] = state.collision_grace;
-    write_u32(&mut payload, 20, state.score);
-    write_u32(&mut payload, 24, state.best_score);
-    write_u32(&mut payload, 28, state.elapsed_ticks);
-    write_u32(&mut payload, 32, state.wave_ticks_remaining);
-    write_u32(&mut payload, 36, state.rng_state);
-    write_u64(&mut payload, 40, state.collected_mask);
-    let mut gate_charges = state.gate_charges;
-    gate_charges[0] = state.gate.charge;
+    write_i32(&mut payload, 8, state.player.position.x);
+    write_i32(&mut payload, 12, state.player.position.y);
+    payload[16] = state
+        .input
+        .buffered_direction
+        .map_or(0xff, |value| value as u8);
+    payload[17] = state.input.buffer_age;
+    payload[18] = state.player.heading as u8;
+    payload[19] = state.player.collision_grace;
+    write_u32(&mut payload, 20, state.run.score);
+    write_u32(&mut payload, 24, state.run.best_score);
+    write_u32(&mut payload, 28, state.timing.elapsed_ticks);
+    write_u32(&mut payload, 32, state.timing.wave_ticks_remaining);
+    write_u32(&mut payload, 36, state.world.rng_state);
+    write_u64(&mut payload, 40, state.objectives.collected_mask);
+    let mut gate_charges = state.objectives.gate_charges;
+    gate_charges[0] = state.objectives.gate.charge;
     payload[48..52].copy_from_slice(&gate_charges);
 
-    for (index, hunter) in state.hunters.iter().enumerate() {
+    for (index, hunter) in state.enemies.hunters.iter().enumerate() {
         let offset = 52 + index * 10;
         write_i32(&mut payload, offset, hunter.position.x);
         write_i32(&mut payload, offset + 4, hunter.position.y);
@@ -62,7 +65,7 @@ pub fn encode_state(state: &GameState) -> [u8; SAVE_SIZE] {
         payload[offset + 9] = hunter.decision_timer;
     }
 
-    if let Some(ribbon) = state.ribbon {
+    if let Some(ribbon) = state.objectives.ribbon {
         write_i32(&mut payload, 92, ribbon.origin.x);
         write_i32(&mut payload, 96, ribbon.origin.y);
         payload[100] = ribbon.heading as u8;
@@ -70,13 +73,13 @@ pub fn encode_state(state: &GameState) -> [u8; SAVE_SIZE] {
         payload[102..104].copy_from_slice(&ribbon.ticks_remaining.to_le_bytes());
         payload[104] = ribbon.gate_id;
     }
-    payload[106] = state.warden_plates;
-    payload[107] = state.warden_phase;
-    payload[108..110].copy_from_slice(&state.held_mask.to_le_bytes());
-    payload[110..112].copy_from_slice(&state.mode_timer.to_le_bytes());
-    write_u32(&mut payload, 112, state.stage_seed);
-    write_u32(&mut payload, 116, state.wave_seed);
-    payload[120..122].copy_from_slice(&state.warden_phase_timer.to_le_bytes());
+    payload[106] = state.enemies.warden_plates;
+    payload[107] = state.enemies.warden_phase;
+    payload[108..110].copy_from_slice(&state.input.held_mask.to_le_bytes());
+    payload[110..112].copy_from_slice(&state.timing.mode_timer.to_le_bytes());
+    write_u32(&mut payload, 112, state.world.stage_seed);
+    write_u32(&mut payload, 116, state.world.wave_seed);
+    payload[120..122].copy_from_slice(&state.enemies.warden_phase_timer.to_le_bytes());
     encode_payload(&payload)
 }
 
@@ -99,9 +102,9 @@ pub fn decode_payload(bytes: &[u8]) -> Result<[u8; PAYLOAD_SIZE], SaveError> {
 }
 
 fn flags_for(state: &GameState) -> u8 {
-    u8::from(state.mode == GameMode::Paused && state.resume_mode == GameMode::StageClear)
-        | (u8::from(state.ribbon.is_some()) << 1)
-        | (u8::from(state.warden_plates > 0) << 2)
+    u8::from(state.run.mode == GameMode::Paused && state.run.resume_mode == GameMode::StageClear)
+        | (u8::from(state.objectives.ribbon.is_some()) << 1)
+        | (u8::from(state.enemies.warden_plates > 0) << 2)
 }
 
 fn envelope<const N: usize, const M: usize>(magic: &[u8; 4], payload: &[u8; N]) -> [u8; M] {

@@ -28,7 +28,7 @@ impl Gameplay {
     }
 
     pub fn tick(&mut self, input: InputFrame) -> GameplayFrame {
-        let input = if self.state.mode == GameMode::Attract && input == InputFrame::default() {
+        let input = if self.state.run.mode == GameMode::Attract && input == InputFrame::default() {
             bot::next_input(&self.state)
         } else {
             input
@@ -58,7 +58,7 @@ impl Gameplay {
 
     pub fn start_attract(&mut self) {
         self.state = GameState::new();
-        self.state.mode = GameMode::Attract;
+        self.state.run.mode = GameMode::Attract;
     }
 }
 

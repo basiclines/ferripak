@@ -11,30 +11,34 @@ use crate::gameplay::{
 
 pub(super) fn collect_lights(state: &mut GameState, attract: bool, events: &mut Vec<GameEvent>) {
     for index in 0..DEW_LIGHTS_PER_WAVE {
-        if state.collected_mask & (1_u64 << index) != 0
+        if state.objectives.collected_mask & (1_u64 << index) != 0
             || !physics::distance_within(
-                state.player_position,
-                state.lights[index].position,
+                state.player.position,
+                state.objectives.lights[index].position,
                 COLLISION_RADIUS,
             )
         {
             continue;
         }
         if attract {
-            state.combo = 1;
+            state.objectives.combo = 1;
         } else {
-            if state.mode_timer == 0 {
-                state.combo = 1;
+            if state.timing.mode_timer == 0 {
+                state.objectives.combo = 1;
             } else {
-                state.combo = state.combo.saturating_add(1).min(MAX_COMBO);
+                state.objectives.combo = state.objectives.combo.saturating_add(1).min(MAX_COMBO);
             }
-            state.mode_timer = PICKUP_COMBO_TICKS;
-            state.score = state.score.saturating_add(100 * u32::from(state.combo));
-            state.best_score = state.best_score.max(state.score);
+            state.timing.mode_timer = PICKUP_COMBO_TICKS;
+            state.run.score = state
+                .run
+                .score
+                .saturating_add(100 * u32::from(state.objectives.combo));
+            state.run.best_score = state.run.best_score.max(state.run.score);
         }
         state.mark_collected(index);
         if state.collected_count() % 4 == 0 {
-            state.ribbon_charges = state
+            state.objectives.ribbon_charges = state
+                .objectives
                 .ribbon_charges
                 .saturating_add(1)
                 .min(MAX_RIBBON_CHARGES);
@@ -44,15 +48,15 @@ pub(super) fn collect_lights(state: &mut GameState, attract: bool, events: &mut 
             GameEventKind::DewCollected,
             state,
             index as u8,
-            state.score,
+            state.run.score,
         );
-        if state.combo > 1 {
+        if state.objectives.combo > 1 {
             push(
                 events,
                 GameEventKind::ComboChanged,
                 state,
                 0,
-                u32::from(state.combo),
+                u32::from(state.objectives.combo),
             );
         }
     }
@@ -60,13 +64,13 @@ pub(super) fn collect_lights(state: &mut GameState, attract: bool, events: &mut 
 
 pub(super) fn place_ribbon(state: &mut GameState, long: bool, events: &mut Vec<GameEvent>) {
     let cost = if long { 2 } else { 1 };
-    if state.ribbon.is_some() || state.ribbon_charges < cost {
+    if state.objectives.ribbon.is_some() || state.objectives.ribbon_charges < cost {
         return;
     }
-    state.ribbon_charges -= cost;
-    state.ribbon = Some(Ribbon {
-        origin: state.player_position,
-        heading: state.player_heading,
+    state.objectives.ribbon_charges -= cost;
+    state.objectives.ribbon = Some(Ribbon {
+        origin: state.player.position,
+        heading: state.player.heading,
         length: if long { 4 } else { 2 },
         ticks_remaining: RIBBON_TICKS,
         gate_id: 0,
@@ -76,7 +80,7 @@ pub(super) fn place_ribbon(state: &mut GameState, long: bool, events: &mut Vec<G
         GameEventKind::RibbonPlaced,
         state,
         u8::from(long),
-        u32::from(state.ribbon_charges),
+        u32::from(state.objectives.ribbon_charges),
     );
 }
 
@@ -84,38 +88,38 @@ pub(super) fn open_gate(state: &mut GameState, events: &mut Vec<GameEvent>, attr
     if !can_open_gate(state) {
         return;
     }
-    state.gate.open = true;
+    state.objectives.gate.open = true;
     push(events, GameEventKind::GateOpened, state, 0, 0);
     push(events, GameEventKind::WaveCleared, state, 0, 0);
-    if !attract && state.wave < 3 {
-        state.mode_timer = INTERMISSION_TIMER_BASE + INTER_WAVE_TICKS;
+    if !attract && state.run.wave < 3 {
+        state.timing.mode_timer = INTERMISSION_TIMER_BASE + INTER_WAVE_TICKS;
     } else if !attract {
-        state.mode = GameMode::StageClear;
-        state.mode_timer = STAGE_CLEAR_TICKS;
+        state.run.mode = GameMode::StageClear;
+        state.timing.mode_timer = STAGE_CLEAR_TICKS;
         push(
             events,
             GameEventKind::StageCleared,
             state,
             0,
-            u32::from(state.stage),
+            u32::from(state.run.stage),
         );
     } else {
-        state.mode_timer = INTERMISSION_TIMER_BASE;
+        state.timing.mode_timer = INTERMISSION_TIMER_BASE;
     }
 }
 
 pub(super) fn can_open_gate(state: &GameState) -> bool {
     state.collected_count() == DEW_LIGHTS_PER_WAVE as u8
-        && state.gate.charge >= 3
-        && state.warden_plates == 0
-        && physics::within_tiles(state.player_position, state.gate_position, 1)
+        && state.objectives.gate.charge >= 3
+        && state.enemies.warden_plates == 0
+        && physics::within_tiles(state.player.position, state.objectives.gate_position, 1)
 }
 
 pub(super) fn update_combo_timer(state: &mut GameState) {
-    if !state.gate.open && state.mode_timer > 0 {
-        state.mode_timer -= 1;
+    if !state.objectives.gate.open && state.timing.mode_timer > 0 {
+        state.timing.mode_timer -= 1;
     }
-    if state.mode_timer == 0 {
-        state.combo = 1;
+    if state.timing.mode_timer == 0 {
+        state.objectives.combo = 1;
     }
 }

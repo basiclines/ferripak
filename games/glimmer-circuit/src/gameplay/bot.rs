@@ -9,20 +9,24 @@ pub const ATTRACT_TICKS: u32 = 1_800;
 pub const ATTRACT_SEED: u32 = 0x474c_4301;
 
 pub fn next_input(state: &GameState) -> InputFrame {
-    if state.mode != GameMode::Attract {
+    if state.run.mode != GameMode::Attract {
         return InputFrame::default();
     }
 
-    let player_tile = stages::nearest_tile(state.player_position);
-    if collected(state, 9) && player_tile == Position::tile(19, 19) && state.gate.charge < 3 {
+    let player_tile = stages::nearest_tile(state.player.position);
+    if collected(state, 9)
+        && player_tile == Position::tile(19, 19)
+        && state.objectives.gate.charge < 3
+    {
         return InputFrame {
             direction: Some(Direction::East),
-            place_ribbon: state.ribbon.is_none() && state.player_heading == Direction::East,
+            place_ribbon: state.objectives.ribbon.is_none()
+                && state.player.heading == Direction::East,
             ..InputFrame::default()
         };
     }
     if state.collected_count() == DEW_LIGHTS_PER_WAVE as u8
-        && state.gate.charge >= 3
+        && state.objectives.gate.charge >= 3
         && near_gate(state)
     {
         return InputFrame {
@@ -32,12 +36,12 @@ pub fn next_input(state: &GameState) -> InputFrame {
     }
 
     let target = next_target(state);
-    let target = target.unwrap_or(state.gate_position);
-    let direction = shortest_direction(&state.board, player_tile, target, 0);
+    let target = target.unwrap_or(state.objectives.gate_position);
+    let direction = shortest_direction(&state.world.board, player_tile, target, 0);
     InputFrame {
         direction,
         open_gate: state.collected_count() == DEW_LIGHTS_PER_WAVE as u8
-            && state.gate.charge >= 3
+            && state.objectives.gate.charge >= 3
             && near_gate(state),
         ..InputFrame::default()
     }
@@ -45,6 +49,7 @@ pub fn next_input(state: &GameState) -> InputFrame {
 
 fn next_target(state: &GameState) -> Option<Position> {
     state
+        .objectives
         .lights
         .iter()
         .enumerate()
@@ -53,11 +58,15 @@ fn next_target(state: &GameState) -> Option<Position> {
 }
 
 fn collected(state: &GameState, index: usize) -> bool {
-    state.collected_mask & (1_u64 << index) != 0
+    state.objectives.collected_mask & (1_u64 << index) != 0
 }
 
 fn near_gate(state: &GameState) -> bool {
-    state.player_position.distance_squared(state.gate_position) <= i64::from(UNITS_PER_TILE).pow(2)
+    state
+        .player
+        .position
+        .distance_squared(state.objectives.gate_position)
+        <= i64::from(UNITS_PER_TILE).pow(2)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

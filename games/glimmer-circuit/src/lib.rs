@@ -60,8 +60,8 @@ mod cartridge {
                     furthest_stage: 1,
                 }
             };
-            gameplay.state_mut().best_score = record.best_score;
-            gameplay.state_mut().furthest_stage = record.furthest_stage;
+            gameplay.state_mut().run.best_score = record.best_score;
+            gameplay.state_mut().run.furthest_stage = record.furthest_stage;
             let mut visuals = Visuals::new();
             visuals.set_quality_tier(quality_tier);
             Self {
@@ -85,8 +85,8 @@ mod cartridge {
 
         fn reset(&mut self) -> bool {
             self.gameplay = Gameplay::new();
-            self.gameplay.state_mut().best_score = self.record.best_score;
-            self.gameplay.state_mut().furthest_stage = self.record.furthest_stage;
+            self.gameplay.state_mut().run.best_score = self.record.best_score;
+            self.gameplay.state_mut().run.furthest_stage = self.record.furthest_stage;
             true
         }
 
@@ -98,9 +98,14 @@ mod cartridge {
             if self.gameplay.load_state(data).is_err() {
                 return false;
             }
-            let best_score = self.gameplay.state().best_score.max(self.record.best_score);
-            self.gameplay.state_mut().best_score = best_score;
-            self.gameplay.state_mut().furthest_stage = self.record.furthest_stage;
+            let best_score = self
+                .gameplay
+                .state()
+                .run
+                .best_score
+                .max(self.record.best_score);
+            self.gameplay.state_mut().run.best_score = best_score;
+            self.gameplay.state_mut().run.furthest_stage = self.record.furthest_stage;
             true
         }
     }
@@ -120,8 +125,8 @@ mod cartridge {
         fn persist_record(&mut self) {
             let state = self.gameplay.state();
             let next = PersistentRecord {
-                best_score: self.record.best_score.max(state.best_score),
-                furthest_stage: self.record.furthest_stage.max(state.furthest_stage),
+                best_score: self.record.best_score.max(state.run.best_score),
+                furthest_stage: self.record.furthest_stage.max(state.run.furthest_stage),
             };
             if next != self.record {
                 ferripak::save::write(&save::encode_record(next));

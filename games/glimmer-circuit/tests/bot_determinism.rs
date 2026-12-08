@@ -34,11 +34,11 @@ fn run_attract() -> (Vec<(u32, i32, u8)>, Vec<GameEventKind>, Vec<u8>, u32) {
         events.extend(frame.events.iter().map(|event| event.kind));
     }
 
-    assert_eq!(game.state().mode, GameMode::Attract);
+    assert_eq!(game.state().run.mode, GameMode::Attract);
     (
         trace,
         events,
         game.save_state().to_vec(),
-        game.state().best_score,
+        game.state().run.best_score,
     )
 }

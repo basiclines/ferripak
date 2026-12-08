@@ -8,12 +8,19 @@ through immutable snapshots and event values.
 
 | Domain | Owned modules | Responsibility |
 | --- | --- | --- |
-| Gameplay | `gameplay/state.rs` | Authoritative run state and the read-only `GameSnapshot` boundary. |
-| Gameplay | `gameplay/entities.rs` | Integer board coordinates, directions, player, hunters, lights, ribbons, and gates. |
-| Gameplay | `gameplay/rules.rs` | Fixed-tick transitions, input buffering, collisions, scoring, event production, and deterministic ordering. |
-| Gameplay | `gameplay/stages.rs` | Seeded board construction, connectivity validation, stage/wave timing, and progression. |
+| Gameplay | `gameplay/state.rs` | Cohesive run, player, input, objective, enemy, timing, and stage-world state groups; immutable `GameSnapshot`. |
+| Gameplay | `gameplay/entities.rs` | Integer board coordinates, directions, hunters, lights, ribbons, and gates. |
+| Gameplay | `gameplay/input.rs` | Controller-agnostic mapping from sampled controls to gameplay input. |
+| Gameplay | `gameplay/physics.rs` | Cardinal movement, junction snapping, distance checks, and turn-buffer limits. |
+| Gameplay | `gameplay/rules.rs` | Fixed-tick state transitions, input edges, phase ordering, and event production. |
+| Gameplay | `gameplay/rules/enemies.rs` | Hunter targeting, Warden phases, ribbon lures, near misses, collisions, and respawns. |
+| Gameplay | `gameplay/rules/objectives.rs` | Dew collection, combos, ribbon placement, gate charge/opening, and wave completion. |
+| Gameplay | `gameplay/stages.rs` | Seeded board construction, deterministic pathfinding, layouts, seeds, and movement/timing constants. |
 | Gameplay | `gameplay/bot.rs` | Deterministic attract route using the same public rules as a run. |
-| Gameplay | `gameplay/save.rs` | The 144-byte `GLC1` state envelope, validation, persistent record, and state mapping. |
+| Gameplay | `gameplay/save.rs` | The 144-byte `GLC1` state envelope and public save/load boundary. |
+| Gameplay | `gameplay/save/decode.rs` | Save-state decoding, checksum and range validation, and state reconstruction. |
+| Gameplay | `gameplay/save/record.rs` | Versioned persistent high-score and furthest-stage record. |
+| Cartridge | `src/lib.rs` | SDK input/option synchronization, labels, save RAM/state hooks, and snapshot/event forwarding. |
 | Visual Artist | `visuals/scene.rs` | Read-only scene assembly from `&GameSnapshot`; it cannot mutate gameplay. |
 | Visual Artist | `visuals/meshes.rs` | Procedural geometry for the board, moth, sprites, gates, lights, and Warden. |
 | Visual Artist | `visuals/shaders.rs` | Matching GLES2 and GL33 shader variants; never pass GLES2 source to a GL33 core context. |

@@ -3,6 +3,7 @@ pub const PLAYER_STEP: i32 = 300;
 pub const HUNTER_STEP: i32 = 240;
 pub const COLLISION_RADIUS: i32 = 2_400;
 pub const NEAR_MISS_RADIUS: i32 = 3_600;
+pub(super) const WARDEN_RECOIL_FLAG: u8 = 0x80;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Position {

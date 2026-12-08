@@ -16,6 +16,7 @@ mod platform {
         reflection: RenderTexture,
         bright: Shader,
         bright_texel: i32,
+        bright_threshold: i32,
         blur: Shader,
         blur_direction: i32,
         grade: Shader,
@@ -60,6 +61,7 @@ mod platform {
                 half: Bloom::new(size.0 / 2, size.1 / 2),
                 reflection: target(size.0 / 2, size.1 / 2),
                 bright_texel: GetShaderLocation(bright, c"texel"),
+                bright_threshold: GetShaderLocation(bright, c"threshold"),
                 bright,
                 blur_direction: GetShaderLocation(blur, c"direction"),
                 blur,
@@ -85,8 +87,10 @@ mod platform {
 
         pub fn active_quality(&self, requested: FxQuality, lit_ready: bool) -> FxQuality {
             let scene_ready = self.picture.id != 0 && self.picture.texture.id != 0;
-            let shader_ready =
-                self.bright_texel >= 0 && self.blur_direction >= 0 && self.grade_texture >= 0;
+            let shader_ready = self.bright_texel >= 0
+                && self.bright_threshold >= 0
+                && self.blur_direction >= 0
+                && self.grade_texture >= 0;
             let medium_ready = scene_ready && shader_ready && self.quarter.available() && lit_ready;
             let high_ready = medium_ready
                 && self.half.available()
@@ -119,12 +123,12 @@ mod platform {
         }
 
         pub fn finish(&self, quality: FxQuality) {
-            let bloom = if quality == FxQuality::Medium {
+            let bloom = if quality.profile().bloom_divisor == Some(4) {
                 &self.quarter
             } else {
                 &self.half
             };
-            self.glow(bloom);
+            self.glow(bloom, quality);
             if self.grade_texture >= 0 {
                 BeginShaderMode(self.grade);
             }
@@ -133,17 +137,12 @@ mod platform {
                 EndShaderMode();
             }
             BeginBlendMode(BLEND_ADDITIVE);
-            let strength = if quality == FxQuality::Ultra {
-                112
-            } else {
-                142
-            };
             blit(
                 bloom.a.texture,
                 screen_width(),
                 screen_height(),
                 Color {
-                    a: strength,
+                    a: quality.bloom_strength(),
                     ..Color::WHITE
                 },
             );
@@ -163,7 +162,7 @@ mod platform {
             );
         }
 
-        fn glow(&self, bloom: &Bloom) {
+        fn glow(&self, bloom: &Bloom, quality: FxQuality) {
             let width = bloom.a.texture.width.max(1);
             let height = bloom.a.texture.height.max(1);
             let source = self.picture.texture;
@@ -174,6 +173,11 @@ mod platform {
                     1.0 / source.width.max(1) as f32,
                     1.0 / source.height.max(1) as f32,
                 ],
+            );
+            SetShaderValue(
+                self.bright,
+                self.bright_threshold,
+                &quality.bloom_threshold(),
             );
             pass(bloom.a, self.bright, source);
             SetShaderValue(self.blur, self.blur_direction, &[1.0 / width as f32, 0.0]);

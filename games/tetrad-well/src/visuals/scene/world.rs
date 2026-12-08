@@ -11,6 +11,8 @@ use crate::visuals::{
 };
 use raylib::*;
 
+use super::palette::{Palette, palette, rgb_linear};
+
 const WELL_EDGE: f32 = 4.12;
 
 pub struct World {
@@ -27,16 +29,6 @@ struct LitProgram {
     metallic: i32,
     fresnel: i32,
     floor: i32,
-}
-
-#[derive(Clone, Copy)]
-struct Palette {
-    sky: u32,
-    floor: u32,
-    rail: u32,
-    block: u32,
-    accent: u32,
-    light: u32,
 }
 
 impl LitProgram {
@@ -83,14 +75,14 @@ impl LitProgram {
         set_vec3(self.shader, self.sun, sun);
         set_vec3(self.shader, self.sky, rgb_linear(palette.sky));
         set_vec3(self.shader, self.emission, [0.0; 3]);
-        self.surface(0.25, 0.0, [0.0; 3], false);
+        self.surface(0.25, 0.0, [0.0; 3], 0.0);
     }
 
-    fn surface(&self, metallic: f32, fresnel: f32, emission: [f32; 3], floor: bool) {
+    fn surface(&self, metallic: f32, fresnel: f32, emission: [f32; 3], reflection: f32) {
         set_float(self.shader, self.metallic, metallic);
         set_float(self.shader, self.fresnel, fresnel);
         set_vec3(self.shader, self.emission, emission);
-        set_float(self.shader, self.floor, if floor { 1.0 } else { 0.0 });
+        set_float(self.shader, self.floor, reflection);
     }
 }
 
@@ -146,28 +138,34 @@ impl World {
         ClearBackground(Color::hex(colors.sky));
         BeginMode3D(camera);
         self.program.set_frame(camera, colors, snapshot.gravity);
+        let profile = quality.profile();
+        let floor_metallic = if profile.reflection_strength > 0.0 {
+            0.82
+        } else {
+            0.18
+        };
         self.program
-            .surface(0.18, 0.06, [0.0; 3], reflection.is_some());
+            .surface(floor_metallic, 0.06, [0.0; 3], profile.reflection_strength);
         self.meshes.draw_floor(
             Color {
-                a: if reflection.is_some() { 184 } else { 255 },
+                a: profile.floor_alpha,
                 ..Color::hex(colors.floor)
             },
             reflection,
         );
         self.program.surface(
-            if quality == FxQuality::Ultra {
+            if profile.detailed_geometry {
                 0.76
             } else {
                 0.34
             },
-            if quality == FxQuality::Ultra {
+            if profile.detailed_geometry {
                 0.54
             } else {
                 0.08
             },
             [0.0; 3],
-            false,
+            0.0,
         );
         self.draw_backdrop(snapshot.frame, quality, colors, reduced_motion);
         self.draw_arena(snapshot, quality, reduced_motion);
@@ -177,7 +175,7 @@ impl World {
 
     fn draw_particles(&self, effects: &VisualEffects, quality: FxQuality, colors: Palette) {
         self.program
-            .surface(0.08, 0.18, rgb_linear(colors.light), false);
+            .surface(0.08, 0.18, rgb_linear(colors.light), 0.0);
         for particle in effects.particles().take(quality.particle_budget()) {
             let fade = particle.life as f32 / particle.lifetime.max(1) as f32;
             self.meshes.draw_sphere(
@@ -192,9 +190,9 @@ impl World {
     }
 
     fn draw_backdrop(&self, frame: u64, quality: FxQuality, colors: Palette, reduced_motion: bool) {
-        let detail = quality == FxQuality::Ultra;
+        let detail = quality.uses_showcase_meshes();
         self.program
-            .surface(0.68, 0.55, rgb_linear(colors.light), false);
+            .surface(0.68, 0.55, rgb_linear(colors.light), 0.0);
         for (index, (x, z, height)) in [
             (-8.2, -7.0, 8.0),
             (-7.4, 7.5, 6.0),
@@ -226,7 +224,7 @@ impl World {
     fn draw_arena(&self, snapshot: &GameSnapshot, quality: FxQuality, reduced_motion: bool) {
         let colors = palette(snapshot.stage);
         self.draw_rails(snapshot.frame, colors, reduced_motion);
-        if quality == FxQuality::Ultra {
+        if quality.profile().detailed_geometry {
             self.draw_contact_shadows(snapshot);
         }
         self.draw_occupied(snapshot, quality, colors);
@@ -238,7 +236,7 @@ impl World {
     }
 
     fn draw_rails(&self, frame: u64, colors: Palette, reduced_motion: bool) {
-        self.program.surface(0.52, 0.18, [0.0; 3], false);
+        self.program.surface(0.52, 0.18, [0.0; 3], 0.0);
         let rail = Color::hex(colors.rail);
         for side in [-1.0, 1.0] {
             self.meshes
@@ -255,7 +253,7 @@ impl World {
     }
 
     fn draw_contact_shadows(&self, snapshot: &GameSnapshot) {
-        self.program.surface(0.0, 0.0, [0.0; 3], false);
+        self.program.surface(0.0, 0.0, [0.0; 3], 0.0);
         rlDisableDepthMask();
         for index in 0..CELL_COUNT {
             if snapshot.occupied[index / 64] & (1u64 << (index % 64)) == 0 {
@@ -264,25 +262,25 @@ impl World {
             let cell = Board::cell_at(index).expect("board index is in range");
             if cell.y == 0 {
                 let [x, _, z] = cell_center(cell);
-                self.meshes.draw_shadow([x, FLOOR_Y + 0.115, z], 0.43);
+                self.meshes.draw_shadow([x, FLOOR_Y + 0.025, z], 0.43);
             }
         }
         if let Some(active) = snapshot.active {
             for cell in shard_cells(active, snapshot.gravity) {
                 let [x, _, z] = cell_center(cell);
-                self.meshes.draw_shadow([x, FLOOR_Y + 0.115, z], 0.46);
+                self.meshes.draw_shadow([x, FLOOR_Y + 0.025, z], 0.46);
             }
         }
         rlEnableDepthMask();
     }
 
     fn draw_occupied(&self, snapshot: &GameSnapshot, quality: FxQuality, colors: Palette) {
-        let ultra = quality == FxQuality::Ultra;
+        let ultra = quality.uses_showcase_meshes();
         self.program.surface(
             if ultra { 0.48 } else { 0.14 },
             if ultra { 0.38 } else { 0.0 },
             [0.0; 3],
-            false,
+            0.0,
         );
         for index in 0..CELL_COUNT {
             if snapshot.occupied[index / 64] & (1u64 << (index % 64)) == 0 {
@@ -303,7 +301,7 @@ impl World {
         let Some(ghost) = snapshot.ghost else {
             return;
         };
-        self.program.surface(0.05, 0.0, [0.06, 0.22, 0.24], false);
+        self.program.surface(0.05, 0.0, [0.06, 0.22, 0.24], 0.0);
         for cell in shard_cells(ghost, snapshot.gravity) {
             let [x, y, z] = cell_center(cell);
             self.meshes.draw_cube(
@@ -327,7 +325,7 @@ impl World {
         let Some(active) = snapshot.active else {
             return;
         };
-        let ultra = quality == FxQuality::Ultra;
+        let ultra = quality.uses_showcase_meshes();
         self.program.surface(
             if ultra { 0.72 } else { 0.25 },
             if ultra { 0.62 } else { 0.18 },
@@ -338,7 +336,7 @@ impl World {
                     value * (0.78 + (snapshot.frame as f32 * 0.09).sin().abs() * 0.22)
                 }
             }),
-            false,
+            0.0,
         );
         for cell in shard_cells(active, snapshot.gravity) {
             self.meshes.draw_cell(
@@ -352,7 +350,7 @@ impl World {
 
     fn draw_rail_lights(&self, frame: u64, colors: Palette, reduced_motion: bool) {
         self.program
-            .surface(0.12, 0.22, rgb_linear(colors.accent), false);
+            .surface(0.12, 0.22, rgb_linear(colors.accent), 0.0);
         for index in 0..8 {
             let t = index as f32 / 7.0;
             let pulse = if reduced_motion {
@@ -372,7 +370,7 @@ impl World {
 
     fn draw_clear_sparkles(&self, frame: u64, colors: Palette) {
         self.program
-            .surface(0.05, 0.45, rgb_linear(colors.light), false);
+            .surface(0.05, 0.45, rgb_linear(colors.light), 0.0);
         for index in 0..12 {
             let angle = frame as f32 * 0.08 + index as f32 * 0.524;
             let radius = 3.2 + (frame as f32 * 0.04 + index as f32).sin() * 0.3;
@@ -387,47 +385,6 @@ impl World {
             );
         }
     }
-}
-
-fn palette(stage: u16) -> Palette {
-    match stage % 4 {
-        0 => Palette {
-            sky: 0x091b26,
-            floor: 0x162a35,
-            rail: 0x507987,
-            block: 0x819da0,
-            accent: 0x57e0d0,
-            light: 0x81fff0,
-        },
-        1 => Palette {
-            sky: 0x20170f,
-            floor: 0x38271a,
-            rail: 0x98734a,
-            block: 0xc49b62,
-            accent: 0xffc36d,
-            light: 0xffe6a3,
-        },
-        2 => Palette {
-            sky: 0x111329,
-            floor: 0x22243e,
-            rail: 0x626898,
-            block: 0x8c91c5,
-            accent: 0xaaa4ff,
-            light: 0xd7d1ff,
-        },
-        _ => Palette {
-            sky: 0x211323,
-            floor: 0x382338,
-            rail: 0x916184,
-            block: 0xb77b9d,
-            accent: 0xff84bb,
-            light: 0xffc2dc,
-        },
-    }
-}
-
-fn rgb_linear(rgb: u32) -> [f32; 3] {
-    [16, 8, 0].map(|shift| (((rgb >> shift) & 255) as f32 / 255.0).powf(2.2))
 }
 
 fn set_float(shader: Shader, location: i32, value: f32) {

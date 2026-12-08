@@ -12,7 +12,7 @@ Package and install a cartridge using [DEVELOPMENT](../../DEVELOPMENT.md#make-an
 
 | Game | Source | Experience |
 | --- | --- | --- |
-| **Glimmer Circuit 3D** | [`games/glimmer-circuit`](../../games/glimmer-circuit/) | A 3D night-garden maze with moths, dew lights, hunter spirits, stage palettes and four FX presets |
+| **Glimmer Circuit 3D** | [`games/glimmer-circuit`](../../games/glimmer-circuit/) | A 3D night-garden maze with moths, dew lights, hunter spirits, synthesized event cues, overhead and chase camera modes, stage palettes and four FX presets |
 | **Hopper Crossing 3D** | [`games/hopper-crossing`](../../games/hopper-crossing/) | A rendered 3D freight-lane diorama with a hopping cargo pod, seeded traffic, cryogenic rivers, beacon deliveries, rewind fuel, an autoplay attract loop and synthesized event cues |
 | **Prism Breaker 3D** | [`games/prism-breaker`](../../games/prism-breaker/) | A 3D crystal-court brick breaker with a magnetic paddle, split-orb Prism Cores, stage palettes, synthesized collision and stage cues, and four presentation presets |
 | **Snake 3D FX** | [`games/snake-fx`](../../games/snake-fx/) | 3D Snake with lighting, fog, bloom, floor reflection and particles, plus a desktop Ultra scene; the best score survives reloads |
@@ -25,7 +25,7 @@ Package and install a cartridge using [DEVELOPMENT](../../DEVELOPMENT.md#make-an
 
 | Game | Controls |
 | --- | --- |
-| Glimmer Circuit 3D | D-pad or left stick steers; A starts or opens a charged gate; B places a ribbon; X changes camera; L/R select short/long ribbons; Start pauses/resumes; Select cycles Low, Medium, High and Ultra FX. |
+| Glimmer Circuit 3D | D-pad or left stick steers; A starts or opens a charged gate; B places a ribbon; X changes between Arcade Overhead and Dynamic Chase unless Core Camera Mode overrides it; L/R select short/long ribbons; Start pauses/resumes; Select cycles Low, Medium, High and Ultra FX. |
 | Hopper Crossing 3D | D-pad or left stick hops; A starts or rewinds 120 ticks; B brakes on river carriers; X toggles Arcade and Dynamic cameras; L/R hop sideways; Start pauses/resumes; Select cycles Low, Medium, High and Ultra. |
 | Prism Breaker 3D | D-pad or left stick moves; A launches/catches; B enables precision; X toggles Arcade and Dynamic cameras; Y toggles the predicted path guide; R3 toggles reduced motion; Select cycles Low, Medium, High and Ultra. |
 | Snake 3D FX | D-pad steers; A restarts; Select cycles Low, Medium, High and Ultra. |
@@ -65,6 +65,8 @@ Play
   Starfall Bastion camera -> fixed renderer view; camera-rig modes are not exposed because the renderer does not yet accept a camera pose
   Glimmer Circuit -> collect dew lights, place ribbons to lure hunters, charge the gate, and move through seeded garden mazes
   Glimmer Circuit X -> switch between Arcade Overhead and Dynamic Chase
+  Glimmer Circuit Core Camera Mode -> Chase selects Dynamic Chase; Wide selects Arcade Overhead and takes precedence over X
+  Glimmer Circuit audio -> gameplay events schedule bounded procedural cues through the SDK's 48 kHz audio path
   Glimmer Circuit L/R -> select the one-charge short ribbon or two-charge long ribbon
   Glimmer Circuit Start -> start, pause or resume according to game state
   Glimmer Circuit Select -> cycle FX; an unavailable tier falls back and the HUD names the active tier
@@ -91,8 +93,8 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - **Are the games installed with the core?** No. Package and install the cartridges separately.
 - **Why are there two Slipstream games?** They share racing logic but offer the original stacked-sprite look and an upgraded modeled-3D look.
 - **Does every game have Ultra graphics?** No. Snake FX, Prism Breaker, Starfall Bastion, Glimmer Circuit and Hopper Crossing expose game-specific Ultra presets; supported Core Options remain game-specific as described in [Native games](native-games.md).
-- **What do Prism Breaker, Starfall Bastion and Hopper Crossing sound like?** Their gameplay events schedule synthesized cues through the SDK's 48 kHz audio path. None uses a recorded soundtrack.
-- **Can I change game cameras?** Hopper Crossing's X switches Arcade Overhead and Dynamic Chase unless Core Camera Mode selects a mode. Prism Breaker's R3 disables shake and camera flourishes, and Core Camera Mode takes precedence over X.
+- **What do Glimmer Circuit, Prism Breaker, Starfall Bastion and Hopper Crossing sound like?** Their gameplay events schedule synthesized cues through the SDK's 48 kHz audio path. None uses a recorded soundtrack.
+- **Can I change game cameras?** Glimmer Circuit and Hopper Crossing use X to switch Arcade Overhead and Dynamic Chase unless Core Camera Mode selects a mode. Prism Breaker's R3 disables shake and camera flourishes, and Core Camera Mode takes precedence over X.
 
 ## Acceptance criteria
 
@@ -109,5 +111,6 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 - Hopper Crossing draws its immutable scene frame in the WASM game loop. Its four FX tiers use direct Low rendering, quarter-resolution Medium bloom, High river reflections with half-resolution bloom, and an Ultra metallic showcase with detailed models and soft contact shadows; failed shader or target checks lower the active tier and report requested and active tiers on the HUD.
 - During Hopper Crossing play, hops, near misses, sparks, collisions, deliveries and stage hazards produce short synthesized cues. The SDK sends 48 kHz stereo audio after each game update.
 - During Hopper Crossing play, X changes the rendered camera between Arcade Overhead and Dynamic Chase when Core Camera Mode is set to Game Default. Dynamic Chase eases and banks during hops, widens around docks and surges, and remains still in Attract and Paused. Camera tracking is independent of the FX tier, while Ultra adjusts the camera's base framing.
+- During Glimmer Circuit play, dew, combos, ribbon placement, gate charge, near misses, hits, Warden events, pauses and clears schedule bounded synthesized cues through the SDK audio path. X changes the camera between Arcade Overhead and Dynamic Chase unless Core Camera Mode overrides it. Dynamic Chase smoothly tracks within a bounded offset, stops in Title, Attract and Paused, and sweeps during StageClear.
 - Starfall Bastion's active FX badge names the actual tier: Low draws directly, Medium adds quarter-resolution bloom and grading, High adds a mirrored bastion and half-resolution bloom, and Ultra adds detailed hulls, metallic lighting and soft contact shadows.
 - Glimmer Circuit's active FX badge names the actual tier: Low draws directly with lighting and fog, Medium adds quarter-resolution bloom and grading, High adds a garden-floor reflection and half-resolution bloom, and Ultra adds detailed props, metallic lighting and soft contact shadows.

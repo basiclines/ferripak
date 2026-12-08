@@ -5,7 +5,10 @@ pub mod visuals;
 #[cfg(target_arch = "wasm32")]
 mod cartridge {
     use super::{
-        fx_audio::FxAudio,
+        fx_audio::{
+            FxAudio,
+            camera::{self, CameraMode},
+        },
         gameplay::{
             Gameplay,
             input::{self, DpadInput},
@@ -32,6 +35,7 @@ mod cartridge {
 
         fn start() -> Self {
             InitWindow();
+            camera::reset();
             set_controller_labels();
             let mut gameplay = Gameplay::new();
             let quality_tier = ferripak::quality()
@@ -79,12 +83,19 @@ mod cartridge {
             self.sync_quality(held & SELECT != 0, ferripak::quality());
             let frame = self.gameplay.tick(read_input(held));
             self.persist_record();
+            camera::prepare(
+                &frame.snapshot,
+                CameraMode::from(self.gameplay.state().run.camera_mode),
+                false,
+                &frame.events,
+            );
             self.visuals.draw(&frame.snapshot);
             self.fx_audio.update(&frame.events);
         }
 
         fn reset(&mut self) -> bool {
             self.gameplay = Gameplay::new();
+            camera::reset();
             self.gameplay.state_mut().run.best_score = self.record.best_score;
             self.gameplay.state_mut().run.furthest_stage = self.record.furthest_stage;
             true
@@ -98,6 +109,7 @@ mod cartridge {
             if self.gameplay.load_state(data).is_err() {
                 return false;
             }
+            camera::reset();
             let best_score = self
                 .gameplay
                 .state()

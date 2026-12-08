@@ -25,7 +25,7 @@ Package and install a cartridge using [DEVELOPMENT](../../DEVELOPMENT.md#make-an
 
 | Game | Controls |
 | --- | --- |
-| Glimmer Circuit 3D | D-pad or left stick steers; A starts or opens a charged gate; B places a ribbon; X changes camera; Y toggles the route/gate overlay; L/R select short/long ribbons; Start pauses/resumes; Select cycles Low, Medium, High and Ultra FX. |
+| Glimmer Circuit 3D | D-pad or left stick steers; A starts or opens a charged gate; B places a ribbon; X changes camera; L/R select short/long ribbons; Start pauses/resumes; Select cycles Low, Medium, High and Ultra FX. |
 | Hopper Crossing 3D | D-pad or left stick hops; A starts or rewinds 120 ticks; B brakes on river carriers; X toggles Arcade and Dynamic cameras; L/R hop sideways; Start pauses/resumes; Select cycles Low, Medium, High and Ultra. |
 | Prism Breaker 3D | D-pad or left stick moves; A launches/catches; B enables precision; X toggles Arcade and Dynamic cameras; Y toggles the predicted path guide; R3 toggles reduced motion; Select cycles Low, Medium, High and Ultra. |
 | Snake 3D FX | D-pad steers; A restarts; Select cycles Low, Medium, High and Ultra. |
@@ -65,7 +65,6 @@ Play
   Starfall Bastion camera -> fixed renderer view; camera-rig modes are not exposed because the renderer does not yet accept a camera pose
   Glimmer Circuit -> collect dew lights, place ribbons to lure hunters, charge the gate, and move through seeded garden mazes
   Glimmer Circuit X -> switch between Arcade Overhead and Dynamic Chase
-  Glimmer Circuit Y -> show or hide the route/gate overlay without changing gameplay
   Glimmer Circuit L/R -> select the one-charge short ribbon or two-charge long ribbon
   Glimmer Circuit Start -> start, pause or resume according to game state
   Glimmer Circuit Select -> cycle FX; an unavailable tier falls back and the HUD names the active tier

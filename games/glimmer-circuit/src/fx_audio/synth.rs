@@ -6,6 +6,7 @@ const MAX_CUE_MS: u16 = 240;
 const MAX_CUE_VOLUME: f32 = 0.10;
 const PEAK_GAIN_BUDGET: f32 = 0.65;
 const FRAMES_PER_UPDATE: u32 = 800;
+const COMBO_TIMEOUT_TICKS: u32 = 120;
 const NEAR_MISS_COOLDOWN_TICKS: u32 = 30;
 const REDIRECT_COOLDOWN_TICKS: u32 = 30;
 const MAX_HUNTERS: usize = 4;
@@ -142,6 +143,7 @@ pub struct FxAudio {
     near_miss_ticks: [Option<u32>; MAX_HUNTERS],
     redirect_ticks: [Option<u32>; MAX_HUNTERS],
     last_combo: u32,
+    last_combo_tick: Option<u32>,
     combo: u8,
     update: u64,
     stinger: Option<Stinger>,
@@ -184,6 +186,7 @@ impl FxAudio {
             }
             if event.kind == GameEventKind::Hit {
                 self.last_combo = 0;
+                self.last_combo_tick = None;
                 self.combo = 1;
             }
             let requests = requests_for_combo(*event, self.combo);
@@ -307,10 +310,17 @@ impl FxAudio {
     }
 
     fn combo_is_new(&mut self, event: GameEvent) -> bool {
+        if self
+            .last_combo_tick
+            .is_some_and(|tick| event.tick.wrapping_sub(tick) >= COMBO_TIMEOUT_TICKS)
+        {
+            self.last_combo = 0;
+        }
         if event.value <= self.last_combo {
             return false;
         }
         self.last_combo = event.value;
+        self.last_combo_tick = Some(event.tick);
         true
     }
 

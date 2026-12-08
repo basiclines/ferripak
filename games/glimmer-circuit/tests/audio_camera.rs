@@ -144,6 +144,39 @@ fn clear_and_combo_stingers_are_spaced_and_combo_milestones_do_not_repeat() {
 }
 
 #[test]
+fn combo_milestones_restart_after_the_gameplay_timeout() {
+    use GameEventKind as Kind;
+    let mut audio = FxAudio::default();
+    assert_eq!(
+        audio.schedule(&[event(Kind::ComboChanged, 1, 0, 2)]).len(),
+        1
+    );
+    assert_eq!(
+        audio.schedule(&[event(Kind::ComboChanged, 2, 0, 3)]).len(),
+        1
+    );
+
+    for tick in 3..=123 {
+        audio.schedule(&[event(Kind::TickAdvanced, tick, 0, 0)]);
+    }
+
+    audio.schedule(&[event(Kind::DewCollected, 123, 0, 0)]);
+    assert_eq!(
+        audio
+            .schedule(&[event(Kind::ComboChanged, 124, 0, 2)])
+            .len(),
+        1,
+        "a fresh combo should replay its milestone after the timeout"
+    );
+    assert!(
+        audio
+            .schedule(&[event(Kind::ComboChanged, 125, 0, 2)])
+            .is_empty(),
+        "the restarted milestone should still be deduplicated"
+    );
+}
+
+#[test]
 fn camera_selection_obeys_toggle_and_core_option_precedence() {
     use camera::mode_for_input;
     assert_eq!(

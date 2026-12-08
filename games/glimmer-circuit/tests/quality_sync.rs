@@ -51,3 +51,30 @@ fn hud_quality_labels_and_postfx_plans_match_each_tier() {
         assert_eq!(plan.soft_contact_shadows, tier == QualityTier::Ultra);
     }
 }
+
+#[test]
+fn shader_sources_match_their_graphics_api_versions() {
+    let gles2 = visuals::shaders::lit_sources(visuals::shaders::ShaderVariant::Gles2);
+    let vertex = gles2.vertex.to_str().unwrap();
+    let fragment = gles2.fragment.to_str().unwrap();
+    assert!(vertex.starts_with("#version 100"));
+    assert!(vertex.contains("attribute") && vertex.contains("varying"));
+    assert!(fragment.contains("precision mediump float"));
+    assert!(fragment.contains("gl_FragColor"));
+
+    let gl33 = visuals::shaders::lit_sources(visuals::shaders::ShaderVariant::Gl33);
+    assert!(
+        gl33.vertex
+            .to_str()
+            .unwrap()
+            .starts_with("#version 330 core")
+    );
+    let fragment = gl33.fragment.to_str().unwrap();
+    assert!(fragment.contains("out vec4 finalColor"));
+    assert!(
+        visuals::shaders::POST_FRAGMENT_GL33
+            .to_str()
+            .unwrap()
+            .contains("texture(")
+    );
+}

@@ -1,5 +1,9 @@
+#[cfg(target_arch = "wasm32")]
+mod effects;
 pub mod hud;
 pub mod meshes;
+#[cfg(target_arch = "wasm32")]
+mod palette;
 pub mod postfx;
 pub mod scene;
 pub mod shaders;

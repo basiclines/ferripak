@@ -19,7 +19,7 @@ Raspberry Pi 3 Linux ARM64 is implemented. macOS Apple Silicon has an experiment
 | Feature | Tag | Summary |
 | --- | --- | --- |
 | [Play native games](memory/features/native-games.md) | `#play` | Run local `.wasm` and `.aot` games with GPU graphics, controls, sound, saves and supported RetroArch options |
-| [Built-in games](memory/features/built-in-games.md) | `#play` | Find seven playable entries: six full games plus the WASM Cube SDK example, with controls and platform limits |
+| [Built-in games](memory/features/built-in-games.md) | `#play` | Find eight playable entries: seven full games plus the WASM Cube SDK example, with controls and platform limits |
 | [Performance snapshot](memory/features/performance.md) | `#setup` | Latest retained frame-rate, startup and memory observations, with workload and platform caveats |
 | [Package and install games](DEVELOPMENT.md#make-and-install-a-game) | `#cartridges` | Build Pi bytecode/native packages or experimental Mac bytecode and add games to the Ferripak playlist |
 | [Build and install the core](DEVELOPMENT.md#build-and-install-the-core) | `#setup` | Build the Pi or experimental Apple Silicon target from the root workspace |

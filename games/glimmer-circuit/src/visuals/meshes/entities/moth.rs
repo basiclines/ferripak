@@ -60,6 +60,12 @@ impl Meshes {
             ),
             Color::hex(palette.dew),
         );
+        self.draw_model(
+            self.sphere,
+            vec3(-0.04, 0.12, 0.0),
+            vec3(0.15, 0.15, 0.15),
+            Color::hex(palette.gate_open),
+        );
     }
 
     fn draw_moth_wings(&self, wing: f32, tier: QualityTier, palette: Palette) {
@@ -114,6 +120,16 @@ impl Meshes {
                 );
             }
             rlPopMatrix();
+        }
+        if tier == QualityTier::Ultra {
+            for side in [-1.0, 1.0] {
+                self.draw_model(
+                    self.sphere,
+                    vec3(-0.2, 0.0, side * 0.45),
+                    vec3(0.16, 0.045, 0.21),
+                    Color::hex(palette.accent),
+                );
+            }
         }
     }
 

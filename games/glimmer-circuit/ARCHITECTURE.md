@@ -12,7 +12,7 @@ through immutable snapshots and event values.
 | Gameplay | `gameplay/entities.rs` | Integer board coordinates, directions, hunters, lights, ribbons, and gates. |
 | Gameplay | `gameplay/input.rs` | Controller-agnostic mapping from sampled controls to gameplay input. |
 | Gameplay | `gameplay/physics.rs` | Cardinal movement, junction snapping, distance checks, and turn-buffer limits. |
-| Gameplay | `gameplay/rules.rs` | Fixed-tick state transitions, input edges, phase ordering, and event production. |
+| Gameplay | `gameplay/rules.rs` | Fixed-tick state transitions, input edges, named gameplay tuning thresholds, phase ordering, and event production. |
 | Gameplay | `gameplay/rules/enemies.rs` | Hunter targeting, Warden phases, ribbon lures, near misses, collisions, and respawns. |
 | Gameplay | `gameplay/rules/objectives.rs` | Dew collection, combos, ribbon placement, gate charge/opening, and wave completion. |
 | Gameplay | `gameplay/stages.rs` | Seeded board construction, deterministic pathfinding, layouts, seeds, and movement/timing constants. |
@@ -44,9 +44,10 @@ imports.
    changing gameplay state, RNG, save bytes, or event order.
 4. The cartridge shell forwards snapshots and gameplay events to presentation
    modules; dependencies do not point back into the shell.
-5. Keep every `src/**/*.rs` file at or below 450 lines and every function at or
-   below 100 lines. Put all tests in `games/glimmer-circuit/tests/*.rs`; do not
-   add inline `#[cfg(test)]` modules under `src/`.
+5. Keep every `src/**/*.rs` file at or below 450 lines, target functions at or
+   below 60 lines, and never exceed 100 lines. Put all tests in
+   `games/glimmer-circuit/tests/*.rs`; do not add inline `#[cfg(test)]` modules
+   under `src/`.
 6. Preserve the research contract: fixed 60 Hz simulation, seeded deterministic
    rules, 23-by-21 board, four graphics tiers, validated 144-byte save state,
    and original procedural art and audio.

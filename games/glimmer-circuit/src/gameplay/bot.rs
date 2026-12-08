@@ -5,7 +5,8 @@ use super::{
     state::{GameMode, GameState},
 };
 
-pub const ATTRACT_TICKS: u32 = 1_800;
+pub use super::rules::ATTRACT_TICKS;
+
 pub const ATTRACT_SEED: u32 = 0x474c_4301;
 
 pub fn next_input(state: &GameState) -> InputFrame {

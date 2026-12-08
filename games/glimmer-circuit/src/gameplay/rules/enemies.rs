@@ -1,4 +1,7 @@
-use super::{GameEvent, GameEventKind, GameState, push};
+use super::{
+    GameEvent, GameEventKind, GameState, NEAR_MISS_COOLDOWN_TICKS, NEAR_MISS_SCORE,
+    RIBBON_CHARGE_INTERVAL_TICKS, WARDEN_ATTACK_PHASE_START_TICK, WARDEN_PHASE_CYCLE_TICKS, push,
+};
 use crate::gameplay::{
     entities::{
         COLLISION_RADIUS, HUNTER_STEP, HunterBehavior, NEAR_MISS_RADIUS, Position,
@@ -105,13 +108,13 @@ pub(super) fn update_warden(state: &mut GameState, events: &mut Vec<GameEvent>) 
         return;
     }
     state.enemies.warden_phase_timer = state.enemies.warden_phase_timer.saturating_add(1);
-    if state.enemies.warden_phase_timer >= 75 {
+    if state.enemies.warden_phase_timer >= WARDEN_PHASE_CYCLE_TICKS {
         state.enemies.warden_phase_timer = 0;
     }
     if state.enemies.warden_phase_timer == 1 {
         push(events, GameEventKind::WardenTelegraph, state, 0, 0);
     }
-    let phase = u8::from(state.enemies.warden_phase_timer >= 30);
+    let phase = u8::from(state.enemies.warden_phase_timer >= WARDEN_ATTACK_PHASE_START_TICK);
     if phase != state.enemies.warden_phase {
         state.enemies.warden_phase = phase;
         if phase == 0 {
@@ -135,9 +138,9 @@ pub(super) fn check_contacts(state: &mut GameState, attract: bool, events: &mut 
                     NEAR_MISS_RADIUS,
                 )
             {
-                state.enemies.hunters[index].decision_timer = 90;
+                state.enemies.hunters[index].decision_timer = NEAR_MISS_COOLDOWN_TICKS;
                 if !attract {
-                    state.run.score = state.run.score.saturating_add(150);
+                    state.run.score = state.run.score.saturating_add(NEAR_MISS_SCORE);
                     state.run.best_score = state.run.best_score.max(state.run.score);
                 }
                 push(
@@ -233,7 +236,7 @@ pub(super) fn tick_ribbon(state: &mut GameState, events: &mut Vec<GameEvent>) {
     };
     ribbon.ticks_remaining = ribbon.ticks_remaining.saturating_sub(1);
     if ribbon.ticks_remaining > 0
-        && ribbon.ticks_remaining % 30 == 0
+        && ribbon.ticks_remaining % RIBBON_CHARGE_INTERVAL_TICKS == 0
         && physics::within_tiles(ribbon.endpoint(), state.objectives.gate_position, 1)
         && state.objectives.gate.charge < 3
     {

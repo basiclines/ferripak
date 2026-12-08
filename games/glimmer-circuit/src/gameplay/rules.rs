@@ -23,6 +23,13 @@ pub(super) const STAGE_CLEAR_TICKS: u16 = 180;
 pub(super) const MAX_COMBO: u8 = 4;
 pub(super) const MAX_RIBBON_CHARGES: u8 = 3;
 pub(super) const INTERMISSION_TIMER_BASE: u16 = 256;
+pub(super) const TITLE_ATTRACT_DELAY_TICKS: u16 = 900;
+pub const ATTRACT_TICKS: u32 = 1_800;
+pub(super) const WARDEN_PHASE_CYCLE_TICKS: u16 = 75;
+pub(super) const WARDEN_ATTACK_PHASE_START_TICK: u16 = 30;
+pub(super) const NEAR_MISS_COOLDOWN_TICKS: u8 = 90;
+pub(super) const NEAR_MISS_SCORE: u32 = 150;
+pub(super) const RIBBON_CHARGE_INTERVAL_TICKS: u16 = 30;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputFrame {
@@ -176,7 +183,7 @@ fn title_tick(state: &mut GameState, start: bool, events: &mut Vec<GameEvent>) {
         push(events, GameEventKind::RunStarted, state, 0, 0);
     } else {
         state.timing.mode_timer = state.timing.mode_timer.saturating_add(1);
-        if state.timing.mode_timer >= 900 {
+        if state.timing.mode_timer >= TITLE_ATTRACT_DELAY_TICKS {
             state.run.mode = GameMode::Attract;
             state.timing.elapsed_ticks = 0;
             state.timing.mode_timer = 0;
@@ -344,7 +351,8 @@ fn handle_wave_timeout(state: &mut GameState, attract: bool, events: &mut Vec<Ga
 }
 
 fn loop_attract_run(state: &mut GameState, attract: bool, events: &mut Vec<GameEvent>) {
-    if attract && state.run.mode == GameMode::Attract && state.timing.elapsed_ticks >= 1_800 {
+    if attract && state.run.mode == GameMode::Attract && state.timing.elapsed_ticks >= ATTRACT_TICKS
+    {
         state.timing.elapsed_ticks = 0;
         state.run.stage = 1;
         state.run.wave = 1;

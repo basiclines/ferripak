@@ -1,4 +1,7 @@
-use super::state::{GameMode, GameState};
+use super::{
+    rules::INTERMISSION_TIMER_BASE,
+    state::{GameMode, GameState},
+};
 mod decode;
 mod record;
 
@@ -11,7 +14,6 @@ pub const RECORD_SIZE: usize = 24;
 const MAGIC: &[u8; 4] = b"GLC1";
 const RECORD_MAGIC: &[u8; 4] = b"GLR1";
 const VERSION: u16 = 1;
-const INTERMISSION_TIMER_BASE: u16 = 256;
 const VALID_BUTTON_MASK: u16 = 0x03ff;
 const LONG_PATTERN: u16 = 1 << 9;
 

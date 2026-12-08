@@ -1,6 +1,11 @@
 use super::super::{
     entities::{self, Direction, Hunter, HunterBehavior, PhaseGate, Position, Ribbon},
-    physics::WARDEN_RECOIL_TICKS,
+    physics::{COLLISION_GRACE_TICKS, TURN_BUFFER_TICKS, WARDEN_RECOIL_TICKS},
+    rules::{
+        INTER_WAVE_TICKS, MAX_COMBO, MAX_RIBBON_CHARGES, NEAR_MISS_COOLDOWN_TICKS,
+        PICKUP_COMBO_TICKS, RIBBON_TICKS, STAGE_CLEAR_TICKS, TITLE_ATTRACT_DELAY_TICKS,
+        WARDEN_PHASE_CYCLE_TICKS,
+    },
     stages::{self, Board, DEW_LIGHTS_PER_WAVE, MAX_HUNTERS, WAVE_TICKS, WaveSeed},
     state::{CameraMode, GameMode, GameState},
 };
@@ -50,11 +55,11 @@ fn decode_core(payload: &[u8; PAYLOAD_SIZE], state: &mut GameState) -> Result<u8
         || hearts > 3
         || (mode != GameMode::GameOver && mode != GameMode::Title && hearts == 0)
         || combo == 0
-        || combo > 4
-        || ribbon_charges > 3
-        || payload[17] > 12
+        || combo > MAX_COMBO
+        || ribbon_charges > MAX_RIBBON_CHARGES
+        || payload[17] > TURN_BUFFER_TICKS
         || (buffered_direction.is_none() && payload[17] != 0)
-        || collision_grace > 90
+        || collision_grace > COLLISION_GRACE_TICKS
         || read_u32(payload, 32) > WAVE_TICKS
         || read_u32(payload, 36) == 0
         || collected_mask >> DEW_LIGHTS_PER_WAVE != 0
@@ -99,7 +104,50 @@ fn decode_entities(
     state: &mut GameState,
     flags: u8,
 ) -> Result<(), SaveError> {
-    let hunter_count = if state.run.stage % 3 == 0 && state.run.wave == 3 {
+    let decoded_hunters = decode_hunters(payload, state, flags)?;
+    let gate_charges = decode_gate_charges(payload)?;
+    let ribbon = decode_ribbon(payload, flags, &state.world.board)?;
+    let warden = decode_warden(payload, state, flags)?;
+    let held_mask = decode_held_mask(payload)?;
+    let mode = decode_mode(payload, state, flags)?;
+
+    state.run.resume_mode = mode.resume_mode;
+    state.objectives.ribbon_pattern_long = held_mask & LONG_PATTERN != 0;
+    state.objectives.gate_position = stages::gate_position(WaveSeed(state.world.wave_seed));
+    state.objectives.gate = PhaseGate {
+        position: state.objectives.gate_position,
+        charge: gate_charges[0],
+        open: mode.gate_open,
+    };
+    state.objectives.gate_charges = gate_charges;
+    let light_positions = stages::light_positions(WaveSeed(state.world.wave_seed));
+    let collected_mask = state.objectives.collected_mask;
+    state.objectives.lights = core::array::from_fn(|index| entities::DewLight {
+        position: light_positions[index],
+        collected: collected_mask & (1_u64 << index) != 0,
+    });
+    state.enemies.hunters = decoded_hunters.hunters;
+    state.enemies.hunter_count = decoded_hunters.count;
+    state.objectives.ribbon = ribbon;
+    state.enemies.warden_plates = warden.plates;
+    state.enemies.warden_phase = warden.phase;
+    state.enemies.warden_phase_timer = warden.timer;
+    state.input.held_mask = held_mask;
+    state.timing.mode_timer = mode.timer;
+    Ok(())
+}
+
+struct DecodedHunters {
+    hunters: [Hunter; MAX_HUNTERS],
+    count: u8,
+}
+
+fn decode_hunters(
+    payload: &[u8; PAYLOAD_SIZE],
+    state: &GameState,
+    flags: u8,
+) -> Result<DecodedHunters, SaveError> {
+    let count = if state.run.stage % 3 == 0 && state.run.wave == 3 {
         MAX_HUNTERS as u8
     } else {
         stages::hunter_count(state.run.stage) as u8
@@ -116,7 +164,7 @@ fn decode_entities(
             && decision_timer & entities::WARDEN_RECOIL_FLAG != 0;
         let recoil_ticks = decision_timer & !entities::WARDEN_RECOIL_FLAG;
         if !valid_position(&state.world.board, position)
-            || (decision_timer > 90 && !warden_recoil)
+            || (decision_timer > NEAR_MISS_COOLDOWN_TICKS && !warden_recoil)
             || (warden_recoil && !(1..=WARDEN_RECOIL_TICKS).contains(&recoil_ticks))
         {
             return Err(SaveError::InvalidState);
@@ -127,12 +175,28 @@ fn decode_entities(
             decision_timer,
         };
     }
+    Ok(DecodedHunters { hunters, count })
+}
 
+fn decode_gate_charges(payload: &[u8; PAYLOAD_SIZE]) -> Result<[u8; 4], SaveError> {
     let gate_charges: [u8; 4] = payload[48..52].try_into().unwrap();
     if gate_charges.iter().any(|charge| *charge > 3) {
         return Err(SaveError::InvalidState);
     }
-    let ribbon = decode_ribbon(payload, flags, &state.world.board)?;
+    Ok(gate_charges)
+}
+
+struct DecodedWarden {
+    plates: u8,
+    phase: u8,
+    timer: u16,
+}
+
+fn decode_warden(
+    payload: &[u8; PAYLOAD_SIZE],
+    state: &GameState,
+    flags: u8,
+) -> Result<DecodedWarden, SaveError> {
     let warden_plates = payload[106];
     let warden_phase = payload[107];
     let warden_phase_timer = u16::from_le_bytes([payload[120], payload[121]]);
@@ -144,11 +208,32 @@ fn decode_entities(
         warden_phase,
         warden_phase_timer,
     )?;
+    Ok(DecodedWarden {
+        plates: warden_plates,
+        phase: warden_phase,
+        timer: warden_phase_timer,
+    })
+}
+
+fn decode_held_mask(payload: &[u8; PAYLOAD_SIZE]) -> Result<u16, SaveError> {
     let held_mask = u16::from_le_bytes([payload[108], payload[109]]);
     if held_mask & !VALID_BUTTON_MASK != 0 {
         return Err(SaveError::InvalidState);
     }
+    Ok(held_mask)
+}
 
+struct DecodedMode {
+    resume_mode: GameMode,
+    gate_open: bool,
+    timer: u16,
+}
+
+fn decode_mode(
+    payload: &[u8; PAYLOAD_SIZE],
+    state: &GameState,
+    flags: u8,
+) -> Result<DecodedMode, SaveError> {
     let timer = u16::from_le_bytes([payload[110], payload[111]]);
     let resume_mode = if state.run.mode == GameMode::Paused {
         if flags & 1 == 0 {
@@ -167,31 +252,11 @@ fn decode_entities(
         || (state.run.mode == GameMode::Playing && timer >= INTERMISSION_TIMER_BASE)
         || (state.run.mode == GameMode::Attract && timer == INTERMISSION_TIMER_BASE);
     validate_mode(state.run.mode, resume_mode, timer, gate_open, flags)?;
-
-    state.run.resume_mode = resume_mode;
-    state.objectives.ribbon_pattern_long = held_mask & LONG_PATTERN != 0;
-    state.objectives.gate_position = stages::gate_position(WaveSeed(state.world.wave_seed));
-    state.objectives.gate = PhaseGate {
-        position: state.objectives.gate_position,
-        charge: gate_charges[0],
-        open: gate_open,
-    };
-    state.objectives.gate_charges = gate_charges;
-    let light_positions = stages::light_positions(WaveSeed(state.world.wave_seed));
-    let collected_mask = state.objectives.collected_mask;
-    state.objectives.lights = core::array::from_fn(|index| entities::DewLight {
-        position: light_positions[index],
-        collected: collected_mask & (1_u64 << index) != 0,
-    });
-    state.enemies.hunters = hunters;
-    state.enemies.hunter_count = hunter_count;
-    state.objectives.ribbon = ribbon;
-    state.enemies.warden_plates = warden_plates;
-    state.enemies.warden_phase = warden_phase;
-    state.enemies.warden_phase_timer = warden_phase_timer;
-    state.input.held_mask = held_mask;
-    state.timing.mode_timer = timer;
-    Ok(())
+    Ok(DecodedMode {
+        resume_mode,
+        gate_open,
+        timer,
+    })
 }
 
 fn decode_ribbon(
@@ -216,7 +281,7 @@ fn decode_ribbon(
     if !valid_position(board, origin)
         || !matches!(length, 2 | 4)
         || ticks_remaining == 0
-        || ticks_remaining > 150
+        || ticks_remaining > RIBBON_TICKS
         || gate_id != 0
     {
         return Err(SaveError::InvalidState);
@@ -241,7 +306,8 @@ fn validate_warden(
     let active = flags & 4 != 0;
     let warden_wave = stage % 3 == 0 && wave == 3;
     if active != (plates > 0)
-        || (active && (!warden_wave || plates > 3 || phase > 1 || timer >= 75))
+        || (active
+            && (!warden_wave || plates > 3 || phase > 1 || timer >= WARDEN_PHASE_CYCLE_TICKS))
         || (!active && (phase != 0 || timer != 0))
     {
         return Err(SaveError::InvalidState);
@@ -257,22 +323,23 @@ fn validate_mode(
     flags: u8,
 ) -> Result<(), SaveError> {
     let valid_timer = match mode {
-        GameMode::Title => timer < 900,
+        GameMode::Title => timer < TITLE_ATTRACT_DELAY_TICKS,
         GameMode::Attract => timer == 0 || timer == INTERMISSION_TIMER_BASE,
         GameMode::Playing => {
             if gate_open {
-                (INTERMISSION_TIMER_BASE + 1..=INTERMISSION_TIMER_BASE + 90).contains(&timer)
+                (INTERMISSION_TIMER_BASE + 1..=INTERMISSION_TIMER_BASE + INTER_WAVE_TICKS)
+                    .contains(&timer)
             } else {
-                timer <= 120
+                timer <= PICKUP_COMBO_TICKS
             }
         }
-        GameMode::StageClear => (1..=180).contains(&timer),
+        GameMode::StageClear => (1..=STAGE_CLEAR_TICKS).contains(&timer),
         GameMode::Paused => match resume_mode {
-            GameMode::StageClear => (1..=180).contains(&timer),
-            _ if gate_open => {
-                (INTERMISSION_TIMER_BASE + 1..=INTERMISSION_TIMER_BASE + 90).contains(&timer)
-            }
-            _ => timer <= 120,
+            GameMode::StageClear => (1..=STAGE_CLEAR_TICKS).contains(&timer),
+            _ if gate_open => (INTERMISSION_TIMER_BASE + 1
+                ..=INTERMISSION_TIMER_BASE + INTER_WAVE_TICKS)
+                .contains(&timer),
+            _ => timer <= PICKUP_COMBO_TICKS,
         },
         GameMode::GameOver => timer == 0,
     };

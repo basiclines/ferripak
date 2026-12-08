@@ -5,6 +5,8 @@ use crate::fx_audio::camera::{CameraMode, CameraPose};
 use crate::gameplay::GameSnapshot;
 
 #[cfg(target_arch = "wasm32")]
+mod palette;
+#[cfg(target_arch = "wasm32")]
 mod world;
 
 #[cfg(target_arch = "wasm32")]

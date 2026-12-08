@@ -49,10 +49,10 @@ void main() {
     color += mix(vec3(0.08), albedo, metallic) * specular * (0.25 + metallic);
     color += vec3(0.25, 0.52, 0.72) * fresnel * fresnelBoost;
     color += emission;
-    if (floorSurface > 0.5) {
+    if (floorSurface > 0.0) {
         vec2 uv = screenPosition.xy / screenPosition.w * 0.5 + 0.5;
-        vec3 reflection = texture2D(texture1, vec2(uv.x, 1.0 - uv.y)).rgb;
-        color = mix(color, reflection, clamp(0.42 + 0.42 * metallic + 0.14 * fresnel, 0.0, 0.92));
+        vec3 reflection = texture2D(texture1, uv).rgb * 1.55 + vec3(0.025, 0.04, 0.05);
+        color = mix(color, reflection, floorSurface * (0.88 + 0.08 * fresnel));
     }
     float distanceToEye = length(eye - worldPosition);
     color = mix(color, skyColor, smoothstep(25.0, 54.0, distanceToEye));

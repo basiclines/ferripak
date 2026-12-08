@@ -65,3 +65,25 @@ fn particle_budget_scales_with_each_visual_preset() {
         .collect();
     assert_eq!(budgets, [12, 36, 64, 96]);
 }
+
+#[test]
+fn each_preset_selects_its_distinct_render_profile() {
+    let profiles = FxQuality::ALL.map(FxQuality::profile);
+
+    assert_eq!(
+        profiles.map(|profile| profile.bloom_divisor),
+        [None, Some(4), Some(2), Some(2)]
+    );
+    assert_eq!(
+        profiles.map(|profile| profile.reflection_strength),
+        [0.0, 0.0, 0.96, 0.99]
+    );
+    assert_eq!(
+        profiles.map(|profile| profile.floor_alpha),
+        [255, 255, 196, 196]
+    );
+    assert_eq!(
+        profiles.map(|profile| profile.detailed_geometry),
+        [false, false, false, true]
+    );
+}

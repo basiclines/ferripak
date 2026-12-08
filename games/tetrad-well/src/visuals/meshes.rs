@@ -7,7 +7,7 @@ pub enum MeshKind {
 }
 
 pub const CELL_SIZE: f32 = 0.88;
-pub const FLOOR_Y: f32 = -0.62;
+pub const FLOOR_Y: f32 = 0.02;
 
 pub const fn cell_center(cell: Coord) -> [f32; 3] {
     [
@@ -60,7 +60,12 @@ mod platform {
             if let Some(texture) = reflection {
                 self.floor.set_texture(MATERIAL_MAP_SPECULAR, texture);
             }
-            draw_model(self.floor, [0.0, FLOOR_Y, 0.0], [11.4, 0.18, 11.4], color);
+            draw_model(
+                self.floor,
+                [0.0, FLOOR_Y - 0.09, 0.0],
+                [20.0, 0.18, 20.0],
+                color,
+            );
         }
 
         pub fn draw_cell(&self, cell: Coord, color: Color, ultra: bool, accent: Color) {

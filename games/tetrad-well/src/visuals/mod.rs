@@ -77,6 +77,35 @@ impl FxQuality {
         }
     }
 
+    pub const fn profile(self) -> QualityProfile {
+        match self {
+            Self::Low => QualityProfile {
+                bloom_divisor: None,
+                reflection_strength: 0.0,
+                floor_alpha: 255,
+                detailed_geometry: false,
+            },
+            Self::Medium => QualityProfile {
+                bloom_divisor: Some(4),
+                reflection_strength: 0.0,
+                floor_alpha: 255,
+                detailed_geometry: false,
+            },
+            Self::High => QualityProfile {
+                bloom_divisor: Some(2),
+                reflection_strength: 0.96,
+                floor_alpha: 196,
+                detailed_geometry: false,
+            },
+            Self::Ultra => QualityProfile {
+                bloom_divisor: Some(2),
+                reflection_strength: 0.99,
+                floor_alpha: 196,
+                detailed_geometry: true,
+            },
+        }
+    }
+
     pub const fn particle_budget(self) -> usize {
         match self {
             Self::Low => 12,
@@ -85,6 +114,14 @@ impl FxQuality {
             Self::Ultra => 96,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QualityProfile {
+    pub bloom_divisor: Option<u8>,
+    pub reflection_strength: f32,
+    pub floor_alpha: u8,
+    pub detailed_geometry: bool,
 }
 
 pub const fn toggle_on_press(active: bool, down: bool, was_down: bool) -> bool {

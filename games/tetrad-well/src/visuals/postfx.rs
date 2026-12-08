@@ -123,7 +123,7 @@ mod platform {
         }
 
         pub fn finish(&self, quality: FxQuality) {
-            let bloom = if quality == FxQuality::Medium {
+            let bloom = if quality.profile().bloom_divisor == Some(4) {
                 &self.quarter
             } else {
                 &self.half

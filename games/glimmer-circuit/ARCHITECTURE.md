@@ -25,7 +25,8 @@ through immutable snapshots and event values.
 | Visual Artist | `visuals/meshes.rs`, `visuals/meshes/entities.rs` | Shared mesh resources and procedural geometry for the moth, sprites, gates, lights, and Warden. |
 | Visual Artist | `visuals/meshes/world.rs`, `visuals/meshes/tuning.rs` | Board and glasshouse geometry with named mesh, animation, and effect tuning. |
 | Visual Artist | `visuals/shaders.rs` | Matching GLES2 and GL33 shader variants; never pass GLES2 source to a GL33 core context. |
-| Visual Artist | `visuals/postfx.rs` | Quality-tier render targets, bloom, reflection, and safe effect fallback. |
+| Visual Artist | `visuals/lighting.rs` | Lighting shader lifetime and uniform setup; derives point-light positions and colors from `&GameSnapshot` without mutating gameplay state. |
+| Visual Artist | `visuals/postfx.rs` | Quality-tier render targets, bloom, reflection, safe effect fallback, and point-light budgets (0/2/4/4 for Low/Medium/High/Ultra). |
 | Visual Artist | `visuals/hud.rs` | Objective, score, heart, combo, ribbon, gate, and quality presentation. |
 | Sound and FX | `fx_audio/synth.rs` | Pure gameplay-event-to-procedural-sound requests with cue limits and cooldowns. |
 | Sound and FX | `fx_audio/camera.rs` | Pure snapshot/input-to-camera intent for overhead and chase views. |

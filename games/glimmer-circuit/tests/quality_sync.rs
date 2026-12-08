@@ -1,0 +1,53 @@
+use glimmer_circuit::visuals::{self, QualityTier};
+
+#[test]
+fn select_cycles_on_edges_and_core_override_resynchronizes() {
+    let mappings = [
+        (ferripak::Quality::Low, QualityTier::Low),
+        (ferripak::Quality::Medium, QualityTier::Medium),
+        (ferripak::Quality::High, QualityTier::High),
+        (ferripak::Quality::Ultra, QualityTier::Ultra),
+    ];
+    for (core, tier) in mappings {
+        assert_eq!(QualityTier::from_core_quality(core), tier);
+    }
+
+    let tiers = [
+        QualityTier::Low,
+        QualityTier::Medium,
+        QualityTier::High,
+        QualityTier::Ultra,
+    ];
+    for (index, tier) in tiers.iter().enumerate() {
+        assert_eq!(tier.next(), tiers[(index + 1) % tiers.len()]);
+        assert_eq!(
+            visuals::synchronize_quality_tier(*tier, true, None),
+            tiers[(index + 1) % tiers.len()]
+        );
+        assert_eq!(
+            visuals::synchronize_quality_tier(*tier, false, Some(QualityTier::Low)),
+            QualityTier::Low
+        );
+    }
+    assert_eq!(
+        visuals::synchronize_quality_tier(QualityTier::Medium, false, None),
+        QualityTier::Medium
+    );
+}
+
+#[test]
+fn hud_quality_labels_and_postfx_plans_match_each_tier() {
+    let cases = [
+        (QualityTier::Low, "Low", false, false),
+        (QualityTier::Medium, "Medium", true, false),
+        (QualityTier::High, "High", true, true),
+        (QualityTier::Ultra, "Ultra", true, true),
+    ];
+    for (tier, label, bloom, reflection) in cases {
+        let plan = visuals::postfx::plan_for(tier);
+        assert_eq!(tier.label(), label);
+        assert_eq!(plan.bloom, bloom);
+        assert_eq!(plan.reflection, reflection);
+        assert_eq!(plan.soft_contact_shadows, tier == QualityTier::Ultra);
+    }
+}

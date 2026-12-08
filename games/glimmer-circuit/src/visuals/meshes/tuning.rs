@@ -133,7 +133,7 @@ pub(super) mod fx {
 
 pub(super) mod world {
     pub const OPAQUE_ALPHA: u8 = 255;
-    pub const FLOOR_ALPHA: u8 = 178;
+    pub const FLOOR_ALPHA: u8 = 112;
     pub const HEDGE_CENTER_HEIGHT: f32 = 0.28;
     pub const HEDGE_WIDTH: f32 = 0.9;
     pub const HEDGE_HEIGHT: f32 = 0.56;

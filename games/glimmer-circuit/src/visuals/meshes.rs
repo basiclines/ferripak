@@ -4,6 +4,8 @@ use crate::gameplay::{
 };
 
 #[cfg(target_arch = "wasm32")]
+use super::QualityTier;
+#[cfg(target_arch = "wasm32")]
 use raylib::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -33,8 +35,10 @@ pub struct MeshSpec {
 pub struct Meshes {
     cube: Model,
     sphere: Model,
+    ultra_sphere: Model,
     plane: Model,
     cylinder: Model,
+    ultra_cylinder: Model,
     shadow: Model,
 }
 
@@ -66,6 +70,7 @@ impl Meshes {
                 geometry::SPHERE_RINGS,
                 geometry::SPHERE_SLICES,
             )),
+            ultra_sphere: model(GenMeshSphere(geometry::SPHERE_RADIUS, 28, 40)),
             plane: model(GenMeshPlane(
                 geometry::UNIT,
                 geometry::UNIT,
@@ -77,7 +82,28 @@ impl Meshes {
                 geometry::CYLINDER_HEIGHT,
                 geometry::CYLINDER_SLICES,
             )),
+            ultra_cylinder: model(GenMeshCylinder(
+                geometry::CYLINDER_RADIUS,
+                geometry::CYLINDER_HEIGHT,
+                24,
+            )),
             shadow,
+        }
+    }
+
+    pub(super) fn detail_sphere(&self, tier: QualityTier) -> Model {
+        if tier == QualityTier::Ultra {
+            self.ultra_sphere
+        } else {
+            self.sphere
+        }
+    }
+
+    pub(super) fn detail_cylinder(&self, tier: QualityTier) -> Model {
+        if tier == QualityTier::Ultra {
+            self.ultra_cylinder
+        } else {
+            self.cylinder
         }
     }
 
@@ -124,8 +150,10 @@ impl Drop for Meshes {
     fn drop(&mut self) {
         UnloadModel(self.cube);
         UnloadModel(self.sphere);
+        UnloadModel(self.ultra_sphere);
         UnloadModel(self.plane);
         UnloadModel(self.cylinder);
+        UnloadModel(self.ultra_cylinder);
         UnloadModel(self.shadow);
     }
 }

@@ -38,17 +38,18 @@ fn select_cycles_on_edges_and_core_override_resynchronizes() {
 #[test]
 fn hud_quality_labels_and_postfx_plans_match_each_tier() {
     let cases = [
-        (QualityTier::Low, "Low", false, false),
-        (QualityTier::Medium, "Medium", true, false),
-        (QualityTier::High, "High", true, true),
-        (QualityTier::Ultra, "Ultra", true, true),
+        (QualityTier::Low, "Low", false, false, 0),
+        (QualityTier::Medium, "Medium", true, false, 2),
+        (QualityTier::High, "High", true, true, 4),
+        (QualityTier::Ultra, "Ultra", true, true, 4),
     ];
-    for (tier, label, bloom, reflection) in cases {
+    for (tier, label, bloom, reflection, point_lights) in cases {
         let plan = visuals::postfx::plan_for(tier);
         assert_eq!(tier.label(), label);
         assert_eq!(plan.bloom, bloom);
         assert_eq!(plan.reflection, reflection);
         assert_eq!(plan.soft_contact_shadows, tier == QualityTier::Ultra);
+        assert_eq!(plan.point_lights, point_lights);
     }
 }
 
@@ -62,6 +63,7 @@ fn shader_sources_match_their_graphics_api_versions() {
     assert!(fragment.contains("precision mediump float"));
     assert!(fragment.contains("gl_FragColor"));
     assert!(fragment.contains("0.48 + 0.82 * diffuse"));
+    assert!(fragment.contains("pointPosition3") && fragment.contains("pointCount"));
 
     let gl33 = visuals::shaders::lit_sources(visuals::shaders::ShaderVariant::Gl33);
     assert!(
@@ -73,6 +75,7 @@ fn shader_sources_match_their_graphics_api_versions() {
     let fragment = gl33.fragment.to_str().unwrap();
     assert!(fragment.contains("out vec4 finalColor"));
     assert!(fragment.contains("0.48 + 0.82 * diffuse"));
+    assert!(fragment.contains("pointPosition3") && fragment.contains("pointCount"));
     assert!(
         visuals::shaders::POST_FRAGMENT_GL33
             .to_str()

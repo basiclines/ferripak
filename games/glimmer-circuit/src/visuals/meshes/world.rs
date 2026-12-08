@@ -113,7 +113,7 @@ impl Meshes {
         for x in [-world::GLASSHOUSE_CORNER_X, world::GLASSHOUSE_CORNER_X] {
             for z in [-world::GLASSHOUSE_CORNER_Z, world::GLASSHOUSE_CORNER_Z] {
                 self.draw_model(
-                    self.cylinder,
+                    self.detail_cylinder(tier),
                     vec3(x, world::GLASSHOUSE_POST_CENTER_HEIGHT, z),
                     vec3(
                         world::GLASSHOUSE_POST_RADIUS,
@@ -123,7 +123,7 @@ impl Meshes {
                     beam,
                 );
                 self.draw_model(
-                    self.sphere,
+                    self.detail_sphere(tier),
                     vec3(x, world::GLASSHOUSE_CAP_HEIGHT, z),
                     vec3(
                         world::GLASSHOUSE_CAP_WIDTH,
@@ -196,11 +196,12 @@ impl Meshes {
 
     fn draw_garden_props(&self, palette: Palette) {
         use tuning::world;
+        let tier = QualityTier::Ultra;
 
         for side in [-1.0, 1.0] {
             for offset in world::GARDEN_PROP_OFFSETS {
                 self.draw_model(
-                    self.cylinder,
+                    self.detail_cylinder(tier),
                     vec3(
                         side * world::GARDEN_STEM_X,
                         world::GARDEN_STEM_HEIGHT,
@@ -217,7 +218,7 @@ impl Meshes {
                     },
                 );
                 self.draw_model(
-                    self.sphere,
+                    self.detail_sphere(tier),
                     vec3(
                         side * world::GARDEN_LEAF_X,
                         world::GARDEN_LEAF_HEIGHT,

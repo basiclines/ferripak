@@ -36,6 +36,7 @@ pub struct PostFxPlan {
     pub bloom: bool,
     pub reflection: bool,
     pub soft_contact_shadows: bool,
+    pub point_lights: u8,
 }
 
 pub const fn plan_for(tier: QualityTier) -> PostFxPlan {
@@ -44,21 +45,25 @@ pub const fn plan_for(tier: QualityTier) -> PostFxPlan {
             bloom: false,
             reflection: false,
             soft_contact_shadows: false,
+            point_lights: 0,
         },
         QualityTier::Medium => PostFxPlan {
             bloom: true,
             reflection: false,
             soft_contact_shadows: false,
+            point_lights: 2,
         },
         QualityTier::High => PostFxPlan {
             bloom: true,
             reflection: true,
             soft_contact_shadows: false,
+            point_lights: 4,
         },
         QualityTier::Ultra => PostFxPlan {
             bloom: true,
             reflection: true,
             soft_contact_shadows: true,
+            point_lights: 4,
         },
     }
 }

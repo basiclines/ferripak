@@ -34,6 +34,9 @@ fn history_record_keeps_the_hcp3_wire_layout() {
             hop_to_q8: (1024, -1024),
             hop_elapsed: 7,
             player_flags: 5,
+            pending: None,
+            pending_age: 0,
+            lethal_grace: 0,
             lives: 2,
         },
         run: RunHistory {
@@ -69,6 +72,87 @@ fn history_record_keeps_the_hcp3_wire_layout() {
     assert_eq!(bytes.len(), SAVE_SIZE);
     assert_eq!(&bytes[144..208], expected_record);
     assert_eq!(save_state(&decode_state(&bytes).unwrap()), bytes);
+}
+
+#[test]
+fn history_record_round_trips_buffered_input_and_lethal_grace() {
+    let mut state = GameState::new();
+    state.rewind.history[0].courier.pending = Some(Direction::West);
+    state.rewind.history[0].courier.pending_age = 6;
+    state.rewind.history[0].courier.lethal_grace = 4;
+    state.rewind.history_head = 1;
+    state.rewind.history_count = 1;
+
+    let bytes = save_state(&state);
+    let record = &bytes[144..208];
+    assert_eq!(record[17], 0x20);
+    assert_eq!(record[62], (-1_i8) as u8);
+    assert_eq!(record[63], 6);
+
+    let restored = decode_state(&bytes).unwrap();
+    let courier = restored.rewind.history[0].courier;
+    assert_eq!(courier.pending, Some(Direction::West));
+    assert_eq!(courier.pending_age, 6);
+    assert_eq!(courier.lethal_grace, 4);
+    assert_eq!(save_state(&restored), bytes);
+}
+
+fn rewind_ready_state() -> GameState {
+    let mut state = GameState::new();
+    state.courier.rewind_charges = 6;
+    for _ in 0..120 {
+        rules::step(&mut state, InputFrame::default());
+    }
+    state
+}
+
+#[test]
+fn history_captures_buffered_input_and_lethal_grace_before_the_tick() {
+    let mut state = GameState::new();
+    state.courier.pending = Some(Direction::West);
+    state.courier.pending_age = 5;
+    state.courier.lethal_grace = 4;
+
+    rules::step(&mut state, InputFrame::default());
+
+    let courier = state.rewind.history[0].courier;
+    assert_eq!(courier.pending, Some(Direction::West));
+    assert_eq!(courier.pending_age, 5);
+    assert_eq!(courier.lethal_grace, 4);
+}
+
+#[test]
+fn rewind_restores_buffered_input_and_its_age() {
+    let mut state = rewind_ready_state();
+    state.rewind.history[0].courier.pending = Some(Direction::North);
+    state.rewind.history[0].courier.pending_age = 5;
+
+    rules::step(
+        &mut state,
+        InputFrame {
+            rewind: true,
+            ..InputFrame::default()
+        },
+    );
+
+    assert_eq!(state.courier.pending, Some(Direction::North));
+    assert_eq!(state.courier.pending_age, 5);
+}
+
+#[test]
+fn rewind_restores_lethal_grace() {
+    let mut state = rewind_ready_state();
+    state.rewind.history[0].courier.lethal_grace = 4;
+
+    rules::step(
+        &mut state,
+        InputFrame {
+            rewind: true,
+            ..InputFrame::default()
+        },
+    );
+
+    assert_eq!(state.courier.lethal_grace, 4);
 }
 
 #[test]

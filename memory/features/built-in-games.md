@@ -50,7 +50,7 @@ The [`raylib-probe`](../../games/raylib-probe/) cartridge is a drawing diagnosti
 
 ```text
 Choose
-  Included game -> one of the six catalogue entries
+  Playable catalogue entry -> one of seven entries: six full games or the WASM Cube SDK example
   raylib Probe -> diagnostic cartridge, separate from the playable catalogue
 Play
   Both Slipstream renderers -> share race rules and driving controls
@@ -89,7 +89,7 @@ Raspberry Pi 3 Linux ARM64 is the established target for these games, using GLES
 
 - Readers can find every listed game's source, purpose and RetroPad controls from one catalogue.
 - Installing a listed cartridge makes it available through the Ferripak playlist without installing the other examples.
-- The catalogue distinguishes the raylib diagnostic from the six games and does not present retired examples as available cartridges.
+- The catalogue distinguishes seven playable entries (six full games plus the WASM Cube SDK example) from the raylib diagnostic and does not present retired examples as available cartridges.
 - Platform notes distinguish demonstrated Pi behavior from the narrower experimental Mac proof.
 - During Prism Breaker play, impacts, Prism splits, combos and stage transitions produce synthesized sound through the 48 kHz SDK path.
 - During Starfall Bastion play, player shots, impacts, polarity changes, beams and clears produce synthesized sound through the 48 kHz SDK path.

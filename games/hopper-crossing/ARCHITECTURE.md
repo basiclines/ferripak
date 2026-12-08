@@ -81,6 +81,8 @@ override takes precedence without changing saved gameplay state.
   `GameSnapshot::session` groups the game and camera modes in
   `SessionSnapshot`; `GameState` groups stage/run progress, world motion, and
   rewind history, while history records group courier, run, and world data.
+  Courier history includes buffered input and lethal-grace ticks so rewind
+  restores the complete simulation snapshot.
 - `gameplay/state.rs` owns the shared fixed simulation tick-rate constant.
 - `gameplay/entities.rs` owns grid coordinates and simulation entities.
 - `gameplay/rules.rs` owns fixed-step dispatch and mode transitions; `gameplay/rules/active.rs`, `progression.rs`, and `history.rs` separate tick phases, progression, and rewind history.
@@ -90,7 +92,7 @@ override takes precedence without changing saved gameplay state.
 - `gameplay/stages::StageView` exposes the same deterministic traffic, carrier,
   tide, and surge calculations to visuals from immutable state or snapshot data.
 - `gameplay/bot.rs` emits ordinary input intents for attract play.
-- `gameplay/save.rs` owns the versioned persistent-data envelope and validation.
+- `gameplay/save.rs` owns the versioned persistent-data envelope and current-state validation; `gameplay/save_history.rs` encodes and validates fixed-width rewind records.
 - `input.rs` owns host-independent button edges, stick deadzone/thresholds,
   direction selection, and successful-hop axis history.
 - `visuals/scene.rs` composes a read-only scene frame and defines the camera
@@ -124,6 +126,9 @@ override takes precedence without changing saved gameplay state.
   and, after a fallback, the requested tier as well.
 - Preserve the 120-tick rewind horizon, 4,500-tick stage duration, lane speed
   constants, and the 7,872-byte `HCP3` save envelope.
+- Keep HCP3 v1 history records at 64 bytes: encode lethal grace in player-flag
+  bits 3-5 and buffered direction/age in bytes 62-63, retaining compatibility
+  with earlier records whose reserved bytes and flag bits are zero.
 
 ## Test ownership
 

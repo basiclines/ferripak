@@ -19,6 +19,9 @@ pub(super) fn push_history(state: &mut GameState) {
             hop_elapsed: state.courier.hop_elapsed,
             player_flags: u8::from(state.courier.hopping())
                 | ((state.courier.landing_grace & 0x03) << 1),
+            pending: state.courier.pending,
+            pending_age: state.courier.pending_age,
+            lethal_grace: state.courier.lethal_grace,
             lives: state.courier.lives,
         },
         run: RunHistory {
@@ -70,9 +73,9 @@ fn restore_timeline(state: &mut GameState, record: HistoryRecord, lives: u8, rem
         GridPosition::from_q8(record.courier.current_q8.0, record.courier.current_q8.1);
     state.courier.hop_elapsed = record.courier.hop_elapsed;
     state.courier.landing_grace = (record.courier.player_flags >> 1) & 0x03;
-    state.courier.lethal_grace = 0;
-    state.courier.pending = None;
-    state.courier.pending_age = 0;
+    state.courier.lethal_grace = record.courier.lethal_grace;
+    state.courier.pending = record.courier.pending;
+    state.courier.pending_age = record.courier.pending_age;
     state.courier.lives = lives;
     state.courier.rewind_charges = remaining_fuel;
     state.run.target = record.run.target;

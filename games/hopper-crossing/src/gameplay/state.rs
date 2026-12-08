@@ -1,4 +1,4 @@
-use super::entities::{Courier, GridPosition};
+use super::entities::{Courier, Direction, GridPosition};
 
 pub const HISTORY_TICKS: usize = 120;
 pub const TICKS_PER_SECOND: u16 = 60;
@@ -78,6 +78,9 @@ pub struct CourierHistory {
     pub hop_to_q8: (i16, i16),
     pub hop_elapsed: u8,
     pub player_flags: u8,
+    pub pending: Option<Direction>,
+    pub pending_age: u8,
+    pub lethal_grace: u8,
     pub lives: u8,
 }
 

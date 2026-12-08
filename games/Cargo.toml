@@ -9,6 +9,7 @@ members = [
     "shared/snake-play",
     "slipstream-3d",
     "slipstream-raylib",
+    "glimmer-circuit",
     "hopper-crossing",
     "prism-breaker",
     "snake-fx",

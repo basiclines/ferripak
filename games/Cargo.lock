@@ -420,6 +420,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "glimmer-circuit"
+version = "0.1.0"
+dependencies = [
+ "ferripak-raylib",
+ "ferripak-sdk",
+]
+
+[[package]]
 name = "hash32"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

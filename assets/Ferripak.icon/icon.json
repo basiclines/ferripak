@@ -1,97 +1,119 @@
 {
-  "fill": {
-    "solid": "srgb:0.72,0.70,0.68,1.00"
+  "features" : [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill" : {
+    "solid" : "display-p3:0.12056,0.05042,0.17064,1.00000"
   },
-  "groups": [
+  "groups" : [
     {
-      "name": "Cartridge",
-      "layers": [
+      "blur-material" : 0.5,
+      "layers" : [
         {
-          "name": "Pixel heart",
-          "image-name": "09-Pixel heart.png",
-          "glass": false
+          "glass" : false,
+          "image-name" : "09-Pixel heart.png",
+          "name" : "Pixel heart"
         },
         {
-          "name": "Label",
-          "image-name": "08-Label.png",
-          "glass": false
+          "glass" : true,
+          "image-name" : "08-Label.png",
+          "name" : "Label"
         },
         {
-          "name": "Cartridge",
-          "image-name": "07-Cartridge.png",
-          "glass": false
+          "glass" : true,
+          "image-name" : "07-Cartridge.png",
+          "name" : "Cartridge"
         },
         {
-          "name": "Contact shadow",
-          "image-name": "06-Contact shadow.png",
-          "glass": false
+          "glass" : false,
+          "image-name" : "06-Contact shadow.png",
+          "name" : "Contact shadow"
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0
+      "name" : "Cartridge",
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : true,
+        "strength" : 0.5
       },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0
       },
-      "specular": false
+      "specular" : "outside",
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
     },
     {
-      "name": "Controls",
-      "layers": [
+      "blur-material" : 0.5,
+      "layers" : [
         {
-          "name": "Power",
-          "image-name": "05-Power.png",
-          "glass": false
+          "glass" : true,
+          "image-name" : "05-Power.png",
+          "name" : "Power"
         },
         {
-          "name": "Buttons",
-          "image-name": "04-Buttons.png",
-          "glass": false
+          "glass" : false,
+          "image-name" : "04-Buttons.png",
+          "name" : "Buttons"
         },
         {
-          "name": "Vents",
-          "image-name": "03-Vents.png",
-          "glass": false
+          "glass" : false,
+          "image-name" : "03-Vents.png",
+          "name" : "Vents"
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0
+      "name" : "Controls",
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : true,
+        "strength" : 0.5
       },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0
       },
-      "specular": false
+      "specular" : "outside",
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
     },
     {
-      "name": "Console",
-      "layers": [
+      "blur-material" : 0.5,
+      "layers" : [
         {
-          "name": "Slot",
-          "image-name": "02-Slot.png",
-          "glass": false
+          "glass" : true,
+          "image-name" : "02-Slot.png",
+          "name" : "Slot"
         },
         {
-          "name": "Housing",
-          "image-name": "01-Housing.png",
-          "glass": false
+          "glass" : true,
+          "image-name" : "01-Housing.png",
+          "name" : "Housing"
         }
       ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0
+      "name" : "Console",
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : true,
+        "strength" : 0.5
       },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0
       },
-      "specular": false
+      "specular" : "outside",
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
     }
   ],
-  "supported-platforms": {
-    "squares": "shared"
+  "supported-platforms" : {
+    "squares" : "shared"
   }
 }

@@ -1,0 +1,97 @@
+{
+  "fill": {
+    "solid": "srgb:0.72,0.70,0.68,1.00"
+  },
+  "groups": [
+    {
+      "name": "Cartridge",
+      "layers": [
+        {
+          "name": "Pixel heart",
+          "image-name": "09-Pixel heart.png",
+          "glass": false
+        },
+        {
+          "name": "Label",
+          "image-name": "08-Label.png",
+          "glass": false
+        },
+        {
+          "name": "Cartridge",
+          "image-name": "07-Cartridge.png",
+          "glass": false
+        },
+        {
+          "name": "Contact shadow",
+          "image-name": "06-Contact shadow.png",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": false
+    },
+    {
+      "name": "Controls",
+      "layers": [
+        {
+          "name": "Power",
+          "image-name": "05-Power.png",
+          "glass": false
+        },
+        {
+          "name": "Buttons",
+          "image-name": "04-Buttons.png",
+          "glass": false
+        },
+        {
+          "name": "Vents",
+          "image-name": "03-Vents.png",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": false
+    },
+    {
+      "name": "Console",
+      "layers": [
+        {
+          "name": "Slot",
+          "image-name": "02-Slot.png",
+          "glass": false
+        },
+        {
+          "name": "Housing",
+          "image-name": "01-Housing.png",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": false
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

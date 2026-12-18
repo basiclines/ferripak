@@ -1,4 +1,4 @@
-<img src="assets/ferripak.png" alt="Ferripak mascot" width="128" height="128">
+<img src="assets/ferripak.png" alt="Ferripak game cartridge with a play button" width="128" height="128">
 
 # Ferripak
 
